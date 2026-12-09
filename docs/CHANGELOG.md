@@ -94,3 +94,23 @@ but the suite contains 90), then made additive changes only. No existing identif
 ### Stopped runs (recorded, not hidden)
 * Shortcut recipe S seed 0 was first started with 300 generations on 3 workers; at ~60 s/generation (5 h) it was stopped at
   generation ~10 and restarted with 150 generations on 4 workers. No result was taken from the stopped run.
+
+## 2026-12-09 (latest): shortcut lab, glitchless rules, Trackmania 2020 backend, Intel-Mac guide
+### Changes and why
+| where | change | why |
+|---|---|---|
+| `discovery/shortcut_lab.py` (new), CLI `shortcut-lab` | per-checkpoint-segment shortcut candidates; stop rules (geometrically longer, too narrow, no speed window for a jump even with carried speed, idealised time slower); driven verification; per-segment ranking vs the road; combined lap of the segment winners; `blocked_mask()` | user request: smarter shortcut finding that knows when to stop and compares checkpoints |
+| same | statuses `inconclusive` (search drove far below the idealised estimate, or too few runs for a verdict) vs `feasible_slower` (measured and significant) | a failed search is not evidence that a shortcut is slow; found on rnd3_12, where the first version called 18.5 s vs a 5.5 s estimate "slower" |
+| same | jump candidates are now driven on the full lap (were left "untested") | jump map: 12.00 s vs 19.79 s on the road (simulator) |
+| `rules.py` (new) | categories route / technique / glitch / review; `allowed`, `label_run` | user request: never abuse bugs (glitchless). Unknown and unexplained-speed spots are `review`, excluded until a person classifies them |
+| `learning/geofield.py` | `GeoField(block=mask)`; fused flat-index sampling for preview/direction/rays | stop drawing policies into disproved shortcuts; preview 1.6-1.75x, rays 1.3x faster, bit-identical outputs |
+| `sim/vehicle.py` | `VehicleParams.exact_rotation` (CLI `--exact-rotation`) | explicit Euler rotation inflated speed while turning; this was the only "speed drift" the simulator could teach, and it is not real |
+| `integration/tm2020_grabdata.py`, `mock_grabdata.py` (new); CLI `--game tm2020` | TM2020 via the Openplanet "TMRL grab data" plugin (format read from its `main.as`) + vgamepad; real-time pacing with overrun counting; GO detected from first motion; mirror probe from motion; passive mode for a human reference lap | user request: migrate to Trackmania 2020. TMNF backend kept unchanged |
+| CLI `learn2 --workers` | default = CPU count (max 8) | the user's Mac has 2 cores |
+| docs | `START_HERE_MAC.md` rewritten for an Intel Mac on Monterey (Boot Camp, TM2020); `TM_RESEARCH.md`: AI-vs-world-record coverage, glitchless definitions, Mac/TM2020 sources | user questions |
+
+### Results (mock / simulator only; nothing ran on a real game)
+* Mock TM2020: the line follower's wall-clock lap estimate is within 0.05 s of the mock's own clock (after switching GO
+  detection from "assumed countdown" to "first motion": the first version was 0.2-0.35 s short). Recipe C drove 2/2 mock laps
+  through `real-run --game tm2020` (32.0 s and 33.4 s; real-time jitter makes laps differ).
+* Shortcut lab statuses on 6 maps (first version): see LEARNING.md "Shortcut lab".

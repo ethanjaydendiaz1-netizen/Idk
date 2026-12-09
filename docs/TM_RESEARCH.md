@@ -58,6 +58,52 @@ The 2.5D surrogate has no pitch/roll, no wheel-level contact and no block meshes
 * Linesight setup: TMNF, TMLoader/ModLoader, TMInterface, game in windowed mode, plugin in `Documents\TMInterface\Plugins`
   ([Linesight installation](https://linesight-rl.github.io/linesight/build/html/installation.html)).
 
+## AI vs world record: what exists (for content videos)
+* **Yosh's TM2020 A01 AI.** A YouTuber's multi-year reinforcement-learning project on Trackmania 2020's first campaign map.
+  Coverage: [PC Gamer](https://www.pcgamer.com/one-mans-years-long-quest-to-train-an-unbeatable-trackmania-ai-may-have-finally-crossed-the-line),
+  [GamesRadar](https://www.gamesradar.com/it-took-3-years-to-build-an-unbeatable-racing-ai-for-the-wildest-driving-game-in-the-world),
+  [The Autopian](https://theautopian.com/how-a-youtuber-spent-years-teaching-ai-how-to-beat-him-at-virtual-racing).
+  Dexerto reports the AI ran 23.75 and then 23.64 against a 23.79 human record. The 23.64 reportedly came from **a tiny
+  misaligned road seam that pops the car into the downhill jump earlier**. Dexerto also reports a human (Rollin) set 23.78
+  in August 2025 ([Dexerto](https://jamtest.dexerto.com/gaming/youtuber-uses-ai-to-shatter-trackmanias-untouchable-record-3246676),
+  [Shazoo, RU](https://shazoo.ru/2025/09/08/172673/iskusstvennyi-intellekt-smog-pobit-legendarnyi-rekord-trackmania-posle-dvux-let-gospodstva)).
+  These are press reports, not verified leaderboard entries. Note also that the run used tools, so it is a different
+  category from the human record.
+* **Linesight (TMNF).** Its documentation reports its agents beating many TMNF records
+  ([Linesight docs](https://linesight-rl.github.io/linesight/build/html)).
+* **Why the seam story matters here:** it is exactly the "micro stud / imperfection" case. The engine treats such a spot as
+  **review**, not automatically allowed (`velocity/rules.py`): it is map geometry, but whether a seam pop counts as a glitch is
+  a community judgement. `speed-anomalies` finds candidates; a human labels them before a run is called glitchless.
+* **Video workflow the engine supports honestly:** sim training clips -> real-game `real-run` logs (lap times are estimates on
+  TM2020, so show the game's own timer or replay) -> compare with a world-record time **that you supply with its source URL
+  and date** (the engine never hardcodes records) -> label the run "tool-assisted / AI" and its category (glitchless or not).
+
+## Glitchless vs glitched (what "must not abuse a bug" means)
+There is no single official definition. Speedrun communities set the line per game and per leaderboard. Common ground:
+"glitchless" means only intended or normal game behaviour, while "glitched"/any% allows exploiting bugs. Some communities use
+"No Major Glitches" or "restricted/unrestricted" instead, and some (e.g. TASVideos) dropped the split because no objective
+definition exists ([speedrun.com forum](https://www.speedrun.com/posts/lmfxn), [speedrun.com: The Issue of "Glitchless"](https://www.speedrun.com/posts/o4c9z),
+[TASVideos forum](https://tasvideos.org/Forum/Posts/523922)). For Trackmania TAS, TMTAS's "Vanilla" category excludes
+uberbugs, noseboosts and TP-slides ([TMTAS FAQ](https://tmtas.exchange/faq)).
+**Engine policy** (`velocity/rules.py`, conservative): taking a different path through the map's geometry while crossing every
+checkpoint = **route** (allowed). Normal driving technique = **technique** (allowed). Known physics bugs (uberbug, nosebug,
+noseboost, bugslide, TMNF-only quirks) = **glitch** (excluded from glitchless). Unexplained speed spots and anything
+unknown = **review** (excluded until a person classifies it). The shortcut lab only ever generates route candidates.
+
+## Mac (Intel, Monterey) and TM2020 facts used in docs/START_HERE_MAC.md
+* Boot Camp installs Windows 10 on Intel Macs; it needs 64 GB+ free space and does not exist on Apple silicon
+  ([Apple](https://support.apple.com/102622)).
+* TM2020 minimum (third-party listings, not Ubisoft's page): i5-2500K / FX 6100, GTX 660 / R9 270X with 2 GB VRAM; RAM listed
+  as 4 or 8 GB depending on source ([SystemRequirementsLab](https://www.systemrequirementslab.com/requirements/trackmania/20104),
+  [gamesystemrequirements.com](https://gamesystemrequirements.com/game/trackmania)).
+* CrossOver lists TM2020 as working on macOS 12; a user reported launch problems after a 2023 update
+  ([CodeWeavers](https://codeweavers.com/compatibility/crossover/trackmania-2020), [tips](https://www.codeweavers.com/compatibility/crossover/tips/trackmania-2020)).
+  AppleGamingWiki lists it as playable under Parallels with some stutter ([AppleGamingWiki](https://www.applegamingwiki.com/wiki/Trackmania_(2020))).
+* tmrl install: Visual C++ runtime, Openplanet, `TMRL_GrabData.op` in `OpenplanetNext\Plugins`, F3 -> Developer -> (Re)load
+  plugin ([tmrl Install.md](https://github.com/trackmania-rl/tmrl/blob/master/readme/Install.md)). The wire format used by
+  `integration/tm2020_grabdata.py` was read from the plugin's `main.as` (tmrl 0.7.1 release resources) and tmrl's Python
+  client, not from these pages.
+
 ## Not researched yet
 Current TMNF world-record times/holders (the engine never hardcodes them: a Benchmark needs a user-supplied source URL + date),
 exact per-surface grip values, the gear/engine model, and how TMNF checkpoints are validated for cut routes in every case.

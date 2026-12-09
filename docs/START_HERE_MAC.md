@@ -1,88 +1,111 @@
-# Start here: Project Velocity on a Mac, step by step
+# Start here: Project Velocity on your Mac (Intel, macOS Monterey, 2 CPU cores) with Trackmania 2020
 
 ## What this project is (and is not)
-* It is **not an HTML file or a website**. It is a **Python program** (a folder of `.py` files) that you run from the
-  **Terminal** with commands like `python -m velocity ...`. It trains a neural-network driver in a built-in simulator and
-  can drive TrackMania Nations Forever (TMNF) through TMInterface.
-* **Honest status:** the simulator side works and is tested. **Nothing has been run on the real game yet.** Your first
-  real-game run is the milestone; the steps below get you there and the logs it writes tell us what went wrong if it fails.
-* Rules built into the engine: offline / single-player only, never submit engine-driven runs to leaderboards, nothing touches
-  game memory or anti-cheat. TMInterface itself blocks such runs from counting (per its own docs).
+* It is **not an HTML file or a website**. It is a **Python program** (a folder of `.py` files) run from a terminal with
+  commands like `python -m velocity ...`. It trains a neural-network driver in a built-in simulator and can drive
+  **Trackmania 2020** (new) or **TrackMania Nations Forever** (TMNF) on a Windows PC.
+* **Honest status:** the simulator side works and is tested. **Nothing has been run on a real game yet.** Both game
+  connections are tested only against mock plugins written from the real plugins' source code. Your first real run is the
+  milestone. The steps below get you there, and the logs it writes show what went wrong if it fails.
+* Rules built into the engine: offline / single-player only. Never submit engine-driven runs to leaderboards. Nothing touches
+  game memory or anti-cheat. A run that uses the engine's inputs is tool-assisted, whatever it finds.
 
-## Step 1: find out what Mac you have (30 seconds)
-Click the **Apple menu ()** in the top-left corner of the screen -> **About This Mac**. The window shows:
-* **Chip: Apple M1 / M2 / M3 / M4 ...** -> you have an **Apple-silicon Mac** (most Macs from late 2020 on).
-* **Processor: Intel ...** -> you have an **Intel Mac**.
-* **macOS** followed by a name and version number (e.g. "Sequoia 15.x") -> that is your operating system. Mac computers run
-  macOS; Windows has to run inside a virtual machine (VM).
+## Your machine: what to expect
+Your Mac has an **Intel** processor with **2 cores** and runs **macOS Monterey (12)**. That has three consequences:
+1. **Trackmania 2020 needs Windows** for the engine's tools (Openplanet plugin + virtual gamepad driver). On an Intel Mac the
+   best way is **Boot Camp**: Windows 10 installed next to macOS, chosen at start-up. Apple supports this on Intel Macs
+   ([Apple: Install Windows 10 with Boot Camp Assistant](https://support.apple.com/102622)). Windows then gets the **whole**
+   machine: both cores and the real graphics chip.
+2. **A virtual machine (Parallels / VMware Fusion) is a poor fit on 2 cores.** The VM and macOS would share 2 cores, and the
+   game would run on a virtual graphics card. AppleGamingWiki lists TM2020 as playable under Parallels with some stutter on
+   unspecified hardware ([AppleGamingWiki](https://www.applegamingwiki.com/wiki/Trackmania_(2020))), but stutter matters
+   here: the engine drives in real time.
+3. **CrossOver** (runs Windows games on macOS without Windows) is reported to run TM2020 on Monterey
+   ([CodeWeavers](https://codeweavers.com/compatibility/crossover/trackmania-2020)). However, the engine also needs the
+   **ViGEmBus** virtual-gamepad driver, which is a Windows kernel driver, and that **cannot work under CrossOver**. Use
+   CrossOver only to play, not for the engine.
 
-## Step 2: get Windows in a virtual machine
-| your Mac | recommended | notes |
-|---|---|---|
-| **Apple silicon (M1-M4)** | **Parallels Desktop** (paid, free trial) or **VMware Fusion Pro** (free for personal use) | These run **Windows 11 for ARM**. Parallels downloads and installs Windows for you; Fusion has a "Get Windows from Microsoft" option. TMNF is an x86 game and runs through Windows' built-in x86 emulation. **Whether TMInterface works under that emulation is UNVERIFIED** - this is the biggest risk. |
-| **Intel** | Parallels, VMware Fusion, or VirtualBox with normal **x86 Windows 10/11** | No emulation needed, so TMInterface is more likely to work. |
+**Performance warning.** Third-party listings give TM2020's minimum as roughly an Intel Core i5-2500K (4 cores) and a GTX 660
+/ Radeon R9 270X graphics card with 2 GB VRAM ([SystemRequirementsLab](https://www.systemrequirementslab.com/requirements/trackmania/20104),
+[gamesystemrequirements.com](https://gamesystemrequirements.com/game/trackmania)). Most 2-core Intel Macs are below that,
+especially those with integrated Intel graphics. Expect lowest settings and a small window. If the game stutters, the
+engine's decisions arrive late. `real-run` counts these late decisions as `overruns` in the log, so you will see it.
+**TMNF is far lighter** (a 2008 game) and remains fully supported (see the end of this page). It is the safer first target
+on this Mac.
 
-How (Parallels, Apple silicon): install Parallels Desktop from parallels.com -> it offers "Get Windows 11 from Microsoft" ->
-follow the wizard (it downloads Windows 11 ARM) -> sign in / skip -> done. Give the VM at least 4 CPU cores and 8 GB RAM if
-your Mac has 16 GB or more.
-How (VMware Fusion Pro, free): download from Broadcom's site (free account needed, choose the personal-use licence) ->
-New VM -> "Get Windows from Microsoft" -> follow the wizard.
-Windows itself needs a licence key for long-term use; check Microsoft's current terms.
+## Step 1: check your Mac (30 seconds)
+**Apple menu () -> About This Mac**: confirm "Processor: Intel" and "macOS Monterey". Note the graphics line: "Intel HD/Iris"
+means integrated graphics (weak for TM2020); "Radeon" means a dedicated card (better). Boot Camp needs **64 GB or more
+free disk space** (per Apple's article above).
 
-**If TMInterface does not work in an ARM VM**, the fallback is a separate Windows PC; the engine can stay on the Mac and talk
-to it over the network (`velocity relay`, see REAL_GAME.md step 4).
+## Step 2: install Windows 10 with Boot Camp
+Open **Applications -> Utilities -> Boot Camp Assistant** and follow Apple's article
+([support.apple.com/102622](https://support.apple.com/102622)). It downloads drivers, partitions the disk and restarts into
+the Windows installer. Afterwards, **hold the Option (⌥) key while the Mac starts** to choose macOS or Windows. Back up the
+Mac first (Time Machine): partitioning a disk is the one risky step here. Windows needs a licence for long-term use.
 
-## Step 3: inside Windows, install the game and the tools
-1. **TrackMania Nations Forever** (free): install Steam in Windows and install TMNF (Steam app 11020).
-2. **TMLoader / ModLoader** and **TMInterface 2.1.x**: download links are on Linesight's installation page
-   (linesight-rl.github.io/linesight -> Installation) and TMInterface's page (donadigo.com/tminterface).
-3. Run `TmForeverLauncher.exe` in the game folder once and set **windowed mode**.
-4. Copy Linesight's plugin file `Python_Link.as` (from github.com/pb4git/linesight, folder `trackmania_rl/tmi_interaction/`)
-   into `Documents\TMInterface\Plugins\` in Windows.
-5. **Python** for Windows from python.org (3.10 or newer). In the installer, tick **"Add python.exe to PATH"**.
+## Step 3: inside Windows, install the game and tools
+1. **Trackmania** (free Starter Access) from Ubisoft Connect, Epic or Steam. Run it once and set **windowed mode** and the
+   **lowest graphics settings**.
+2. **Openplanet** for Trackmania (openplanet.dev). Install the **Visual C++ runtime** first. Windows may warn that the
+   installer is unsigned ("More info" -> "Run anyway"). Steps per tmrl's install guide
+   ([tmrl Install.md](https://github.com/trackmania-rl/tmrl/blob/master/readme/Install.md)).
+3. **The telemetry plugin "TMRL grab data".** Easiest: `pip install tmrl` (step 4) copies `TMRL_GrabData.op` into
+   `C:\Users\<you>\OpenplanetNext\Plugins\`. If `OpenplanetNext` does not exist yet, start Trackmania once after installing
+   Openplanet. Then, in a map: press **F3** -> Openplanet log -> **Developer -> (Re)load plugin -> TMRL Grab Data**. The
+   log should say it is waiting for a connection (per the same guide). The engine reads exactly this plugin's 11 numbers
+   per frame on port 9000; the format was read from the plugin's own source code.
+4. **Python 3.10+** from python.org (tick "Add python.exe to PATH"). Then **`pip install vgamepad`**: it installs the ViGEmBus
+   driver, which creates the virtual Xbox 360 controller the engine steers with.
+5. In Trackmania's control settings, check that the virtual controller works: **right trigger = accelerate, left trigger =
+   brake, left stick = steer**. The engine restarts a run by tapping **B** (as tmrl does). If B does not restart the run on
+   your setup, bind "Restart" to B. (This binding is UNVERIFIED in this project.)
 
-## Step 4: put Project Velocity inside the VM
-Easiest with Parallels: your Mac folders are visible inside Windows (shared folders). Copy the project folder to
-`C:\velocity`. Then open **Command Prompt** in Windows:
+## Step 4: put Project Velocity in Windows
+From macOS, copy the project folder to a USB stick, or download it again inside Windows. Put it at `C:\velocity`, then open
+**Command Prompt**:
 ```
 cd C:\velocity
 python -m pip install -e .
-python -m pip install tminterface
+python -m pip install vgamepad tmrl
 python -m pytest -q            (optional: should say all tests passed)
 ```
 
-## Step 5: launch the game with the plugin port
-In Command Prompt:
+## Step 5: a flat test map, then let the engine drive (TM2020)
+Use an **easy flat map** with a long straight after the start (build one in the editor). Load it, then in Command Prompt:
 ```
-"%LOCALAPPDATA%\TMLoader\TMLoader.exe" run TmForever "default" /configstring="set custom_port 8478"
-```
-(If TMLoader is installed elsewhere, use that path.)
-
-## Step 6: load a map and let the engine drive
-Start with an **easy map**: flat, wide road, no jumps (e.g. build one in the editor, or an easy official A-series map).
-Load the map in TMNF (Solo -> pick the map, or `map <path>` in the TMInterface console), start the race, then in Command Prompt:
-```
-python -m velocity real-probe --out runs\real\frame.json                (on a map with a long straight: measures the axes)
-python -m velocity real-record --halfw 8 --out runs\real\route.json     (then YOU drive one clean lap: this is the route)
-python -m velocity real-run runs\nn2\digitalC_s0\policy.json --route runs\real\route.json --laps 10 --label first
+python -m velocity real-probe  --game tm2020 --out runs\real\frame2020.json
+python -m velocity real-record --game tm2020 --frame runs\real\frame2020.json --halfw 8 --out runs\real\route2020.json
+python -m velocity real-run runs\nn2\digitalC_s0\policy.json --game tm2020 --frame runs\real\frame2020.json --route runs\real\route2020.json --laps 10 --label first
 python -m velocity real-compare runs\real\<the new folder>_first
+python -m velocity speed-anomalies runs\real\<the new folder>_first --route runs\real\route2020.json
 ```
-`real-run` drives 10 laps through TMInterface and writes everything to `runs\real\<time>_first\`. Then look for speed
-anomalies (possible map imperfections that give speed):
-```
-python -m velocity speed-anomalies runs\real\<the new folder>_first --route runs\real\route.json
-```
+* `real-probe` drives straight, then turns left, to learn how the game's axes map to the engine's (needs ~120 m of free road).
+* `real-record`: **you** drive one clean lap with your own keyboard or controller. The engine only watches; its virtual pad
+  stays untouched. This lap becomes the route.
+* `real-run` drives 10 laps. Lap times are **wall-clock estimates** (the plugin sends no race clock). Check them against the
+  game's own time, and write the game's time into your notes or video: that is the official number.
+* Keep Trackmania **in focus**, close other programs, and do not touch the controller while the engine drives.
+* `speed-anomalies` looks for spots where the car gains speed that physics cannot explain, i.e. possible map imperfections
+  (see "Map imperfections" in docs/LEARNING.md).
 
-## Step 7: send the results back
-Zip the `runs\real\` folder and send it, together with anything the Command Prompt printed (especially errors). Details on
-what each failure looks like: `docs/REAL_GAME.md`.
+## Step 6: send the results back
+Zip the `runs\real\` folder and send it, together with anything Command Prompt printed (especially errors).
 
-## Training on the Mac itself (optional, no game needed)
-Open the **Terminal** app on the Mac, go to the project folder and run:
+## Training on the Mac itself (no game needed)
+Training runs in macOS (no Windows needed). Open **Terminal**:
 ```
 ./scripts/setup_mac.sh
 source .venv/bin/activate
-python -m velocity learn2 --mode digital --popsize 192 --reverse 8 --recover --out runs/nn2/my_policy
+python -m velocity learn2 --mode digital --popsize 96 --reverse 8 --recover --exact-rotation --out runs/nn2/my_policy
 ```
-This trains in the simulator (about an hour on a recent Mac) and writes `runs/nn2/my_policy/policy.json`, which you copy into
-the VM for step 6.
+With 2 cores, `--workers` defaults to 2. Recipe C (`--popsize 96`, 300 generations) took about 16.5 s per generation on
+the 4-core cloud machine used for development (3 workers). A 2-core laptop should need very roughly twice that, so plan on
+about 3 hours (an estimate, not a measurement on your Mac). Run it overnight, plugged in. **Do not train and play at the same time**: both need the CPU. Copy the
+resulting `policy.json` to Windows for step 5.
+
+## The TMNF route (lighter game, original backend)
+Everything above has a TMNF equivalent: TMNF (Steam app 11020) + TMLoader + TMInterface 2.1 + Linesight's `Python_Link.as`
+plugin in `Documents\TMInterface\Plugins\`, launched with `/configstring="set custom_port 8478"`. Use the same commands
+**without** `--game tm2020` (TMNF is the default). TMNF pauses the game while the engine decides and gives exact race times
+and checkpoint events, so its results are cleaner than TM2020's real-time ones. Details: docs/REAL_GAME.md.
