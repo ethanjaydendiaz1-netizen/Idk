@@ -1,0 +1,78 @@
+# UCRN Security Model
+
+Built so far (M1): input validation, body limit, admin session, Origin checks, security headers, audit events. Added in M2: engine hash checks before running, FEN and move re-serialisation, one-command-per-line guard, timeouts, CSP verified with the Stockfish worker. Added in M3: tokens, leases, ownership checks, structural validation, replica comparison, worker blocking. The command-line worker runs only engine files whose hashes are compiled into it, copied to a private folder after checking. Added in M4: the opt-in contributor page with the consent and resource controls described below. Added in M5: the server replays every submitted game and derives the result itself.
+
+Added in M9: every Leela file, the network included, is checked against a pinned hash before it runs.
+
+**M5 limit:** a game has one replica and one worker plays both sides, so legality is checked but authorship is not. A hostile worker can decide match results for the games it receives. Do not treat a match from untrusted workers as evidence of engine strength; run it with your own command-line workers if it matters.
+
+## What is protected
+Contributor devices; integrity of research results; the registry of approved engine builds; the administrator secret; contributor privacy; service availability and quota.
+
+## Trust boundaries
+Everything from a browser is untrusted, including our own contributor page. The Worker and D1 are trusted. Engine files are trusted only after an administrator pins their hashes.
+
+## Threats and controls
+
+| Threat | Control | What remains |
+|---|---|---|
+| Server pushes harmful work to contributors | Jobs are data (FEN, moves, limits). No code, URLs or free-form UCI commands. Options come from a per-build allowlist and are re-checked on the client. Values containing newlines are rejected | A compromised deployment or admin account controls what the page runs |
+| UCI command injection through FEN or options | Parse and re-serialise FEN with `chessops`; never concatenate raw input | |
+| Tampered engine file | Builds ship with the release; browser verifies SHA-256 before instantiating | Hashes are served by the same origin, so this catches corruption and mismatched caching, **not** a compromised origin |
+| Researcher uploads a binary | No upload feature exists | |
+| Fabricated results | Legality, PV and payload checks; replication of selected jobs on different workers; admin reproduction; per-worker rejection counts | **A modified client can submit plausible fake output.** Structural validation does not prove computation happened |
+| Many fake workers (Sybil) | Register rate limit, optional Cloudflare Turnstile, admin block; important results need admin reproduction | Anonymous identities cannot give independence guarantees. Say so in reports |
+| Result for someone else's job | Worker token + lease token + job id + payload hash | |
+| Replay or duplicate | Unique lease result; one accepted result per job; one open lease per job | |
+| Job hoarding | One open lease per worker, short leases, backoff for repeated expiry | |
+| Quota exhaustion (free plan) | Rate limits, body limits, backoff, bounded pages. Exceeding D1 daily writes stops the service until 00:00 UTC | A determined attacker can still deny service |
+| XSS through names, notes, engine output | React escaping; no raw HTML; CSP `default-src 'self'; img-src 'self' data:; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self' blob:; connect-src 'self' blob:; object-src 'none'; frame-ancestors 'none'` (verify each engine runs under it) | zerofish may need CSP changes |
+| CSRF on admin actions | SameSite=Strict cookie and `Origin` check | |
+| Secrets in logs | Never log tokens, cookies or authorization headers | |
+
+## Approval trust
+The self-test runs in the administrator's browser and the server stores its report. It is as trustworthy as that administrator and device. Revoking a build stops it being offered; a page already open can still run the engine it has loaded.
+
+## Verification levels shown to users
+
+`none`, `structural` (well-formed and legal only), `replicated_match`, `replicated_mismatch` (flagged, **not** auto-rejected), `admin_reproduced`. Exact-match replication applies only to builds tested as repeatable with identical settings.
+
+## Result states and honesty
+Only `accepted` results feed statistics. Accepted does not mean correct chess; it means it passed the listed checks.
+
+## Credentials
+- Worker token: 256-bit random, stored hashed, 1-hour life, rotated by `/workers/renew`.
+- Lease token: 256-bit random, stored hashed, valid until lease expiry.
+- Admin: `ADMIN_SECRET` Wrangler secret, long and random; constant-time comparison; session signed with `SESSION_KEY`, 8-hour life; login attempts audited. **The M1 rate limit is best effort** (memory of one Worker instance), so a long random secret is the real protection.
+
+## Releases
+"Signed or verifiable releases" in v1 means: pinned dependency lockfile, committed engine hashes, build id shown in the UI and recorded on results. Cryptographic release signing is **not** implemented in v1 and matters mainly for the future desktop worker.
+
+## Privacy
+Stored per worker: random id, kind, supported builds, thread count, counters, timestamps. IP addresses are used for rate limiting and are not written to the database (Cloudflare processes them regardless). No fingerprinting, precise location or hardware identifiers. Public views show aggregates only.
+
+## Consent and resource limits
+Nothing computes, downloads or registers until the visitor presses Start. The page, or a bar on every other page, shows the state with Pause and Stop. Pause returns the job and claims nothing; Stop also terminates the engine. CPU preference is a rest between searches (a browser cannot cap CPU inside a running search). One engine thread; pauses when the tab is hidden unless the visitor opts to continue. Consent and these preferences are not remembered.
+
+The worker id and token are kept in `sessionStorage`, so a reload or Stop then Start does not create a second "independent" worker. A second tab or browser still does.
+
+## Cross-origin isolation
+Lc0 needs `Cross-Origin-Opener-Policy: same-origin` and `Cross-Origin-Embedder-Policy: require-corp`. All assets are self-hosted. Set headers on static files (`_headers`) **and** on Worker responses, because `_headers` does not apply to those.
+
+## Disagreement lab (Milestone 6)
+
+Restricted searches (`searchmoves`) are given only to workers that ask for the `restricted` job type, and the server rejects any answer whose move is not the one it asked for. Scores come from the server's own parse of stored output, never from the worker. As with all results, accepted means well formed and legal, not that the engine computed it; a modified worker could skew a ranking. Public pages show positions and engine names only. Human-model networks are labelled so a difference from them is not read as an error.
+
+## Datasets (Milestone 7)
+
+Only the administrator creates datasets, imports positions and freezes. The licence and the redistribution answer are required and have no default, and they are the administrator's statement: UCRN cannot verify them. A dataset that is not redistributable shows its description and size to the public but never its positions, and its export is refused by the server (`403`), not only hidden in the interface. A frozen dataset cannot be changed or deleted even by a direct database statement (triggers); the checksum covers the exact export text, and the page checks every download against it. Import is size-limited (500 positions, 96 KB, 2,000 per dataset) and every line must be a legal position. Dataset notes carry only lab scores, never worker identities.
+
+## Library (Milestone 8)
+
+Only the administrator adds resources, versions and withdrawals. Whether something may be redistributed is a required answer with no default, and it is the administrator's statement. For anything not redistributable the database refuses to hold a link, the public record and the download route reveal none, and the route answers `403`; the only pointer is plain-text source. Links must be https to a public host name (no credentials, no addresses, no local names), and the server never fetches them, so it cannot be used to reach internal addresses. The download route redirects with no referrer. A mistaken offer is withdrawn (`410`); records are otherwise immutable by trigger. The page tells visitors that a link leaves UCRN and that they should check the file against the hash. UCRN does not scan files.
+
+## Desktop worker and native engines (Milestone 10, first slice)
+
+The hardest rule of the project is that no user-supplied code runs on a contributor's device. A native engine is code, so the rule is applied like this. The server never sends a program; it publishes the SHA-256 and size of one binary per approved native build. The person at the computer names a file, the worker reads it once, and it is run only if hash and size match; what runs is a private copy of the bytes that were hashed, so a later swap of the original has no effect. A build is registered and approved only by the administrator, who is trusting that hash. The worker starts it with no arguments, an empty environment, a folder of its own, one thread and a 16 MB hash, and kills it on timeout or exit.
+
+What this does **not** do: it does not sandbox the engine. A program you run can read your files and use your network. The guarantee is only that the program is the exact file the administrator approved, so the risk lies in the administrator approving a hash of something untrustworthy and in the contributor getting a genuine copy. The documentation says to get engines from official sources. Approval runs on the administrator's own computer with the administrator secret in an environment variable, over the same sign-in as the website; the secret is not written anywhere. Results from native workers are validated like any other and are tagged `ucrn-cli node N native`, but, as always, accepted means well formed and legal, not that the engine really computed it.

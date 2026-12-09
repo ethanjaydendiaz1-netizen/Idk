@@ -1,0 +1,4 @@
+# Copy to .dev.vars for local use. Never commit real secrets.
+ADMIN_SECRET=replace-with-at-least-24-random-characters
+SESSION_KEY=replace-with-another-24-or-more-random-characters
+ENVIRONMENT=development

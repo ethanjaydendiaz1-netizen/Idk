@@ -1,0 +1,102 @@
+{
+  "schema": 1,
+  "note": "Hash-pinned release binaries. Nothing here is a download of unknown code: a file is used only if its SHA-256 equals the value below.",
+  "engines": [
+    {
+      "id": "stockfish-19",
+      "engine": "Stockfish",
+      "version": "19",
+      "label": "Linux x86-64 universal",
+      "category": "nnue",
+      "license": "GPL-3.0-or-later",
+      "developer": "The Stockfish developers",
+      "repositoryUrl": "https://github.com/official-stockfish/Stockfish",
+      "platforms": "Linux x86-64 (one binary that picks the best code for the CPU at start)",
+      "requirements": "About 100 MB of disk; 16 MB or more of memory for the hash.",
+      "provenance": "Official release sf_19 asset stockfish-linux-x86-64-universal.tar.gz, published 5 September 2026. Network embedded in the binary.",
+      "expectedIdName": "Stockfish 19",
+      "download": {
+        "url": "https://github.com/official-stockfish/Stockfish/releases/download/sf_19/stockfish-linux-x86-64-universal.tar.gz",
+        "archive": "tar.gz",
+        "member": "stockfish/stockfish-linux-x86-64-universal",
+        "archiveSha256": "9defc0d4e55d49c65a6d042f3e571a39fcea499ade6dbe741b53b8c65e03611f",
+        "archiveSizeBytes": 81388977
+      },
+      "binary": {
+        "sha256": "0f83d24cc46d2c66c60f16001af5444873bc112b7d028594513426894c12da19",
+        "sizeBytes": 103153472
+      },
+      "savedAs": "stockfish-19"
+    },
+    {
+      "id": "stockfish-17.1-avx2",
+      "engine": "Stockfish",
+      "version": "17.1",
+      "label": "Linux x86-64 AVX2",
+      "category": "nnue",
+      "license": "GPL-3.0-or-later",
+      "developer": "The Stockfish developers",
+      "repositoryUrl": "https://github.com/official-stockfish/Stockfish",
+      "platforms": "Linux x86-64 with AVX2 (most CPUs since about 2015)",
+      "requirements": "A CPU with AVX2. The program stops with an illegal-instruction error on an older CPU.",
+      "provenance": "Official release sf_17.1 asset stockfish-ubuntu-x86-64-avx2.tar. Network embedded in the binary.",
+      "expectedIdName": "Stockfish 17.1",
+      "download": {
+        "url": "https://github.com/official-stockfish/Stockfish/releases/download/sf_17.1/stockfish-ubuntu-x86-64-avx2.tar",
+        "archive": "tar",
+        "member": "stockfish/stockfish-ubuntu-x86-64-avx2",
+        "archiveSha256": "09e953222dbe80aaea5c33dab265413b295cb8376418445c877708c61e31987d",
+        "archiveSizeBytes": 80087040
+      },
+      "binary": {
+        "sha256": "7fecbc0b26454b62be5e3b237b58dc5666401b56e520aeb1b0bf8f53fa8f2ef3",
+        "sizeBytes": 78768416
+      },
+      "savedAs": "stockfish-17.1-avx2"
+    },
+    {
+      "id": "reckless-0.9.0-avx2",
+      "engine": "Reckless",
+      "version": "0.9.0",
+      "label": "Linux x86-64 AVX2",
+      "category": "nnue",
+      "license": "AGPL-3.0-or-later",
+      "developer": "Arseniy Surkov, Shahin M. Shahin and Styx",
+      "repositoryUrl": "https://github.com/codedeliveryservice/Reckless",
+      "platforms": "Linux x86-64 with AVX2 (x86-64-v3)",
+      "requirements": "A CPU with AVX2. The program stops with an illegal-instruction error on an older CPU.",
+      "provenance": "Official release v0.9.0 asset reckless-linux-avx2. Network embedded in the binary.",
+      "expectedIdName": "Reckless 0.9.0",
+      "download": {
+        "url": "https://github.com/codedeliveryservice/Reckless/releases/download/v0.9.0/reckless-linux-avx2"
+      },
+      "binary": {
+        "sha256": "09ba1634faaffec55d237a7efecfb27d5152f6f1400f24dd63af9bde00a054f6",
+        "sizeBytes": 65004440
+      },
+      "savedAs": "reckless-0.9.0-avx2"
+    },
+    {
+      "id": "reckless-0.9.0-generic",
+      "engine": "Reckless",
+      "version": "0.9.0",
+      "label": "Linux x86-64 generic",
+      "category": "nnue",
+      "license": "AGPL-3.0-or-later",
+      "developer": "Arseniy Surkov, Shahin M. Shahin and Styx",
+      "repositoryUrl": "https://github.com/codedeliveryservice/Reckless",
+      "platforms": "Linux x86-64 (any CPU)",
+      "requirements": "Runs on any x86-64 CPU, about 2.3 times slower than the AVX2 build on the machine it was measured on.",
+      "provenance": "Official release v0.9.0 asset reckless-linux-generic. Network embedded in the binary.",
+      "expectedIdName": "Reckless 0.9.0",
+      "download": {
+        "url": "https://github.com/codedeliveryservice/Reckless/releases/download/v0.9.0/reckless-linux-generic"
+      },
+      "binary": {
+        "sha256": "a165c726227593a0364e4d52d9a5a635f1b6e2481d559f043b4563957fda8685",
+        "sizeBytes": 64964984
+      },
+      "savedAs": "reckless-0.9.0-generic"
+    }
+  ]
+}

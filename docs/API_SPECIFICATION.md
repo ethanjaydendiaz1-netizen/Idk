@@ -1,0 +1,127 @@
+# UCRN API Specification (v1)
+
+Endpoints for milestones 1 to 8 are built and tested; only those marked 10 are design. Base path `/api`. JSON only. Same-origin; no CORS headers are emitted unless an origin is configured.
+
+## Conventions
+
+- **Errors:** `{"error":{"code":"lease_expired","message":"...","requestId":"..."}}`
+- **Pagination:** `?limit=` (default 25, max 100) and `?cursor=`; response `{"items":[],"nextCursor":null}`
+- **Validation:** schema-checked on the server; unknown fields rejected; body limit 16 KB unless stated
+- **Auth classes:** `public`; `admin` (session cookie obtained with the admin secret, `Origin` checked on writes); `worker` (`Authorization: Bearer <worker token>`); `lease` (worker token **plus** `X-Lease-Token`)
+- **Rate limits** are targets per minute. Limited so far: failed sign-ins and the worker routes, in memory, per Worker instance. Limits on other rows are not implemented
+
+| Code | HTTP |
+|---|---|
+| invalid_request | 400 |
+| unauthorized, token_expired | 401 |
+| forbidden, not_your_job | 403 |
+| not_found | 404 |
+| method_not_allowed | 405 |
+| conflict, illegal_transition, submission_mismatch, not_in_release | 409 |
+| lease_expired | 410 |
+| payload_too_large | 413 |
+| validation_failed | 422 |
+| rate_limited | 429 (`Retry-After`) |
+| internal | 500 |
+| storage_unavailable, admin_not_configured | 503 |
+
+## Endpoints
+
+| Method and path | Auth | Limit/min | Milestone | Notes |
+|---|---|---|---|---|
+| GET /health | public | 60 | 1 | `{status, db, schemaVersion, release}` |
+| GET /overview | public | none | 1 | Counts computed from rows |
+| GET /builds | public | none | 1 | Non-revoked builds (max 200), with capabilities and, when files match the release, `runtime{base, files, source}`. A native build lists `native{sha256, sizeBytes}`, the hash of its one binary, which the desktop worker checks a local file against; `runtime` is null |
+| GET, DELETE /admin/session | public | none | 1 | Session state; sign out |
+| POST /admin/session | admin secret | 5 failures | 1 | HttpOnly, SameSite=Strict cookie, Secure except on localhost |
+| GET /engines, /engines/:id, /engines/:id/versions | public | 120 | 1 | |
+| POST /engines | admin | 30 | 1 | `Idempotency-Key` |
+| POST /engines/:id/versions | admin | 30 | 1 | Version, builds and file hashes |
+| POST /builds/:id/revoke | admin | 30 | 1 | Audited |
+| POST /builds/:id/approve | admin | 30 | 2 | Body `{idName, uciOptions[], capabilities{multipv, searchmoves, wdl, limits[], repeatable}}`. `409 not_in_release` unless a browser build's path, size and hash all match the release, or a native build is exactly one binary (licence files allowed). The desktop worker's `--approve-build` runs the self-test on the real program and posts this body as the administrator a shipped package; planned and revoked builds refused |
+| GET /release/engines | public | none | 2 | Known packages with pinned hashes and `available` (false when a supplied file was not in the build). Approval and `runtime` need an available package |
+| GET /experiments, /experiments/:id | public | 120 | 1 | |
+| POST /experiments | admin | 30 | 1 | `Idempotency-Key`. A limit above the engine package's maximum is `422` |
+| POST /experiments/:id/start | admin | 10 | 3 | Creates all jobs in one transaction (max 500); repeat calls never duplicate. Analysis and match; self-play returns `409 not_supported` |
+| POST /experiments/:id/cancel | admin | 10 | 3 | Idempotent |
+| GET /experiments/:id/results | public | 60 | 3 | `{jobs:{state:count}, items, nextOffset}`, 20 per page with `?offset=`. Accepted only unless admin |
+| GET /experiments/:id/games | public | 60 | 5 | `{jobs, items, stats}`: every accepted game (max 500) with space-separated UCI moves. PGN is built by the client |
+| GET /jobs/:id, /jobs/:id/status | public | 120 | 3 | No worker identity or lease data |
+| POST /jobs/:id/cancel | admin | 30 | 3 | |
+| POST /workers/register | public | 5 | 3 | |
+| POST /workers/renew | worker | 5 | 3 | Rotates the token (added to the spec's list) |
+| POST /workers/heartbeat | worker | 6 | 3 | |
+| POST /workers/claim | worker | 60 | 3 | One open lease per worker |
+| POST /workers/:id/progress | lease | 12 | 3 | `:id` must equal the token's worker |
+| POST /workers/:id/submit | lease | 30 | 3 | Body limit 256 KB |
+| POST /workers/:id/release | lease | 30 | 3 | `stopped` does not use up an attempt; `engine_error` and `unsupported` do |
+| GET /experiments/:id/disagreements | public | 60 | 6 | Comparison experiments only. `{status:'compared'|'waiting'|'incomplete', scorer, engines[{label, humanModel}], items[{position, score, components, missing, ...}]}` sorted by score, computed from stored analyses; no worker identity. Replaces the planned `/positions` and `/disagreements` routes |
+| GET /datasets | public | 60 | 7 | Up to 100 datasets: name, licence, `redistributable`, `frozen`, `checksum`, `positionCount` |
+| POST /datasets | admin | 30 | 7 | `Idempotency-Key`. `{name, description, source, license, redistributable}`; licence and `redistributable` are required with no default |
+| GET /datasets/:id | public | 60 | 7 | Metadata and, when redistributable, positions 100 per page (`?offset=`, `nextOffset`). Otherwise `itemsHidden: true` and no positions |
+| POST /datasets/:id/positions | admin | 30 | 7 | `{fens[1..500]}`, body limit 96 KB. Any illegal line refuses all (`422`, "Position n"). `{received, added, duplicates, newToRegistry}`. A repeated position adds nothing. `409 dataset_frozen` once frozen; 2,000 positions at most |
+| POST /datasets/:id/freeze | admin | 30 | 7 | Fixes the contents and records the SHA-256 of the export text. Repeating it changes nothing. `409` when empty |
+| GET /datasets/:id/export | public | 30 | 7 | `?offset=`. NDJSON, 500 lines a page, headers `x-next-offset` (empty on the last page), `x-dataset-checksum`, `x-dataset-count`. `403 not_redistributable`; `409 not_frozen` |
+| POST /experiments/:id/dataset | admin | 30 | 7 | `Idempotency-Key`. From a disagreement-lab experiment: `{name, description, license, redistributable, minScore, limit}` keeps compared positions at or above `minScore`, ranked, with `{experiment, position, score, scorer}` as each note. `201`  when created |
+| GET /resources | public | 60 | 8 | `?kind=&tag=&q=&offset=`, 50 a page. Name, kind, creator, tags, number of versions and of downloadable versions |
+| POST /resources | admin | 30 | 8 | `Idempotency-Key`. `{kind, name, description, creator, tags[]}`. Same kind and name again is `409` |
+| GET /resources/:id | public | 60 | 8 | With all versions. `location` and `download` appear only for a redistributable, not withdrawn version. `knownFile` is true when the SHA-256 is a registered engine-build file |
+| POST /resources/:id/versions | admin | 30 | 8 | `Idempotency-Key`. `{version, license, source, format, sizeBytes, sha256, compatibility, redistributable, location, datasetId}`. `redistributable` is required unless `datasetId` is given (then it is taken from the dataset). `location` must be https to a public host and is accepted only when redistributable |
+| POST /resources/:id/versions/:vid/withdraw | admin | 30 | 8 | Once; repeating returns the same record |
+| GET /resources/:id/versions/:vid/download | public | 60 | 8 | `302` to the link (or the dataset export). `403 not_redistributable`, `410 withdrawn`, `404 no_file` |
+| GET /benchmarks | public | 60 | 10 | Not implemented until benchmarks exist |
+
+## Worker protocol schemas
+
+```ts
+// register
+req  { kind:'browser'|'desktop', buildsSupported:string[], crossOriginIsolated:boolean, threads:number }
+res  { workerId, token, expiresAt }                       // token lives 1 hour
+
+// claim
+req  { buildsSupported:string[], jobTypes?:('analysis'|'game'|'restricted')[] }   // default ['analysis']
+res  { job:null, retryAfterMs } |
+     { job:{ id, experimentId, type, build:{id, files:[{path,role,sha256,size}]},
+             payload, limits:{type:'nodes'|'depth'|'movetime', value, wallTimeoutMs}, payloadHash,
+             attempt, maxAttempts },
+       lease:{ id, token, expiresAt } }
+// A game job also has build2 (engine B; build is engine A),
+//   limits:{ a:{type,value}, b:{type,value}, wallTimeoutMs } (wall timeout is per move),
+//   payload:{ gameNo, pairNo, whiteSlot:0|1, openingName, startFen, openingMoves[], maxPlies }
+// GameOutput = { completion:'complete', moves:string[] }   // UCI, after the opening, at most 400
+//   The result and termination are computed by the server; a worker cannot send them.
+// A game lease can be renewed up to 30 minutes, analysis up to 10.
+
+// A comparison job (experiment config compare:true) has payload.role:'main'|'budget'|'own'|'other'.
+//   'own' and 'other' also carry payload.move (UCI) and are searched with searchmoves; they are created
+//   queued and released only when both main searches are accepted and the moves differ. Only workers
+//   claiming 'restricted' receive them. The server rejects an answer whose best move is not payload.move.
+
+// progress
+req  { jobId, leaseId, state:'running', fraction? }
+res  { leaseExpiresAt, cancel:boolean }
+
+// submit
+req  { jobId, leaseId, payloadHash, outputHash,
+       output: AnalysisOutput | GameOutput,
+       environment:{ userAgentFamily, threads, wallMs } }
+res  { resultId, status:'accepted'|'rejected', duplicate:boolean, reason? }
+
+// release
+req  { jobId, leaseId, reason:'stopped'|'engine_error'|'unsupported', detail? }
+
+type AnalysisOutput = { bestMove:string|null, completion:'complete'|'timeout'|'stopped'|'error',
+  rawLines:string[] /* UCI, max 500 */ }
+type GameOutput = { startFen:string, moves:string[] /* max 1024 */, result, termination,
+  perMove?:{ nodes?:number, score?:string }[] }
+```
+
+The server parses `rawLines` itself; it does not accept client-computed scores, categories or verification status.
+
+## Idempotency and submission rules
+
+1. A lease accepts one result. Repeating the same `leaseId` and `outputHash` returns the stored response with `duplicate:true`.
+2. Same `leaseId`, different hash: `409 submission_mismatch`, audited.
+3. Expired lease: `410`, even if no one else has claimed the job yet.
+4. `jobId`, `leaseId`, worker token and `payloadHash` must all match, or `403`.
+5. Result insert, lease close and job transition happen in one batch.

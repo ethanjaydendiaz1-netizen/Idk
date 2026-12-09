@@ -1,0 +1,14 @@
+{
+  "name": "ucrn",
+  "main": "dist/worker.js",
+  "no_bundle": true,
+  "assets": { "directory": "./public" },
+  "compatibility_date": "2026-11-01",
+  "d1_databases": [
+    // Replace database_id with the id from `wrangler d1 create ucrn` before deploying.
+    { "binding": "DB", "database_name": "ucrn", "database_id": "00000000-0000-0000-0000-000000000000", "migrations_dir": "migrations" }
+  ],
+  "vars": { "RELEASE": "0.10.0", "ENVIRONMENT": "production" },
+  "triggers": { "crons": ["* * * * *"] },
+  "observability": { "enabled": true }
+}

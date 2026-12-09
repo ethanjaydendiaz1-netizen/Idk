@@ -1,0 +1,304 @@
+# UCRN Database Schema (D1 / SQLite)
+
+Conventions: text ids with a type prefix; times are Unix **milliseconds**; secrets are stored only as SHA-256 hashes; JSON columns hold small configuration objects only. Migrations are numbered files and are never edited after release.
+
+## Changes from the spec's entity list
+
+| Spec entity | Treatment |
+|---|---|
+| users | Not created: v1 has one administrator secret and no accounts |
+| anonymous_sessions | Merged into `workers` (an anonymous session *is* a worker) |
+| worker_capabilities | JSON column on `workers` |
+| job_attempts, job_leases | One table: each attempt is exactly one lease |
+| matches | A match is an experiment of kind `match`; games reference it |
+| benchmark_reports | Deferred until there are benchmarks to report |
+
+## Migration 0001: registry and experiments (built; copy of `migrations/0001_registry.sql`)
+
+```sql
+CREATE TABLE schema_meta (version INTEGER NOT NULL);
+INSERT INTO schema_meta VALUES (1);
+
+CREATE TABLE engines (
+  id TEXT PRIMARY KEY, name TEXT NOT NULL UNIQUE COLLATE NOCASE, description TEXT NOT NULL DEFAULT '',
+  developer TEXT, category TEXT NOT NULL CHECK (category IN
+    ('alpha_beta','nnue','mcts','nn_guided','human_prediction','hybrid','experimental','unknown')),
+  protocols TEXT NOT NULL DEFAULT '["uci"]', repository_url TEXT, license TEXT NOT NULL,
+  created_at INTEGER NOT NULL);
+
+CREATE TABLE engine_versions (
+  id TEXT PRIMARY KEY, engine_id TEXT NOT NULL REFERENCES engines(id),
+  version TEXT NOT NULL, created_at INTEGER NOT NULL, UNIQUE (engine_id, version));
+
+CREATE TABLE engine_builds (
+  id TEXT PRIMARY KEY, version_id TEXT NOT NULL REFERENCES engine_versions(id),
+  build_label TEXT NOT NULL, environment TEXT NOT NULL CHECK (environment IN ('browser_wasm','native','gpu')),
+  platforms TEXT NOT NULL, requirements TEXT NOT NULL, uci_options TEXT,
+  capabilities TEXT NOT NULL, provenance TEXT NOT NULL,
+  status TEXT NOT NULL CHECK (status IN ('planned','registered','tested','approved','revoked')),
+  last_tested_at INTEGER, UNIQUE (version_id, build_label, environment));
+
+CREATE TABLE build_files (
+  build_id TEXT NOT NULL REFERENCES engine_builds(id), path TEXT NOT NULL,
+  role TEXT NOT NULL CHECK (role IN ('loader','binary','network','license')),
+  size_bytes INTEGER NOT NULL CHECK (size_bytes > 0),
+  sha256 TEXT NOT NULL CHECK (length(sha256) = 64), PRIMARY KEY (build_id, path));
+
+CREATE TABLE experiments (
+  id TEXT PRIMARY KEY, kind TEXT NOT NULL CHECK (kind IN ('analysis','match','selfplay')),
+  name TEXT NOT NULL, description TEXT NOT NULL DEFAULT '', research_question TEXT NOT NULL DEFAULT '',
+  config TEXT NOT NULL, config_hash TEXT NOT NULL, seed INTEGER, version INTEGER NOT NULL DEFAULT 1,
+  status TEXT NOT NULL DEFAULT 'draft' CHECK (status IN
+    ('draft','configured','validated','running','completed','failed','cancelled','archived')),
+  created_by TEXT NOT NULL, created_at INTEGER NOT NULL, started_at INTEGER, completed_at INTEGER);
+CREATE INDEX experiments_status ON experiments(status, created_at);
+CREATE INDEX experiments_recent ON experiments(created_at, id);
+
+CREATE TABLE experiment_engines (
+  experiment_id TEXT NOT NULL REFERENCES experiments(id), slot INTEGER NOT NULL,
+  build_id TEXT NOT NULL REFERENCES engine_builds(id), options TEXT NOT NULL DEFAULT '{}',
+  search_limit TEXT NOT NULL, PRIMARY KEY (experiment_id, slot));
+
+CREATE TABLE experiment_logs (
+  id INTEGER PRIMARY KEY, experiment_id TEXT NOT NULL REFERENCES experiments(id),
+  at INTEGER NOT NULL, level TEXT NOT NULL, event TEXT NOT NULL, detail TEXT);
+CREATE INDEX experiment_logs_exp ON experiment_logs(experiment_id, id);
+
+CREATE TABLE audit_events (
+  id INTEGER PRIMARY KEY, at INTEGER NOT NULL, actor TEXT NOT NULL,
+  action TEXT NOT NULL, target TEXT, detail TEXT);
+
+CREATE TABLE idempotency_keys (
+  key TEXT NOT NULL, route TEXT NOT NULL, request_hash TEXT NOT NULL,
+  response TEXT NOT NULL, created_at INTEGER NOT NULL, PRIMARY KEY (key, route));
+```
+
+## Migration 0002: coordination (built; copy of `migrations/0002_coordination.sql`)
+
+`attempt_count` numbers the leases; `failure_count` counts expiries, engine errors and rejections and is what `max_attempts` limits, so a volunteer pressing Stop never uses up a job.
+
+```sql
+CREATE TABLE workers (
+  id TEXT PRIMARY KEY, kind TEXT NOT NULL CHECK (kind IN ('browser','desktop','gpu')),
+  capabilities TEXT NOT NULL, token_hash TEXT NOT NULL UNIQUE, token_expires_at INTEGER NOT NULL,
+  status TEXT NOT NULL DEFAULT 'active' CHECK (status IN ('active','paused','stopped','blocked')),
+  created_at INTEGER NOT NULL, last_seen_at INTEGER NOT NULL,
+  accepted_count INTEGER NOT NULL DEFAULT 0, rejected_count INTEGER NOT NULL DEFAULT 0);
+
+CREATE TABLE jobs (
+  id TEXT PRIMARY KEY, experiment_id TEXT NOT NULL REFERENCES experiments(id),
+  type TEXT NOT NULL CHECK (type IN ('analysis','game')),
+  build_id TEXT NOT NULL REFERENCES engine_builds(id),
+  payload TEXT NOT NULL, payload_hash TEXT NOT NULL, limits TEXT NOT NULL,
+  replica INTEGER NOT NULL DEFAULT 0, priority INTEGER NOT NULL DEFAULT 0,
+  state TEXT NOT NULL DEFAULT 'created', attempt_count INTEGER NOT NULL DEFAULT 0,
+  failure_count INTEGER NOT NULL DEFAULT 0,
+  max_attempts INTEGER NOT NULL DEFAULT 3 CHECK (max_attempts > 0),
+  current_lease_id TEXT, created_at INTEGER NOT NULL, completed_at INTEGER,
+  UNIQUE (experiment_id, payload_hash, replica));
+CREATE INDEX jobs_claim ON jobs(state, build_id, priority, created_at);
+
+CREATE TABLE job_transitions (from_state TEXT, to_state TEXT, PRIMARY KEY (from_state, to_state));
+INSERT INTO job_transitions VALUES
+ ('created','queued'),('queued','available'),('available','leased'),('leased','running'),
+ ('leased','submitted'),('running','submitted'),('submitted','validating'),
+ ('validating','accepted'),('validating','rejected'),('accepted','completed'),
+ ('rejected','available'),('rejected','failed'),
+ ('leased','available'),('running','available'),('leased','failed'),('running','failed'),
+ ('created','cancelled'),('queued','cancelled'),('available','cancelled'),('leased','cancelled'),
+ ('running','cancelled'),('submitted','cancelled'),('validating','cancelled');
+
+CREATE TRIGGER jobs_initial_state BEFORE INSERT ON jobs WHEN NEW.state <> 'created'
+BEGIN SELECT RAISE(ABORT, 'jobs must start as created'); END;
+
+CREATE TRIGGER jobs_state_guard BEFORE UPDATE OF state ON jobs
+WHEN NEW.state <> OLD.state AND NOT EXISTS (SELECT 1 FROM job_transitions
+  WHERE from_state = OLD.state AND to_state = NEW.state)
+BEGIN SELECT RAISE(ABORT, 'illegal job state transition'); END;
+
+CREATE TABLE job_leases (
+  id TEXT PRIMARY KEY, job_id TEXT NOT NULL REFERENCES jobs(id),
+  worker_id TEXT NOT NULL REFERENCES workers(id), attempt INTEGER NOT NULL,
+  token_hash TEXT NOT NULL, leased_at INTEGER NOT NULL, expires_at INTEGER NOT NULL,
+  ended_at INTEGER, outcome TEXT CHECK (outcome IN ('submitted','expired','released','cancelled','error')),
+  UNIQUE (job_id, attempt));
+CREATE UNIQUE INDEX one_open_lease ON job_leases(job_id) WHERE ended_at IS NULL;
+CREATE UNIQUE INDEX one_open_lease_per_worker ON job_leases(worker_id) WHERE ended_at IS NULL;
+CREATE INDEX lease_expiry ON job_leases(expires_at) WHERE ended_at IS NULL;
+
+CREATE TABLE results (
+  id TEXT PRIMARY KEY, job_id TEXT NOT NULL REFERENCES jobs(id),
+  lease_id TEXT NOT NULL UNIQUE REFERENCES job_leases(id),
+  output_hash TEXT NOT NULL, raw_output TEXT NOT NULL CHECK (length(raw_output) <= 262144),
+  environment TEXT, submitted_at INTEGER NOT NULL,
+  status TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending','accepted','rejected')),
+  verification TEXT NOT NULL DEFAULT 'none' CHECK (verification IN
+    ('none','structural','replicated_match','replicated_mismatch','admin_reproduced')),
+  rejection_reason TEXT);
+CREATE UNIQUE INDEX one_accepted_result ON results(job_id) WHERE status = 'accepted';
+CREATE INDEX jobs_experiment ON jobs(experiment_id, state);
+CREATE INDEX jobs_replicas ON jobs(experiment_id, payload_hash);
+CREATE INDEX results_job ON results(job_id);
+CREATE INDEX leases_worker ON job_leases(worker_id, job_id);
+CREATE INDEX workers_seen ON workers(last_seen_at);
+UPDATE schema_meta SET version = 2;
+```
+
+## Migration 0003: matches (Milestone 5, built)
+
+```sql
+ALTER TABLE jobs ADD COLUMN build2_id TEXT REFERENCES engine_builds(id);
+
+CREATE TABLE games (
+  id TEXT PRIMARY KEY, experiment_id TEXT NOT NULL REFERENCES experiments(id),
+  job_id TEXT NOT NULL UNIQUE REFERENCES jobs(id), result_id TEXT NOT NULL UNIQUE REFERENCES results(id),
+  game_no INTEGER NOT NULL, pair_no INTEGER NOT NULL, white_slot INTEGER NOT NULL CHECK (white_slot IN (0,1)),
+  opening_name TEXT NOT NULL, start_fen TEXT NOT NULL, opening_plies INTEGER NOT NULL, moves TEXT NOT NULL,
+  result TEXT NOT NULL CHECK (result IN ('1-0','0-1','1/2-1/2')), termination TEXT NOT NULL,
+  ply_count INTEGER NOT NULL, moves_hash TEXT NOT NULL, created_at INTEGER NOT NULL,
+  UNIQUE (experiment_id, game_no));
+
+UPDATE schema_meta SET version = 3;
+```
+
+## Migration 0004: disagreement lab (Milestone 6, built)
+
+```sql
+-- What the comparison needs from each accepted analysis, so ranking does not re-read raw output.
+CREATE TABLE analyses (
+  result_id TEXT PRIMARY KEY REFERENCES results(id), job_id TEXT NOT NULL UNIQUE REFERENCES jobs(id),
+  experiment_id TEXT NOT NULL REFERENCES experiments(id), best_move TEXT,
+  score_type TEXT CHECK (score_type IN ('cp','mate')), score_value INTEGER,
+  bound TEXT NOT NULL CHECK (bound IN ('exact','lower','upper')), wdl TEXT,
+  depth INTEGER, nodes INTEGER, pv TEXT NOT NULL);
+CREATE INDEX analyses_experiment ON analyses(experiment_id);
+
+UPDATE schema_meta SET version = 4;
+```
+
+Positions stay in `experiments.config` and `jobs.payload`; disagreements are computed from `analyses` when requested and not stored, so a change of scorer version needs no migration. The tables below were planned for M6 and are **not used**; `positions` is still the plan for M7, and `disagreement_categories` is dropped.
+
+## Planned, replaced by migration 0005 (see below): positions
+
+```sql
+CREATE TABLE positions (
+  id TEXT PRIMARY KEY, position_key TEXT NOT NULL UNIQUE, fen TEXT NOT NULL,
+  side_to_move TEXT NOT NULL CHECK (side_to_move IN ('w','b')),
+  source_kind TEXT NOT NULL, source_ref TEXT, license TEXT, created_at INTEGER NOT NULL);
+
+CREATE TABLE position_analyses (
+  id TEXT PRIMARY KEY, position_id TEXT NOT NULL REFERENCES positions(id),
+  result_id TEXT NOT NULL REFERENCES results(id), build_id TEXT NOT NULL REFERENCES engine_builds(id),
+  search_config TEXT NOT NULL, restricted_move TEXT NOT NULL DEFAULT '', best_move TEXT,
+  completion TEXT NOT NULL CHECK (completion IN ('complete','timeout','stopped','error')),
+  time_ms INTEGER, UNIQUE (result_id, position_id, restricted_move));
+CREATE INDEX analyses_position ON position_analyses(position_id, build_id);
+
+CREATE TABLE analysis_lines (
+  analysis_id TEXT NOT NULL REFERENCES position_analyses(id), multipv INTEGER NOT NULL,
+  depth INTEGER, nodes INTEGER, score_type TEXT CHECK (score_type IN ('cp','mate','wdl')),
+  score_value INTEGER, score_white INTEGER, bound TEXT NOT NULL CHECK (bound IN ('exact','lower','upper')),
+  wdl TEXT, pv TEXT NOT NULL, PRIMARY KEY (analysis_id, multipv));
+
+CREATE TABLE disagreements (
+  id TEXT PRIMARY KEY, experiment_id TEXT NOT NULL REFERENCES experiments(id),
+  position_id TEXT NOT NULL REFERENCES positions(id),
+  analysis_a TEXT NOT NULL REFERENCES position_analyses(id),
+  analysis_b TEXT NOT NULL REFERENCES position_analyses(id),
+  scorer_version TEXT NOT NULL, score REAL NOT NULL CHECK (score BETWEEN 0 AND 100),
+  components TEXT NOT NULL, notes TEXT, created_at INTEGER NOT NULL,
+  UNIQUE (analysis_a, analysis_b, scorer_version));
+CREATE INDEX disagreements_rank ON disagreements(score DESC, id);
+
+CREATE TABLE disagreement_categories (
+  disagreement_id TEXT NOT NULL REFERENCES disagreements(id), category TEXT NOT NULL,
+  assigned_by TEXT NOT NULL CHECK (assigned_by IN ('rule','researcher')),
+  PRIMARY KEY (disagreement_id, category));
+```
+
+## Migration 0005: datasets (Milestone 7, built)
+
+```sql
+-- Positions are stored once, whoever imports them. A dataset is an ordered list of positions with a licence.
+CREATE TABLE positions (
+  id TEXT PRIMARY KEY, position_key TEXT NOT NULL UNIQUE, fen TEXT NOT NULL,
+  side_to_move TEXT NOT NULL CHECK (side_to_move IN ('w','b')), created_at INTEGER NOT NULL);
+
+CREATE TABLE datasets (
+  id TEXT PRIMARY KEY, name TEXT NOT NULL, description TEXT NOT NULL DEFAULT '', source TEXT NOT NULL,
+  license TEXT NOT NULL, redistributable INTEGER NOT NULL CHECK (redistributable IN (0,1)),
+  experiment_id TEXT REFERENCES experiments(id), position_count INTEGER NOT NULL DEFAULT 0,
+  checksum TEXT, frozen_at INTEGER, created_at INTEGER NOT NULL,
+  CHECK ((frozen_at IS NULL) = (checksum IS NULL)));
+
+CREATE TABLE dataset_items (
+  dataset_id TEXT NOT NULL REFERENCES datasets(id), seq INTEGER NOT NULL,
+  position_id TEXT NOT NULL REFERENCES positions(id), note TEXT NOT NULL DEFAULT '',
+  PRIMARY KEY (dataset_id, seq), UNIQUE (dataset_id, position_id));
+
+-- A frozen dataset never changes: its checksum is a promise about what an export contains.
+CREATE TRIGGER items_frozen_insert BEFORE INSERT ON dataset_items
+  WHEN (SELECT frozen_at FROM datasets WHERE id = NEW.dataset_id) IS NOT NULL
+  BEGIN SELECT RAISE(ABORT, 'dataset is frozen'); END;
+CREATE TRIGGER items_frozen_update BEFORE UPDATE ON dataset_items
+  WHEN (SELECT frozen_at FROM datasets WHERE id = OLD.dataset_id) IS NOT NULL
+  BEGIN SELECT RAISE(ABORT, 'dataset is frozen'); END;
+CREATE TRIGGER items_frozen_delete BEFORE DELETE ON dataset_items
+  WHEN (SELECT frozen_at FROM datasets WHERE id = OLD.dataset_id) IS NOT NULL
+  BEGIN SELECT RAISE(ABORT, 'dataset is frozen'); END;
+CREATE TRIGGER datasets_frozen_update BEFORE UPDATE ON datasets
+  WHEN OLD.frozen_at IS NOT NULL
+  BEGIN SELECT RAISE(ABORT, 'dataset is frozen'); END;
+CREATE TRIGGER datasets_no_delete BEFORE DELETE ON datasets
+  WHEN OLD.frozen_at IS NOT NULL
+  BEGIN SELECT RAISE(ABORT, 'dataset is frozen'); END;
+
+UPDATE schema_meta SET version = 5;
+```
+
+Differences from the plan: `positions` has no `source_kind`, `source_ref` or `license` (those belong to the dataset, which is what a licence applies to); `datasets` has `redistributable` and no `format`, `game_count` or `validation_status`; `dataset_items` holds positions only (no `game_id`, no `split`) and has a `note` for the lab score. Triggers make a frozen dataset immutable at the database level. Games as dataset items, splits and validation status are not built.
+
+## Migration 0006: library (Milestone 8, built)
+
+```sql
+-- A catalogue of research resources. UCRN stores descriptions, licences and hashes, not the files themselves.
+CREATE TABLE research_resources (
+  id TEXT PRIMARY KEY,
+  kind TEXT NOT NULL CHECK (kind IN ('engine','network','dataset','paper','tool','other')),
+  name TEXT NOT NULL, description TEXT NOT NULL DEFAULT '', creator TEXT NOT NULL,
+  tags TEXT NOT NULL DEFAULT '[]', created_at INTEGER NOT NULL, UNIQUE (kind, name));
+
+CREATE TABLE resource_versions (
+  id TEXT PRIMARY KEY, resource_id TEXT NOT NULL REFERENCES research_resources(id),
+  version TEXT NOT NULL, license TEXT NOT NULL, source TEXT NOT NULL, format TEXT NOT NULL,
+  size_bytes INTEGER, sha256 TEXT CHECK (sha256 IS NULL OR length(sha256) = 64),
+  compatibility TEXT NOT NULL DEFAULT '',
+  redistributable INTEGER NOT NULL CHECK (redistributable IN (0,1)),
+  location TEXT, dataset_id TEXT REFERENCES datasets(id),
+  withdrawn_at INTEGER, created_at INTEGER NOT NULL,
+  UNIQUE (resource_id, version),
+  CHECK (location IS NULL OR dataset_id IS NULL),
+  -- A link is stored only for something that may be handed out.
+  CHECK (location IS NULL OR redistributable = 1));
+CREATE INDEX resource_versions_resource ON resource_versions(resource_id);
+
+-- Records are not edited or deleted. The one change allowed is withdrawing a version.
+CREATE TRIGGER resources_no_update BEFORE UPDATE ON research_resources BEGIN SELECT RAISE(ABORT, 'resources are not edited'); END;
+CREATE TRIGGER resources_no_delete BEFORE DELETE ON research_resources BEGIN SELECT RAISE(ABORT, 'resources are not deleted'); END;
+CREATE TRIGGER versions_no_delete BEFORE DELETE ON resource_versions BEGIN SELECT RAISE(ABORT, 'versions are not deleted'); END;
+CREATE TRIGGER versions_only_withdraw BEFORE UPDATE ON resource_versions
+  WHEN OLD.withdrawn_at IS NOT NULL OR NEW.withdrawn_at IS NULL
+    OR NEW.id IS NOT OLD.id OR NEW.resource_id IS NOT OLD.resource_id OR NEW.version IS NOT OLD.version OR NEW.license IS NOT OLD.license
+    OR NEW.source IS NOT OLD.source OR NEW.format IS NOT OLD.format OR NEW.size_bytes IS NOT OLD.size_bytes OR NEW.sha256 IS NOT OLD.sha256
+    OR NEW.compatibility IS NOT OLD.compatibility OR NEW.redistributable IS NOT OLD.redistributable OR NEW.location IS NOT OLD.location
+    OR NEW.dataset_id IS NOT OLD.dataset_id OR NEW.created_at IS NOT OLD.created_at
+  BEGIN SELECT RAISE(ABORT, 'a version can only be withdrawn, once'); END;
+
+UPDATE schema_meta SET version = 6;
+```
+
+Differences from the plan: no stored `verification` column (the one check UCRN can make, a hash match with a registered file, is computed when read); `redistributable` has no default; a link is allowed only when redistributable (a CHECK); a version may point at a dataset; versions can be withdrawn; `UNIQUE (kind, name)` on resources; `compatibility` is plain text.
+
+## Retention (proposed)
+
+Expired or stopped workers with no results: delete after 7 days. Rejected raw output: 30 days. Accepted results, games and analyses: kept. Review when the database passes 300 MB of the 500 MB free limit.

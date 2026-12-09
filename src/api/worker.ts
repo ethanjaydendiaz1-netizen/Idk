@@ -1,0 +1,108 @@
+import { z } from 'zod';
+import { adminConfigured, checkOrigin, isAdmin, login, requireAdmin, sessionCookie } from './auth.ts';
+import { ApiError, json, readBody, SECURITY_HEADERS, type Env } from './http.ts';
+import * as co from './coordinator.ts';
+import * as reg from './registry.ts';
+import * as ds from './datasets.ts';
+import * as lib from './library.ts';
+// Replaced at build time with the bundled interface, so deployment is a single file.
+import { APP_CSS, APP_HTML, APP_JS } from 'virtual:assets';
+
+const SCHEMA_VERSION = 7;
+const ID = '([a-z]+_[a-f0-9]+)';
+type Handler = (req: Request, env: Env, url: URL, id: string) => Promise<Response>;
+const routes: [method: string, path: RegExp, admin: boolean, handler: Handler][] = [
+  ['GET', /^\/health$/, false, (_r, env) => health(env)],
+  ['GET', /^\/overview$/, false, (_r, env) => reg.overview(env)],
+  ['GET', /^\/engines$/, false, (_r, env, url) => reg.listEngines(env, url)],
+  ['POST', /^\/engines$/, true, (r, env) => reg.createEngine(r, env)],
+  ['GET', new RegExp(`^/engines/${ID}$`), false, (_r, env, _u, id) => reg.getEngine(env, id)],
+  ['GET', new RegExp(`^/engines/${ID}/versions$`), false, (_r, env, _u, id) => reg.getVersions(env, id)],
+  ['POST', new RegExp(`^/engines/${ID}/versions$`), true, (r, env, _u, id) => reg.createVersion(r, env, id)],
+  ['GET', /^\/builds$/, false, (_r, env) => reg.listBuilds(env)],
+  ['GET', /^\/release\/engines$/, false, async () => reg.releasePackages()],
+  ['POST', new RegExp(`^/builds/${ID}/approve$`), true, (r, env, _u, id) => reg.approveBuild(r, env, id)],
+  ['POST', new RegExp(`^/builds/${ID}/revoke$`), true, (_r, env, _u, id) => reg.revokeBuild(env, id)],
+  ['GET', /^\/experiments$/, false, (_r, env, url) => reg.listExperiments(env, url)],
+  ['POST', /^\/experiments$/, true, (r, env) => reg.createExperiment(r, env)],
+  ['GET', new RegExp(`^/experiments/${ID}$`), false, (_r, env, _u, id) => reg.getExperiment(env, id)],
+  ['POST', new RegExp(`^/experiments/${ID}/start$`), true, (_r, env, _u, id) => co.startExperiment(env, id)],
+  ['POST', new RegExp(`^/experiments/${ID}/cancel$`), true, (_r, env, _u, id) => co.cancelExperiment(env, id)],
+  ['GET', new RegExp(`^/experiments/${ID}/results$`), false, (r, env, url, id) => co.experimentResults(r, env, url, id)],
+  ['GET', new RegExp(`^/experiments/${ID}/games$`), false, (_r, env, _u, id) => co.experimentGames(env, id)],
+  ['GET', new RegExp(`^/experiments/${ID}/disagreements$`), false, (_r, env, _u, id) => co.experimentDisagreements(env, id)],
+  ['POST', new RegExp(`^/experiments/${ID}/dataset$`), true, (r, env, _u, id) => ds.datasetFromExperiment(r, env, id)],
+  ['GET', /^\/datasets$/, false, (_r, env) => ds.listDatasets(env)],
+  ['POST', /^\/datasets$/, true, (r, env) => ds.createDataset(r, env)],
+  ['GET', new RegExp(`^/datasets/${ID}$`), false, (_r, env, url, id) => ds.getDataset(env, url, id)],
+  ['POST', new RegExp(`^/datasets/${ID}/positions$`), true, (r, env, _u, id) => ds.importPositions(r, env, id)],
+  ['POST', new RegExp(`^/datasets/${ID}/freeze$`), true, (_r, env, _u, id) => ds.freezeDataset(env, id)],
+  ['GET', new RegExp(`^/datasets/${ID}/export$`), false, (r, env, url, id) => ds.exportDataset(r, env, url, id)],
+  ['GET', /^\/resources$/, false, (_r, env, url) => lib.listResources(env, url)],
+  ['POST', /^\/resources$/, true, (r, env) => lib.createResource(r, env)],
+  ['GET', new RegExp(`^/resources/${ID}$`), false, (_r, env, _u, id) => lib.getResource(env, id)],
+  ['POST', new RegExp(`^/resources/${ID}/versions$`), true, (r, env, _u, id) => lib.createVersion(r, env, id)],
+  ['POST', new RegExp(`^/resources/${ID}/versions/([a-z]+_[a-f0-9]+)/withdraw$`), true, (_r, env, u) => lib.withdrawVersion(env, u.pathname.split('/')[3]!, u.pathname.split('/')[5]!)],
+  ['GET', new RegExp(`^/resources/${ID}/versions/([a-z]+_[a-f0-9]+)/download$`), false, (r, env, u) => lib.download(r, env, u.pathname.split('/')[3]!, u.pathname.split('/')[5]!)],
+  ['GET', new RegExp(`^/jobs/${ID}(?:/status)?$`), false, (_r, env, _u, id) => co.getJob(env, id)],
+  ['POST', new RegExp(`^/jobs/${ID}/cancel$`), true, (_r, env, _u, id) => co.cancelJob(env, id)],
+  // Worker routes authenticate with bearer tokens inside the handlers (no cookies, so no CSRF surface).
+  ['POST', /^\/workers\/register$/, false, (r, env) => co.registerWorker(r, env)],
+  ['POST', /^\/workers\/renew$/, false, (r, env) => co.renewWorker(r, env)],
+  ['POST', /^\/workers\/heartbeat$/, false, (r, env) => co.heartbeat(r, env)],
+  ['POST', /^\/workers\/claim$/, false, (r, env) => co.claim(r, env)],
+  ['POST', new RegExp(`^/workers/${ID}/progress$`), false, (r, env, _u, id) => co.progress(r, env, id)],
+  ['POST', new RegExp(`^/workers/${ID}/submit$`), false, (r, env, _u, id) => co.submit(r, env, id)],
+  ['POST', new RegExp(`^/workers/${ID}/release$`), false, (r, env, _u, id) => co.release(r, env, id)],
+  ['GET', /^\/admin\/session$/, false, async (r, env) => json({ configured: adminConfigured(env), admin: await isAdmin(r, env) })],
+  ['POST', /^\/admin\/session$/, false, async (r, env) => {
+    checkOrigin(r);
+    const { secret } = await readBody(r, z.strictObject({ secret: z.string().min(1).max(500) }));
+    return json({ admin: true }, 200, { 'set-cookie': await login(r, env, secret) });
+  }],
+  ['DELETE', /^\/admin\/session$/, false, async r => { checkOrigin(r); return json({ admin: false }, 200, { 'set-cookie': sessionCookie(r, '', 0) }); }],
+];
+
+async function health(env: Env): Promise<Response> {
+  let schema: number | null = null;
+  try { schema = (await env.DB.prepare('SELECT version FROM schema_meta').first<{ version: number }>())?.version ?? null; }
+  catch (e) { console.error(JSON.stringify({ event: 'storage.error', where: 'health', error: String(e) })); }
+  const ok = schema === SCHEMA_VERSION;
+  return json({ status: ok ? 'ok' : 'degraded', db: schema === null ? 'unavailable or not migrated' : 'ok', schemaVersion: schema, release: env.RELEASE ?? 'unknown' }, ok ? 200 : 503);
+}
+
+const asset = (body: string, type: string) => new Response(body, { headers: { ...SECURITY_HEADERS, 'content-type': `${type}; charset=utf-8`, 'cache-control': 'no-cache' } });
+
+export default {
+  async scheduled(_event: unknown, env: Env): Promise<void> {
+    await co.scheduled(env);
+  },
+  async fetch(req: Request, env: Env): Promise<Response> {
+    const url = new URL(req.url);
+    const requestId = crypto.randomUUID();
+    if (!url.pathname.startsWith('/api/')) {
+      if (req.method !== 'GET' && req.method !== 'HEAD') return new Response('Method not allowed', { status: 405, headers: SECURITY_HEADERS });
+      if (url.pathname === '/app.js') return asset(APP_JS, 'text/javascript');
+      if (url.pathname === '/app.css') return asset(APP_CSS, 'text/css');
+      if (url.pathname === '/') return asset(APP_HTML, 'text/html');
+      return new Response('Not found', { status: 404, headers: SECURITY_HEADERS });
+    }
+    try {
+      const path = url.pathname.slice(4);
+      const matches = routes.filter(r => r[1].test(path));
+      if (!matches.length) throw new ApiError(404, 'not_found', 'No such endpoint.');
+      const route = matches.find(r => r[0] === req.method);
+      if (!route) throw new ApiError(405, 'method_not_allowed', 'That method is not supported here.', { allow: matches.map(r => r[0]).join(', ') });
+      if (route[2]) await requireAdmin(req, env);
+      return await route[3](req, env, url, path.match(route[1])![1] ?? '');
+    } catch (e) {
+      if (e instanceof ApiError) {
+        if (e.status >= 500) console.error(JSON.stringify({ event: 'api.error', requestId, code: e.code }));
+        return json({ error: { code: e.code, message: e.message, requestId } }, e.status, e.headers);
+      }
+      const storage = String(e).includes('D1_');
+      console.error(JSON.stringify({ event: storage ? 'storage.error' : 'api.error', requestId, method: req.method, path: url.pathname, error: String(e) }));
+      return json({ error: { code: storage ? 'storage_unavailable' : 'internal', message: storage ? 'The database could not complete the request. Try again.' : 'Something failed on the server.', requestId } }, storage ? 503 : 500);
+    }
+  },
+};

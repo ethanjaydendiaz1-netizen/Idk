@@ -1,0 +1,49 @@
+# Continuous integration for UCRN.
+# NOT RUN: this file was written in a sandbox that cannot run GitHub Actions. The commands in it are the ones that were run by hand
+# there (npm ci, npm run typecheck, npm test, node tests/e2e-engines.mjs), but the workflow itself has never executed. Expect to fix it
+# on the first run. The browser end-to-end tests are left out on purpose: they need a Chromium that the person running CI provides.
+name: CI
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  unit:
+    name: Typecheck and unit tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run typecheck
+      # Builds first. Tests that need the large optional files (native engines, Lc0 networks) skip themselves when the files are absent.
+      - run: npm test
+
+  real-engines:
+    name: Real engines (downloads about 300 MB)
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    needs: unit
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - uses: actions/cache@v4
+        with:
+          path: native
+          key: engines-${{ hashFiles('engines/catalog.json') }}
+      # Every download is checked against the SHA-256 pinned in engines/catalog.json; a file that does not match is not kept.
+      - run: node scripts/fetch-engines.mjs --only stockfish-19,stockfish-17.1-avx2,reckless-0.9.0-avx2
+      - run: npm run build
+      - run: node tests/e2e-native.mjs
+      - run: node tests/e2e-engines.mjs

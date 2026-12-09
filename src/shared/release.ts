@@ -1,0 +1,70 @@
+// Engine packages this release knows how to run. Hashes are pinned: build.mjs refuses to build if a file differs.
+import { LIMIT_MAX } from '../engine/limits.ts';
+
+export interface ReleaseFile {
+  path: string; from: string; role: 'loader' | 'binary' | 'network' | 'license'; sizeBytes: number; sha256: string;
+  /** Not part of the release: the site operator puts it there. Without it the package is left out of the build. */
+  supplied?: boolean;
+}
+type Limits = { nodes: number; depth: number; movetime: number };
+export interface ReleasePackage {
+  id: string;
+  /** Which loader runs it. */
+  family: 'stockfish-js' | 'zerofish';
+  /** Whether the command-line worker can run it. */
+  cli: boolean;
+  /** Fixed UCI options applied after start-up; part of what this build is. */
+  options: [string, number][];
+  limits: { max: Limits; default: Limits; selfTest: Limits };
+  /** Set when the engine is known not to repeat exactly, whatever one self-test happens to see. */
+  repeatable?: 'no';
+  /** Set when the network predicts human moves rather than searching for the strongest one. */
+  humanModel?: boolean;
+  note: string;
+  engine: { name: string; developer: string; category: 'nnue' | 'nn_guided'; license: string; repositoryUrl: string; description: string };
+  version: string;
+  build: { label: string; platforms: string; provenance: string; requirements: string };
+  source: string;
+  files: ReleaseFile[];
+}
+export const RELEASE_PACKAGES: ReleasePackage[] = [
+  {
+    id: 'stockfish-19-lite-single', family: 'stockfish-js', cli: true, options: [], note: '',
+    limits: { max: { ...LIMIT_MAX }, default: { nodes: 500_000, depth: 18, movetime: 2000 }, selfTest: { nodes: 100_000, depth: 6, movetime: 200 } },
+    engine: { name: 'Stockfish', developer: 'The Stockfish developers; WebAssembly build by Nathan Rugg', category: 'nnue', license: 'GPL-3.0',
+      repositoryUrl: 'https://github.com/nmrugg/stockfish.js', description: 'Alpha-beta search with an NNUE evaluation. This is the small-network build, weaker than full Stockfish.' },
+    version: '19',
+    build: { label: 'Lite, single thread', platforms: 'Browsers with WebAssembly SIMD', provenance: 'npm package stockfish 19.0.1', requirements: 'About 2 MB download; 16 MB hash by default' },
+    source: 'https://github.com/nmrugg/stockfish.js/tree/v19.0.1',
+    files: [
+      { path: 'stockfish-19-lite-single.js', from: 'node_modules/stockfish/bin/stockfish-19-lite-single.js', role: 'loader', sizeBytes: 28230, sha256: 'ccb130d7ff29408531c47d859a49f91d59d4f482d05a53eb1a3231a4f624c91a' },
+      { path: 'stockfish-19-lite-single.wasm', from: 'node_modules/stockfish/bin/stockfish-19-lite-single.wasm', role: 'binary', sizeBytes: 1845971, sha256: 'ee4f115bdb2d32cadf96cada104a05b5ec257d7ad6f57582190b49bc71f096de' },
+      { path: 'Copying.txt', from: 'node_modules/stockfish/Copying.txt', role: 'license', sizeBytes: 35821, sha256: '0b383d5a63da644f628d99c33976ea6487ed89aaa59f0b3257992deac1171e6b' },
+    ],
+  },
+  {
+    id: 'lc0-zerofish-maia1500', family: 'zerofish', cli: false, repeatable: 'no', humanModel: true,
+    options: [['Threads', 1], ['MinibatchSize', 1], ['MaxPrefetch', 0]],
+    limits: { max: { nodes: 10_000, depth: 6, movetime: 60_000 }, default: { nodes: 100, depth: 3, movetime: 2000 }, selfTest: { nodes: 200, depth: 3, movetime: 400 } },
+    note: 'Maia 1500 is trained to predict the moves of human players rated about 1500. It is not a strength engine, and 1 node asks for its direct prediction. It is slow here (a few hundred nodes a second at most) and does not repeat exactly.',
+    engine: { name: 'Leela Chess Zero', developer: 'The LCZero authors; WebAssembly build by Lichess (zerofish)', category: 'nn_guided', license: 'AGPL-3.0-or-later (zerofish), Lc0 is GPL-3.0; network terms not stated',
+      repositoryUrl: 'https://github.com/lichess-org/zerofish', description: 'Neural-network guided tree search. What it prefers depends on the network file named in the build.' },
+    version: '0.29.0+zerofish',
+    build: { label: 'Maia 1500 network, CPU', platforms: 'Browsers with WebAssembly threads on a cross-origin isolated page', provenance: 'npm package @lichess-org/zerofish 0.0.40; maia-1500.pb from the CSSLab/maia-chess v1.0 release, supplied by the site operator', requirements: 'About 2.5 MB download' },
+    source: 'https://github.com/lichess-org/zerofish',
+    files: [
+      { path: 'zerofishEngine.js', from: 'node_modules/@lichess-org/zerofish/dist/zerofishEngine.js', role: 'loader', sizeBytes: 27459, sha256: '92814f0aa6ad1e8a11518493c31ba21766efc69654a3729670f82c770ec1792d' },
+      { path: 'zerofishEngine.wasm', from: 'node_modules/@lichess-org/zerofish/dist/zerofishEngine.wasm', role: 'binary', sizeBytes: 775166, sha256: '9f240e9175b8f449cc2b3f9e9ccd3bf01f6923d3de81c49f3d75f1bbda1331df' },
+      { path: 'maia-1500.pb', from: 'networks/maia-1500.pb', role: 'network', supplied: true, sizeBytes: 1738564, sha256: '179b81ab2d19a555f3fc85c72669d21f9712964d507bd500408a52a77f077778' },
+      { path: 'LICENSE.txt', from: 'node_modules/@lichess-org/zerofish/LICENSE', role: 'license', sizeBytes: 34522, sha256: '4df3c306dddaaf4baffdff5ca820cc679ac8cd6dc263c6a74517783e42fa7a3b' },
+    ],
+  },
+];
+
+type FileId = { path: string; sha256: string; sizeBytes: number };
+/** The package that contains exactly these registered files, including every file needed to run it. */
+export function matchPackage(files: FileId[]) {
+  return RELEASE_PACKAGES.find(p =>
+    files.every(f => p.files.some(r => r.path === f.path && r.sha256 === f.sha256 && r.sizeBytes === f.sizeBytes)) &&
+    p.files.every(r => r.role === 'license' || files.some(f => f.path === r.path)));
+}

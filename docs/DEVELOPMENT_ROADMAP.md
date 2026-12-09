@@ -1,0 +1,56 @@
+# UCRN Development Roadmap
+
+Each milestone ends with: files changed, tests actually run, failures, limitations, and anything mocked. A milestone is not done until its exit test passes.
+
+| M | Builds | Main files | Exit test | Main regression or dependency risk |
+|---|---|---|---|---|
+| 0 | Audit, spikes, these documents | `docs/` | Schema SQL executes; constraint checks pass | none |
+| 1 | Shell, navigation, design tokens, API base, migration 0001, health, engine and experiment registry, admin session | `src/api`, `src/web`, `src/shared`, `migrations/0001` | Create engine and experiment, restart, still there; unauthenticated write refused | Auth mistakes; Worker and Vite config |
+| 2 | UCI parser, Stockfish adapter, local analysis view | `src/shared/uci`, `src/engine`, `public/engines` | Real search in Chromium: bounds, mate, timeout, stop, crashed-worker recovery; `searchmoves` tested | Parser edge cases; licence files must ship |
+| 3 | Jobs, leases, heartbeats, retry, submit, validation, migration 0002 | `src/api/coordinator`, `src/shared/jobs` | Duplicate, expiry, wrong owner, malformed, two simultaneous claims | CPU limit; write quota |
+| 4 | Opt-in contributor page | `src/web/contribute`, `src/engine` | **Core loop end to end** in Playwright: create, claim, compute, submit, validate, display; close tab mid-job and see reassignment | Tab throttling |
+| 5 | Matches, openings, PGN, statistics | `src/shared/stats`, `migrations/0003` | Statistics match hand-computed fixtures; illegal game rejected; duplicates counted once | Misleading statistics |
+| 6 | Disagreement lab | `src/shared/disagreement`, `src/web/lab` | Two **builds** compared on real positions; every score component traceable | Needs a second engine (see below) |
+| 7 | Position ingestion, dedup, datasets, export | `migrations/0004` | Re-import adds nothing; export checksum stable | Dataset licences |
+| 8 | Research library | `src/web/library` | Non-redistributable resource cannot be downloaded | |
+| 9 | Lc0 adapter | `public/engines`, adapter | Same exit test as M2, plus cross-origin isolation in production | zerofish packaging |
+| 10 | Advanced research, training backends, GPU, desktop | | separately planned | |
+
+## Agreed order
+
+**1, 2, 3, 4, 5, 9, 6, 7, 8, 10.** Lc0 (9) comes before the disagreement lab (6) so the lab compares different architectures. Accepted 2026-12-04.
+
+## Not started and not claimed
+Training backends, GPU workers, desktop worker, release signing, SPRT, position clustering, accounts.
+
+## Status
+
+- **M0 to M9 done; M10 started with the desktop worker only**, tested locally (interface in Chromium only). Not yet deployed to Cloudflare.
+- M2 note: the crash-recovery browser test raises a simulated error on the engine worker; timeout and stop use the real engine.
+- M3 note: job logic lives in `src/api/coordinator.ts` and `src/shared/validate.ts` (the planned `jobs.ts` was not needed). A command-line worker was added so the loop runs with a real engine before the browser contributor exists.
+
+- M4 note: the contributor page is `src/web/contribute.tsx` with its session in `src/web/contribution.ts`, which keeps running (with visible controls) across pages. The protocol loop runs on the main thread; only the engine is in a Web Worker. A browser run and a command-line run matched exactly, on one machine.
+
+- M5 note: the server stores UCI moves and PGN is written in the browser (not stored as first planned). Match jobs use one replica; one worker plays both sides.
+
+- M9 note: Leela via zerofish, network supplied by the operator. Exit test met in headless Chromium (`tests/e2e-lc0.mjs`) except production isolation, which needs a real deployment.
+
+## Milestone 10, first slice: desktop worker (done)
+
+The part of M10 chosen to go first, 0.10.0, no database change. `src/cli/native-engine.ts`, `src/cli/worker.ts` (`--native`, `--hash`, `--approve-build`), server rules for native builds in `src/api/registry.ts` and `src/shared/schemas.ts`. Native engines are operator-registered by hash: a native build is exactly one binary, the worker runs a local file only if hash and size match an approved build, from a private copy, with an empty environment, no arguments and fixed `Threads 1`, `Hash 16`. Tested on Linux x86-64 with a real Stockfish 17.1 (`tests/e2e-native.mjs`) and with a stand-in UCI program (`tests/native.test.ts`).
+
+**Still not built in M10:** self-play, SPRT, position clustering, training backends, GPU workers, release signing, accounts, an installable desktop application, native engines with network files (Lc0), macOS and Windows testing. Each needs its own design.
+
+## Milestone 8 (done)
+
+Research library: `src/api/library.ts`, `src/web/library.tsx`, migration 0006. Exit test met: a non-redistributable resource cannot be downloaded (`tests/library.test.ts`, `tests/e2e-library.mjs`): the server answers `403`, the page shows no link, and the database refuses to store one. Differences from the plan: a catalogue of descriptions and links only, with no file hosting, no stored verification field, and withdrawal instead of edits.
+
+## Milestone 7 (done)
+
+Positions, datasets, freezing, checksum, export. Exit test met: re-import adds nothing (`tests/datasets.test.ts`); export checksum is stable and recomputable (same). Differences from the plan: FEN lists only (no PGN or game import), positions only (no games as items, no splits), no `positions` filters API, no `format` field. See `docs/DATABASE_SCHEMA.md`.
+
+## Milestone 6 (done)
+
+Disagreement lab: compare two builds on real positions with every score component traceable. Scorer `ds-1` in `src/shared/disagreement.ts`; jobs in `src/api/coordinator.ts`; page `src/web/lab.tsx`. Differences from the plan: no `disagreement_categories` table and no separate positions table (analyses are stored in `analyses`, migration 0004); at most about 50 positions per experiment (500-job limit).
+
+- M6 note: restricted searches (`searchmoves`) need both engines' first moves, so they are created queued and released when both main searches finish and the moves differ. Weights are starting values chosen by hand.

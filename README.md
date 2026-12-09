@@ -1,0 +1,452 @@
+# UCRN: Universal Chess Research Network
+
+Release 0.10.0 (Milestone 10, desktop worker). Licence: AGPL-3.0-or-later (see LICENSE).
+
+**Works:** engine registry (versions, builds, file hashes), experiment plans with legal-position checks and a configuration hash, administrator sign-in, health check, position analysis with Stockfish 19 Lite in the visitor's browser, and position-analysis experiments computed by visitors who opt in from their browser or by a command-line worker (jobs, leases, retries, validation, stored results). Engine matches from paired openings, with every move checked on the server, win/draw/loss by colour and opening, a pair-based interval and Elo when there are enough games, and PGN download. A disagreement lab: two engines analyse the same positions and a ranked list shows where they differ, with every score component shown.
+Datasets: lists of positions stored once each, with a licence, freezing with a checksum, and paged export; the lab's top positions can be saved as one.
+A research library: a catalogue of engines, networks, datasets, papers and tools with licences, hashes and links, which refuses to serve anything marked as not redistributable.
+A desktop worker: the command-line worker can run native engine programs (for example Stockfish) that you have on your own computer, but only a file whose exact hash the administrator registered and approved.
+**Not built:** self-play, SPRT, position clustering, importing positions from game files (only FEN lists), hosting of files, training backends and GPU workers, native engines that need extra files (Lc0 and its network). See `docs/DEVELOPMENT_ROADMAP.md`.
+
+## Deploy
+
+Use Wrangler. The Worker is still one file (`dist/worker.js`), but the engine files in `public/` must be uploaded beside it, so pasting the Worker into the dashboard is no longer enough (records would work; analysis would not).
+
+```sh
+npm ci
+npx wrangler d1 create ucrn          # put the printed id into wrangler.jsonc
+npx wrangler d1 migrations apply ucrn --remote
+npx wrangler secret put ADMIN_SECRET
+npx wrangler secret put SESSION_KEY
+npm run build && npx wrangler deploy
+```
+
+| Name | Kind | Required | Value |
+|---|---|---|---|
+| `DB` | D1 binding | yes | the `ucrn` database (set in `wrangler.jsonc`) |
+| `ADMIN_SECRET` | secret | for sign-in | 24 or more random characters |
+| `SESSION_KEY` | secret | for sign-in | a different 24 or more random characters |
+| `RELEASE` | variable | no | `0.10.0` |
+| `ENVIRONMENT` | variable | no | `production` |
+
+A Cron trigger (every minute, set in `wrangler.jsonc`) returns abandoned jobs to the queue. `LEASE_SECONDS` and `REGISTER_PER_MINUTE` exist for tests and are ignored unless `ENVIRONMENT` is `development`; never set that in production.
+
+Without both secrets the site is read only. Generate one with `openssl rand -base64 32`.
+
+## Upgrade
+
+**From 0.9.0:** no database change (schema stays 6). `npm ci && npm run build && npx wrangler deploy`. Update command-line workers to use `--native`.
+
+**From 0.8.0:** the database changes (schema 6: tables `research_resources` and `resource_versions`). **Apply migration 0006 before deploying.** `npx wrangler d1 migrations apply ucrn --remote`, or by hand `npx wrangler d1 execute ucrn --remote --file migrations/0006_library.sql`. Then `npm ci && npm run build && npx wrangler deploy`. `/api/health` should report `schemaVersion: 6`. From 0.7.0 or earlier apply 0005 and earlier files first, in order.
+
+**From 0.7.0:** the database changes (schema 5: tables `positions`, `datasets`, `dataset_items`). **Apply migration 0005 before deploying.** `npx wrangler d1 migrations apply ucrn --remote`, or if you pasted SQL by hand, `npx wrangler d1 execute ucrn --remote --file migrations/0005_datasets.sql`. Then `npm ci && npm run build && npx wrangler deploy`. `/api/health` should report `schemaVersion: 5`. From 0.6.0 or earlier apply 0004 first.
+
+**From 0.6.0 or 0.5.0:** the database changes (schema 4: one new table, `analyses`). **Apply migration 0004 before deploying.** `npx wrangler d1 migrations apply ucrn --remote`, or if you pasted SQL by hand: `npx wrangler d1 execute ucrn --remote --file migrations/0004_disagreement.sql` (from 0.5.0 or 0.6.0 you have 0003 already). Then `npm ci && npm run build && npx wrangler deploy`. `/api/health` should report `schemaVersion: 4`. Reload contributor tabs and update command-line workers; older ones never receive the restricted searches a comparison needs.
+
+**From 0.4.0 or earlier:** the database changes (schema 3 and then 4). **Apply the migrations before deploying**, or the new code will fail on missing tables.
+
+```sh
+npm ci
+# keep your own database_id in wrangler.jsonc
+npx wrangler d1 export ucrn --remote --output ucrn-backup.sql
+npx wrangler d1 migrations apply ucrn --remote
+npm run build && npx wrangler deploy
+```
+
+If you first created the tables by pasting SQL into the D1 console, `migrations apply` would try to create them again. Run only the files you have not run, in order: `npx wrangler d1 execute ucrn --remote --file migrations/0002_coordination.sql` (from 0.1.0 or 0.2.0 only), then `npx wrangler d1 execute ucrn --remote --file migrations/0003_matches.sql`. Check `/api/health` afterwards: it should report `schemaVersion: 4` (also run `migrations/0004_disagreement.sql` and `migrations/0005_datasets.sql`).
+
+Reload open contributor tabs and update command-line workers: older ones keep doing analysis but are never given games.
+
+## Turn on analysis (once)
+
+1. Sign in under Settings.
+2. Under Engines, choose **Add shipped Stockfish 19**.
+3. On its build, choose **Test and approve**. Your browser runs the engine and records what it can do.
+4. Open Analyse.
+
+## Add Leela Chess Zero (optional)
+
+The release contains the Leela engine code but **no network file**, so Leela is left out of the build until you add one.
+
+**Read this first.** I found no statement that clearly licenses the Maia network weights for redistribution. The Maia repository is GPL-3.0 and describes that licence as covering the software. Adding the file makes your site serve it to visitors. Whether to do that is your decision; asking the authors first is the careful route. This is not legal advice.
+
+```sh
+mkdir -p networks
+curl -L -o networks/maia-1500.pb.gz https://github.com/CSSLab/maia-chess/releases/download/v1.0/maia-1500.pb.gz
+gunzip networks/maia-1500.pb.gz
+npm run build && npx wrangler deploy
+```
+
+The build checks the file against a pinned hash. Then, under Engines, choose **Add shipped Leela Chess Zero** and **Test and approve** (about a minute). `networks/` is ignored by git; keep it out of anything you publish if you do not want to redistribute the file.
+
+- Maia 1500 predicts what players rated about 1500 would play. It is not a strength engine. A match of Stockfish against it says nothing general about Leela.
+- It runs in browsers on a cross-origin isolated page. **The command-line worker cannot run it**, so Leela jobs wait for browser contributors.
+- It is slow on CPU, so limits are capped at 10,000 nodes, depth 6 or 60 seconds. Node limits are approximate.
+- It does not repeat results exactly, so independent runs are not compared.
+
+## Use native engines (desktop worker)
+
+The browser engines are slow. The command-line worker can also run a native engine program, such as an official Stockfish release, that is on the computer it runs on. The server never sends code: it only names a hash, and the worker runs a file only if its SHA-256 and size are exactly those of a build the administrator registered and approved.
+
+1. **Administrator:** get the engine from its official source on a computer you control, and run `node dist/reference-worker.mjs --hash /path/to/engine`. It prints the size and SHA-256.
+2. In **Engines**, add a version with environment **Native** and one file, role **binary**, with those two values (licence files may be added; nothing else, and not more than 300 MB). A native build is one self-contained program, so engines that need a separate network file (Lc0) cannot be registered yet.
+3. On a computer that has the engine, approve it: `UCRN_ADMIN_SECRET=... node dist/reference-worker.mjs --server https://your-site.example --native /path/to/engine --approve-build BUILD_ID`. The worker checks the file against the hash, runs the same self-test as for browser builds against the real program, signs in as administrator and records the result.
+4. **Contributors:** get the same engine from its official source and run `node dist/reference-worker.mjs --server https://your-site.example --native /path/to/engine --drain`. A file that is not an approved build is refused, and the worker says which hash it had.
+
+The worker reads the file once, checks it, and runs a private copy of those exact bytes. It starts the engine with no arguments, an empty environment and its own temporary folder, then sets `Threads 1` and `Hash 16` (when the engine has them), so results from different computers mean the same thing. **This does not confine the engine**: a program you run can do what you can do. The protection is that it can only be a file whose hash the administrator chose, so get engines from their official sources and register only hashes you trust. Only Linux is tested.
+
+## Run an experiment
+
+1. Create a **Position analysis** experiment with an approved build, then choose **Start experiment**.
+2. Visitors open **Contribute** and press **Start contributing**. Or, on any computer with Node 22 and a copy of this release (`dist/` and `public/`), run:
+
+```sh
+node dist/reference-worker.mjs --server https://your-site.example --drain
+```
+
+3. The experiment page updates by itself. N independent runs need N different workers (browser tabs or command-line runs): one worker never computes the same job twice.
+
+In the browser nothing computes until Start is pressed, and the choice is not remembered. Pause returns the current job; Stop also ends the engine. It pauses when the tab is hidden unless the visitor chooses otherwise. Controls stay on screen on every page while contributing.
+
+Without `--drain` it waits for more work. `--max-jobs N` limits it and `Ctrl+C` returns the current job. It uses one engine thread, needs no secret, and only runs engine files whose hashes are built into it. Anyone can run it against a public site.
+
+## Run a match
+
+1. Create an **Engine match** experiment. Choose a build and a per-move limit for engine A and engine B (the same build twice with different limits is allowed), and an even number of games.
+2. Leave the openings empty to use the 28 built-in ones, or give one FEN per line. The seed fixes their order. Each opening is played twice with colours swapped.
+3. Start it. Workers take one game each and play both sides. The experiment page shows the score, the games and a PGN download.
+
+Fixed-node, single-thread games usually repeat move for move, so playing more games than twice the number of openings adds repeats, which are counted once. A 95% interval needs 10 different pairs and an Elo figure needs 20.
+
+## Compare two engines (disagreement lab)
+
+1. Create a **Position analysis** experiment, tick **Compare two engines position by position**, and choose engine A and engine B (they must differ; a build with different limits counts). Give up to about 50 positions, one FEN per line.
+2. Start it. For each position and engine the workers run the main search, two smaller searches (a sixteenth and a quarter of the node budget), and, when the engines chose different moves, a search of each engine restricted to its own move and to the other's.
+3. The experiment page ranks positions by a score from 0 to 100 and shows how each part of it was worked out. The score is `ds-1`: different move (0.35), regret (0.35), how early the lines diverge (0.10) and how unstable the choice is under smaller budgets (0.20). Parts that cannot be computed are left out of the weighting, not counted as zero.
+
+The score ranks positions by research interest. It is not a measure of which engine is right. Weights are starting values chosen by hand.
+
+## Datasets
+
+1. Sign in, open **Datasets** and create one. You must give a source, a licence or terms, and say whether the positions may be given to anyone who asks. There are no defaults for those two answers.
+2. Paste positions, one FEN per line. Each must be a legal position or the whole paste is refused and the bad line is named. A position is identified by piece placement, side to move, castling rights and an en-passant square only when the capture is legal, so the same position with different move numbers is one position. Pasting a position again, or a whole list again, adds nothing. Up to 500 per paste and 2,000 per dataset.
+3. **Freeze** it. A frozen dataset can never change (the database refuses it) and carries a SHA-256 checksum of exactly what an export contains.
+4. Anyone can download a frozen dataset that may be redistributed. The page checks the file against the checksum before saving it. A dataset marked as not redistributable shows only its description and size, and the server refuses to export it.
+5. On a finished disagreement-lab experiment, **Keep these positions** saves everything at or above a score, in ranked order, with each score as a note.
+
+Export is newline-delimited JSON (`seq`, `fen`, `key`, `note`), 500 lines a page: `GET /api/datasets/:id/export?offset=N`, with `x-next-offset`, `x-dataset-checksum` and `x-dataset-count` headers.
+
+## Library
+
+1. Sign in, open **Library**, add a resource (kind, name, creator, tags), then add a **version** to it: licence, source (in words), format, optionally size, SHA-256 and what it works with.
+2. You must say whether the version may be given to anyone who asks. If yes you may add an https link; UCRN sends people there and never hosts the file. If no, UCRN keeps no link at all: the database refuses one. The **source** text is then the only pointer, and the page tells visitors to get it from there under its licence. The download address answers `403` for such a version.
+3. A version can point at a UCRN dataset instead of a link. It takes that dataset's redistribution answer, and the download sends people to the dataset's export.
+4. If a version should not have been offered, **Withdraw** it. The link disappears and the download answers `410`. The record stays. Records cannot otherwise be edited or deleted: record a new version.
+5. When a version's SHA-256 equals a file registered for an engine build on this site, the page says so. That is all the checking UCRN does; it never fetches the file at the link.
+
+## Run locally
+
+```sh
+npm ci
+cp .dev.vars.example .dev.vars       # then replace both secrets
+npm run db:local
+npm run dev
+```
+
+## Test
+
+```sh
+npm run typecheck
+npm test             # unit tests, then API tests against the built worker and a local D1
+npm run test:e2e     # eight end-to-end tests (the Leela parts are skipped without networks/maia-1500.pb, the native test without native/stockfish); needs Chromium for Playwright
+```
+
+## Known limitations
+
+- **The desktop worker is the command-line worker, not an installed application**, and only Linux x86-64 was tested (the real native engine was Stockfish 17.1). macOS and Windows paths are written but untried. A native engine cannot be confined by this program, and it is run with a minimal environment, so an engine that needs libraries found through environment variables will not start.
+- A native build is one program. Lc0 needs a network file, so native Lc0 is not supported yet. The Lc0 macOS program you attached cannot be used.
+- The native test needs an engine binary (`native/stockfish`, not shipped). Without it the test is skipped, and the stand-in engine used in `tests/native.test.ts` is not a chess engine.
+- Training backends, GPU workers, self-play, SPRT and position clustering are still not built, and nothing about them is designed beyond the roadmap.
+- **The library is a catalogue, not storage.** UCRN does not hold, fetch, scan or check the files behind a link, so a link can break or be changed by its owner. The hash is the administrator's entry; only a match with a registered engine file is confirmed.
+- **Redistribution answers are the administrator's statement**, as with datasets. If one is wrong, withdraw the version; the record of it stays and withdrawn links are hidden from the page and the API, but not erased from the database.
+- No editing or deleting of resources, search is a plain text match, and there are no accounts, ratings or comments.
+- **Datasets hold positions only, from FEN lists.** There is no PGN or game-file import, no dataset of games, no train/validation/test split, and no way to edit or delete a dataset (freeze is permanent and an open dataset can only grow).
+- **A licence is what the administrator typed.** UCRN cannot check it. Whether positions may be redistributed is the administrator's statement, and the only protection against exporting a restricted set is that statement being right. A position stored for one dataset is reused by another, but each dataset's licence and export rule apply only to that dataset.
+- A dataset keeps no record of which positions came from which paste, and position sources are not stored per position.
+- **Disagreement scores are not correctness.** The weights are arbitrary starting values, the regret scale is a logistic curve, and positions are ranked by research interest only. Scores from different engines are never compared directly; each regret is on that engine's own scale.
+- A Maia or other human-model network imitates human choices, so a difference from it is a search choice against a likely human choice, not an error in either engine. The page says so.
+- Regret needs `searchmoves` and at least 50 nodes per search; below that it is left out. A comparison is limited to about 50 positions (500 jobs), one run each, and only analysis experiments can compare. Leela does not repeat exactly, so its smaller-budget results may differ between runs.
+- The restricted searches run only on workers that report the new job type, so update command-line workers.
+- Never deployed to real Cloudflare; all tests used the local runtime.
+- **A match rests on whoever played it.** Each game is played once by one worker and is not replayed independently. The server checks that moves are legal and works out the result, but a modified worker could choose the moves for both sides.
+- A game is one job. Pausing, stopping, closing or hiding the tab discards a game in progress, and a game must finish within 30 minutes.
+- Draws by repetition and the fifty-move rule are applied automatically. Games reaching 400 half-moves are drawn. There is no adjudication by score and no resignation.
+- The statistics are a normal approximation over pairs. There is no SPRT or other stopping test, and looking repeatedly while games arrive weakens the interval.
+- Without the optional Leela network, only one engine ships, so a match compares limits.
+- Leela was tested in headless Chromium on one Linux machine only. Whether it runs in Safari, Firefox or on phones, and whether real Cloudflare delivers the page as cross-origin isolated, is untested.
+- A match allows at most 500 games. A game worker holds two engine copies in memory.
+- Checking a long game took a median of 4 ms for 400 half-moves in warm Node (`node tests/cpu-game.mjs`), close to the free plan's 10 ms before any cold start.
+- Interface and browser contribution tested in Chromium only; the hidden-tab pause was tested by simulating the visibility event. Phones were emulated by size, not tested on devices. Worker tested on Linux only (Ctrl+C handling on Windows is untested).
+- **Accepted does not mean computed.** A modified worker can submit plausible fake output. Matching independent runs is evidence, but one person can register many workers.
+- Worker identities are anonymous and free, so blocking after five rejections is easy to get around. A tab keeps one identity through Stop and reload, but **a second tab or browser counts as another worker**, so one person can supply both of two "independent" runs.
+- Browser contribution continues only while a tab stays open. A closed tab's job is reassigned after its lease expires (about 90 seconds).
+- A tab picks up newly approved builds only after Stop and Start. When idle it may take up to 5 minutes to notice new work.
+- An experiment with more independent runs than available workers stays "running".
+- CPU: validating one submission took about 2 ms warm and 16 ms on first run in Node on the build machine (`node tests/cpu.mjs`). The free plan allows 10 ms; real Workers CPU time is unmeasured.
+- An analysis lease lasts at most 10 minutes, so very large limits on slow devices fail after three attempts.
+- Cancelling a single job is API only. The interface cancels whole experiments.
+- Records cannot be edited or deleted. A build can be revoked.
+- Browsers check engine files against the registered hashes. This catches corrupted or mismatched files, not a compromised server.
+- The server cannot rerun a self-test; it records what the administrator's browser reported.
+- Analyses run on the Analyse page are not saved.
+- Rate limits and failed sign-in limits are per Worker instance, so they are not firm limits.
+- AGPL requires offering source to people who use the site over a network. Publish the repository and link it before opening the site to others.
+- The site distributes GPL Stockfish. Each engine folder has the licence and a link to the upstream source tag; hosting your own copy of that source is the safer way to meet the licence.
+
+## Layout
+
+`src/shared` validation and UCI parsing, `src/engine` engine host and worker loop, `src/cli` command-line worker, `src/api` Worker, `src/web` interface, `migrations` SQL, `tests`, `docs`. `dist/` and `public/` are generated by `npm run build`; do not edit them.
+
+## D1 SQL
+
+Same as the files in `migrations/`. New database: run all three in order. Upgrading: run only the ones you have not run.
+
+### 0001
+
+```sql
+CREATE TABLE schema_meta (version INTEGER NOT NULL);
+INSERT INTO schema_meta VALUES (1);
+
+CREATE TABLE engines (
+  id TEXT PRIMARY KEY, name TEXT NOT NULL UNIQUE COLLATE NOCASE, description TEXT NOT NULL DEFAULT '',
+  developer TEXT, category TEXT NOT NULL CHECK (category IN
+    ('alpha_beta','nnue','mcts','nn_guided','human_prediction','hybrid','experimental','unknown')),
+  protocols TEXT NOT NULL DEFAULT '["uci"]', repository_url TEXT, license TEXT NOT NULL,
+  created_at INTEGER NOT NULL);
+
+CREATE TABLE engine_versions (
+  id TEXT PRIMARY KEY, engine_id TEXT NOT NULL REFERENCES engines(id),
+  version TEXT NOT NULL, created_at INTEGER NOT NULL, UNIQUE (engine_id, version));
+
+CREATE TABLE engine_builds (
+  id TEXT PRIMARY KEY, version_id TEXT NOT NULL REFERENCES engine_versions(id),
+  build_label TEXT NOT NULL, environment TEXT NOT NULL CHECK (environment IN ('browser_wasm','native','gpu')),
+  platforms TEXT NOT NULL, requirements TEXT NOT NULL, uci_options TEXT,
+  capabilities TEXT NOT NULL, provenance TEXT NOT NULL,
+  status TEXT NOT NULL CHECK (status IN ('planned','registered','tested','approved','revoked')),
+  last_tested_at INTEGER, UNIQUE (version_id, build_label, environment));
+
+CREATE TABLE build_files (
+  build_id TEXT NOT NULL REFERENCES engine_builds(id), path TEXT NOT NULL,
+  role TEXT NOT NULL CHECK (role IN ('loader','binary','network','license')),
+  size_bytes INTEGER NOT NULL CHECK (size_bytes > 0),
+  sha256 TEXT NOT NULL CHECK (length(sha256) = 64), PRIMARY KEY (build_id, path));
+
+CREATE TABLE experiments (
+  id TEXT PRIMARY KEY, kind TEXT NOT NULL CHECK (kind IN ('analysis','match','selfplay')),
+  name TEXT NOT NULL, description TEXT NOT NULL DEFAULT '', research_question TEXT NOT NULL DEFAULT '',
+  config TEXT NOT NULL, config_hash TEXT NOT NULL, seed INTEGER, version INTEGER NOT NULL DEFAULT 1,
+  status TEXT NOT NULL DEFAULT 'draft' CHECK (status IN
+    ('draft','configured','validated','running','completed','failed','cancelled','archived')),
+  created_by TEXT NOT NULL, created_at INTEGER NOT NULL, started_at INTEGER, completed_at INTEGER);
+CREATE INDEX experiments_status ON experiments(status, created_at);
+CREATE INDEX experiments_recent ON experiments(created_at, id);
+
+CREATE TABLE experiment_engines (
+  experiment_id TEXT NOT NULL REFERENCES experiments(id), slot INTEGER NOT NULL,
+  build_id TEXT NOT NULL REFERENCES engine_builds(id), options TEXT NOT NULL DEFAULT '{}',
+  search_limit TEXT NOT NULL, PRIMARY KEY (experiment_id, slot));
+
+CREATE TABLE experiment_logs (
+  id INTEGER PRIMARY KEY, experiment_id TEXT NOT NULL REFERENCES experiments(id),
+  at INTEGER NOT NULL, level TEXT NOT NULL, event TEXT NOT NULL, detail TEXT);
+CREATE INDEX experiment_logs_exp ON experiment_logs(experiment_id, id);
+
+CREATE TABLE audit_events (
+  id INTEGER PRIMARY KEY, at INTEGER NOT NULL, actor TEXT NOT NULL,
+  action TEXT NOT NULL, target TEXT, detail TEXT);
+
+CREATE TABLE idempotency_keys (
+  key TEXT NOT NULL, route TEXT NOT NULL, request_hash TEXT NOT NULL,
+  response TEXT NOT NULL, created_at INTEGER NOT NULL, PRIMARY KEY (key, route));
+```
+
+### 0002
+
+```sql
+CREATE TABLE workers (
+  id TEXT PRIMARY KEY, kind TEXT NOT NULL CHECK (kind IN ('browser','desktop','gpu')),
+  capabilities TEXT NOT NULL, token_hash TEXT NOT NULL UNIQUE, token_expires_at INTEGER NOT NULL,
+  status TEXT NOT NULL DEFAULT 'active' CHECK (status IN ('active','paused','stopped','blocked')),
+  created_at INTEGER NOT NULL, last_seen_at INTEGER NOT NULL,
+  accepted_count INTEGER NOT NULL DEFAULT 0, rejected_count INTEGER NOT NULL DEFAULT 0);
+
+CREATE TABLE jobs (
+  id TEXT PRIMARY KEY, experiment_id TEXT NOT NULL REFERENCES experiments(id),
+  type TEXT NOT NULL CHECK (type IN ('analysis','game')),
+  build_id TEXT NOT NULL REFERENCES engine_builds(id),
+  payload TEXT NOT NULL, payload_hash TEXT NOT NULL, limits TEXT NOT NULL,
+  replica INTEGER NOT NULL DEFAULT 0, priority INTEGER NOT NULL DEFAULT 0,
+  state TEXT NOT NULL DEFAULT 'created', attempt_count INTEGER NOT NULL DEFAULT 0,
+  failure_count INTEGER NOT NULL DEFAULT 0,
+  max_attempts INTEGER NOT NULL DEFAULT 3 CHECK (max_attempts > 0),
+  current_lease_id TEXT, created_at INTEGER NOT NULL, completed_at INTEGER,
+  UNIQUE (experiment_id, payload_hash, replica));
+CREATE INDEX jobs_claim ON jobs(state, build_id, priority, created_at);
+
+CREATE TABLE job_transitions (from_state TEXT, to_state TEXT, PRIMARY KEY (from_state, to_state));
+INSERT INTO job_transitions VALUES
+ ('created','queued'),('queued','available'),('available','leased'),('leased','running'),
+ ('leased','submitted'),('running','submitted'),('submitted','validating'),
+ ('validating','accepted'),('validating','rejected'),('accepted','completed'),
+ ('rejected','available'),('rejected','failed'),
+ ('leased','available'),('running','available'),('leased','failed'),('running','failed'),
+ ('created','cancelled'),('queued','cancelled'),('available','cancelled'),('leased','cancelled'),
+ ('running','cancelled'),('submitted','cancelled'),('validating','cancelled');
+
+CREATE TRIGGER jobs_initial_state BEFORE INSERT ON jobs WHEN NEW.state <> 'created'
+BEGIN SELECT RAISE(ABORT, 'jobs must start as created'); END;
+
+CREATE TRIGGER jobs_state_guard BEFORE UPDATE OF state ON jobs
+WHEN NEW.state <> OLD.state AND NOT EXISTS (SELECT 1 FROM job_transitions
+  WHERE from_state = OLD.state AND to_state = NEW.state)
+BEGIN SELECT RAISE(ABORT, 'illegal job state transition'); END;
+
+CREATE TABLE job_leases (
+  id TEXT PRIMARY KEY, job_id TEXT NOT NULL REFERENCES jobs(id),
+  worker_id TEXT NOT NULL REFERENCES workers(id), attempt INTEGER NOT NULL,
+  token_hash TEXT NOT NULL, leased_at INTEGER NOT NULL, expires_at INTEGER NOT NULL,
+  ended_at INTEGER, outcome TEXT CHECK (outcome IN ('submitted','expired','released','cancelled','error')),
+  UNIQUE (job_id, attempt));
+CREATE UNIQUE INDEX one_open_lease ON job_leases(job_id) WHERE ended_at IS NULL;
+CREATE UNIQUE INDEX one_open_lease_per_worker ON job_leases(worker_id) WHERE ended_at IS NULL;
+CREATE INDEX lease_expiry ON job_leases(expires_at) WHERE ended_at IS NULL;
+
+CREATE TABLE results (
+  id TEXT PRIMARY KEY, job_id TEXT NOT NULL REFERENCES jobs(id),
+  lease_id TEXT NOT NULL UNIQUE REFERENCES job_leases(id),
+  output_hash TEXT NOT NULL, raw_output TEXT NOT NULL CHECK (length(raw_output) <= 262144),
+  environment TEXT, submitted_at INTEGER NOT NULL,
+  status TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending','accepted','rejected')),
+  verification TEXT NOT NULL DEFAULT 'none' CHECK (verification IN
+    ('none','structural','replicated_match','replicated_mismatch','admin_reproduced')),
+  rejection_reason TEXT);
+CREATE UNIQUE INDEX one_accepted_result ON results(job_id) WHERE status = 'accepted';
+CREATE INDEX jobs_experiment ON jobs(experiment_id, state);
+CREATE INDEX jobs_replicas ON jobs(experiment_id, payload_hash);
+CREATE INDEX results_job ON results(job_id);
+CREATE INDEX leases_worker ON job_leases(worker_id, job_id);
+CREATE INDEX workers_seen ON workers(last_seen_at);
+UPDATE schema_meta SET version = 2;
+```
+
+### 0003
+
+```sql
+ALTER TABLE jobs ADD COLUMN build2_id TEXT REFERENCES engine_builds(id);
+
+CREATE TABLE games (
+  id TEXT PRIMARY KEY, experiment_id TEXT NOT NULL REFERENCES experiments(id),
+  job_id TEXT NOT NULL UNIQUE REFERENCES jobs(id), result_id TEXT NOT NULL UNIQUE REFERENCES results(id),
+  game_no INTEGER NOT NULL, pair_no INTEGER NOT NULL, white_slot INTEGER NOT NULL CHECK (white_slot IN (0,1)),
+  opening_name TEXT NOT NULL, start_fen TEXT NOT NULL, opening_plies INTEGER NOT NULL, moves TEXT NOT NULL,
+  result TEXT NOT NULL CHECK (result IN ('1-0','0-1','1/2-1/2')), termination TEXT NOT NULL,
+  ply_count INTEGER NOT NULL, moves_hash TEXT NOT NULL, created_at INTEGER NOT NULL,
+  UNIQUE (experiment_id, game_no));
+
+UPDATE schema_meta SET version = 3;
+```
+
+### 0004
+
+```sql
+-- What the comparison needs from each accepted analysis, so ranking does not re-read raw output.
+CREATE TABLE analyses (
+  result_id TEXT PRIMARY KEY REFERENCES results(id), job_id TEXT NOT NULL UNIQUE REFERENCES jobs(id),
+  experiment_id TEXT NOT NULL REFERENCES experiments(id), best_move TEXT,
+  score_type TEXT CHECK (score_type IN ('cp','mate')), score_value INTEGER,
+  bound TEXT NOT NULL CHECK (bound IN ('exact','lower','upper')), wdl TEXT,
+  depth INTEGER, nodes INTEGER, pv TEXT NOT NULL);
+CREATE INDEX analyses_experiment ON analyses(experiment_id);
+
+UPDATE schema_meta SET version = 4;
+```
+
+### 0005
+
+```sql
+-- Positions are stored once, whoever imports them. A dataset is an ordered list of positions with a licence.
+CREATE TABLE positions (
+  id TEXT PRIMARY KEY, position_key TEXT NOT NULL UNIQUE, fen TEXT NOT NULL,
+  side_to_move TEXT NOT NULL CHECK (side_to_move IN ('w','b')), created_at INTEGER NOT NULL);
+
+CREATE TABLE datasets (
+  id TEXT PRIMARY KEY, name TEXT NOT NULL, description TEXT NOT NULL DEFAULT '', source TEXT NOT NULL,
+  license TEXT NOT NULL, redistributable INTEGER NOT NULL CHECK (redistributable IN (0,1)),
+  experiment_id TEXT REFERENCES experiments(id), position_count INTEGER NOT NULL DEFAULT 0,
+  checksum TEXT, frozen_at INTEGER, created_at INTEGER NOT NULL,
+  CHECK ((frozen_at IS NULL) = (checksum IS NULL)));
+
+CREATE TABLE dataset_items (
+  dataset_id TEXT NOT NULL REFERENCES datasets(id), seq INTEGER NOT NULL,
+  position_id TEXT NOT NULL REFERENCES positions(id), note TEXT NOT NULL DEFAULT '',
+  PRIMARY KEY (dataset_id, seq), UNIQUE (dataset_id, position_id));
+
+-- A frozen dataset never changes: its checksum is a promise about what an export contains.
+CREATE TRIGGER items_frozen_insert BEFORE INSERT ON dataset_items
+  WHEN (SELECT frozen_at FROM datasets WHERE id = NEW.dataset_id) IS NOT NULL
+  BEGIN SELECT RAISE(ABORT, 'dataset is frozen'); END;
+CREATE TRIGGER items_frozen_update BEFORE UPDATE ON dataset_items
+  WHEN (SELECT frozen_at FROM datasets WHERE id = OLD.dataset_id) IS NOT NULL
+  BEGIN SELECT RAISE(ABORT, 'dataset is frozen'); END;
+CREATE TRIGGER items_frozen_delete BEFORE DELETE ON dataset_items
+  WHEN (SELECT frozen_at FROM datasets WHERE id = OLD.dataset_id) IS NOT NULL
+  BEGIN SELECT RAISE(ABORT, 'dataset is frozen'); END;
+CREATE TRIGGER datasets_frozen_update BEFORE UPDATE ON datasets
+  WHEN OLD.frozen_at IS NOT NULL
+  BEGIN SELECT RAISE(ABORT, 'dataset is frozen'); END;
+CREATE TRIGGER datasets_no_delete BEFORE DELETE ON datasets
+  WHEN OLD.frozen_at IS NOT NULL
+  BEGIN SELECT RAISE(ABORT, 'dataset is frozen'); END;
+
+UPDATE schema_meta SET version = 5;
+```
+
+### 0006
+
+```sql
+-- A catalogue of research resources. UCRN stores descriptions, licences and hashes, not the files themselves.
+CREATE TABLE research_resources (
+  id TEXT PRIMARY KEY,
+  kind TEXT NOT NULL CHECK (kind IN ('engine','network','dataset','paper','tool','other')),
+  name TEXT NOT NULL, description TEXT NOT NULL DEFAULT '', creator TEXT NOT NULL,
+  tags TEXT NOT NULL DEFAULT '[]', created_at INTEGER NOT NULL, UNIQUE (kind, name));
+
+CREATE TABLE resource_versions (
+  id TEXT PRIMARY KEY, resource_id TEXT NOT NULL REFERENCES research_resources(id),
+  version TEXT NOT NULL, license TEXT NOT NULL, source TEXT NOT NULL, format TEXT NOT NULL,
+  size_bytes INTEGER, sha256 TEXT CHECK (sha256 IS NULL OR length(sha256) = 64),
+  compatibility TEXT NOT NULL DEFAULT '',
+  redistributable INTEGER NOT NULL CHECK (redistributable IN (0,1)),
+  location TEXT, dataset_id TEXT REFERENCES datasets(id),
+  withdrawn_at INTEGER, created_at INTEGER NOT NULL,
+  UNIQUE (resource_id, version),
+  CHECK (location IS NULL OR dataset_id IS NULL),
+  -- A link is stored only for something that may be handed out.
+  CHECK (location IS NULL OR redistributable = 1));
+CREATE INDEX resource_versions_resource ON resource_versions(resource_id);
+
+-- Records are not edited or deleted. The one change allowed is withdrawing a version.
+CREATE TRIGGER resources_no_update BEFORE UPDATE ON research_resources BEGIN SELECT RAISE(ABORT, 'resources are not edited'); END;
+CREATE TRIGGER resources_no_delete BEFORE DELETE ON research_resources BEGIN SELECT RAISE(ABORT, 'resources are not deleted'); END;
+CREATE TRIGGER versions_no_delete BEFORE DELETE ON resource_versions BEGIN SELECT RAISE(ABORT, 'versions are not deleted'); END;
+CREATE TRIGGER versions_only_withdraw BEFORE UPDATE ON resource_versions
+  WHEN OLD.withdrawn_at IS NOT NULL OR NEW.withdrawn_at IS NULL
+    OR NEW.id IS NOT OLD.id OR NEW.resource_id IS NOT OLD.resource_id OR NEW.version IS NOT OLD.version OR NEW.license IS NOT OLD.license
+    OR NEW.source IS NOT OLD.source OR NEW.format IS NOT OLD.format OR NEW.size_bytes IS NOT OLD.size_bytes OR NEW.sha256 IS NOT OLD.sha256
+    OR NEW.compatibility IS NOT OLD.compatibility OR NEW.redistributable IS NOT OLD.redistributable OR NEW.location IS NOT OLD.location
+    OR NEW.dataset_id IS NOT OLD.dataset_id OR NEW.created_at IS NOT OLD.created_at
+  BEGIN SELECT RAISE(ABORT, 'a version can only be withdrawn, once'); END;
+
+UPDATE schema_meta SET version = 6;
+```

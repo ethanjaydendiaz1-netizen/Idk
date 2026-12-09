@@ -1,0 +1,47 @@
+// Bundles the interface, then embeds it into a single self-contained Worker: dist/worker.js
+import { build } from 'esbuild';
+import { createHash } from 'node:crypto';
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+
+const common = { bundle: true, minify: true, format: 'esm', target: 'es2022', write: false, define: { 'process.env.NODE_ENV': '"production"' }, legalComments: 'eof' };
+const [js] = (await build({ ...common, entryPoints: ['src/web/app.tsx'], jsx: 'automatic' })).outputFiles;
+const [css] = (await build({ ...common, entryPoints: ['src/web/app.css'] })).outputFiles;
+const html = '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>UCRN</title><link rel="icon" href="data:,"><link rel="stylesheet" href="/app.css"></head><body><div id="root"></div><script type="module" src="/app.js"></script></body></html>';
+
+// Static assets: the pinned engine files, their licence and source link, and security headers.
+const releaseJs = (await build({ entryPoints: ['src/shared/release.ts'], bundle: true, format: 'esm', write: false })).outputFiles[0].text;
+const { RELEASE_PACKAGES } = await import(`data:text/javascript,${encodeURIComponent(releaseJs)}`);
+rmSync('public', { recursive: true, force: true });
+const available = [];
+for (const p of RELEASE_PACKAGES) {
+  const missing = p.files.filter(f => f.supplied && !existsSync(f.from));
+  if (missing.length) { console.log(`Not included: ${p.engine.name} (${p.build.label}). To include it, add ${missing.map(f => f.from).join(', ')}; see README.`); continue; }
+  available.push(p.id);
+  mkdirSync(`public/engines/${p.id}`, { recursive: true });
+  for (const f of p.files) {
+    const bytes = readFileSync(f.from);
+    const sha256 = createHash('sha256').update(bytes).digest('hex');
+    if (sha256 !== f.sha256 || bytes.length !== f.sizeBytes) throw new Error(`${f.from} does not match the pinned hash in src/shared/release.ts`);
+    writeFileSync(`public/engines/${p.id}/${f.path}`, bytes);
+  }
+  writeFileSync(`public/engines/${p.id}/SOURCE.txt`, `${p.engine.name} ${p.version} (${p.build.provenance}), licensed ${p.engine.license}; see the licence file in this folder.\nCorresponding source: ${p.source}\n`);
+}
+await build({
+  entryPoints: ['src/api/worker.ts'], bundle: true, format: 'esm', target: 'es2022', outfile: 'dist/worker.js', legalComments: 'eof',
+  banner: { js: '// UCRN (Universal Chess Research Network) - AGPL-3.0-or-later. Generated from src/ by build.mjs; edit the source, not this file.' },
+  plugins: [{ name: 'assets', setup(b) {
+    b.onResolve({ filter: /^virtual:assets$/ }, () => ({ path: 'assets', namespace: 'v' }));
+    b.onLoad({ filter: /.*/, namespace: 'v' }, () => ({ loader: 'js', contents:
+      `export const APP_HTML=${JSON.stringify(html)};export const APP_CSS=${JSON.stringify(css.text)};export const APP_JS=${JSON.stringify(js.text)};export const AVAILABLE_PACKAGES=${JSON.stringify(available)};` }));
+  } }],
+});
+
+// Command-line reference worker.
+await build({
+  entryPoints: ['src/cli/worker.ts'], bundle: true, platform: 'node', format: 'esm', target: 'node22', outfile: 'dist/reference-worker.mjs', legalComments: 'eof',
+  banner: { js: '#!/usr/bin/env node\n// UCRN reference worker - AGPL-3.0-or-later. Generated from src/ by build.mjs.' },
+});
+
+const headersJs = (await build({ entryPoints: ['src/api/http.ts'], bundle: true, format: 'esm', write: false })).outputFiles[0].text;
+const { SECURITY_HEADERS } = await import(`data:text/javascript,${encodeURIComponent(headersJs)}`);
+writeFileSync('public/_headers', `/*\n${Object.entries(SECURITY_HEADERS).map(([k, v]) => `  ${k}: ${v}`).join('\n')}\n  cache-control: no-cache\n`);
