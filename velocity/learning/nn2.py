@@ -26,6 +26,24 @@ FEATURE_NAMES_V2 = (["u", "w", "r", "off", "herr", "air", "ax"] + [f"curv{int(L)
                     + ["halfw_now", "halfw30", "mu30", "mu80", "jump_ahead", "to_finish", "prev_steer", "prev_pedal"])
 OBS_DIM_V2 = len(FEATURE_NAMES_V2)
 FORMAT_V2 = "velocity-nn-v2"
+RAY_ANGLES = tuple(np.radians([-90, -60, -35, -15, 0, 15, 35, 60, 90]))
+FEATURE_NAMES_V3 = FEATURE_NAMES_V2 + ([f"ray{int(round(np.degrees(a)))}" for a in RAY_ANGLES]
+                                      + ["geo_dir", "geo8", "geo16", "geo32", "geo48", "geo_left", "shortcut_gain", "off_route"])
+OBS_DIM_V3 = len(FEATURE_NAMES_V3)
+
+
+_MIRROR_NEG = {"w", "r", "off", "herr", "prev_steer", "geo_dir", "geo8", "geo16", "geo32", "geo48"}
+
+
+def mirror_index(names):
+    """Permutation + sign that maps an observation to the one of the left-right mirrored situation."""
+    names = list(names)
+    perm = np.arange(len(names))
+    rays = [i for i, n in enumerate(names) if n.startswith("ray")]
+    if rays:
+        perm[rays] = rays[::-1]                           # ray at -a <-> ray at +a
+    sign = np.array([-1.0 if (n in _MIRROR_NEG or n.startswith("curv") or n.startswith("head")) else 1.0 for n in names])
+    return perm, sign
 
 
 @dataclass(frozen=True)
@@ -35,10 +53,11 @@ class PolicySpec:
     decision_dt: float = 0.02            # seconds between decisions (training: sim dt * hold; real TMNF: on_step period)
     ax_alpha: float = 0.5                # EMA factor of the acceleration feature (same value as perception.StateEstimator)
     features: str = "v2"
+    symmetric: bool = False              # exact left-right mirror equivariance: pi(mirror(o)) = mirror(pi(o)) (2x forward cost)
 
     @property
     def sizes(self):
-        return (OBS_DIM_V2, *self.hidden, 2)
+        return (OBS_DIM_V3 if self.features == "v3" else OBS_DIM_V2, *self.hidden, 2)
 
     @property
     def n_params(self):
@@ -71,14 +90,26 @@ def init_params2(rng, spec: PolicySpec, n=1, out_scale=0.1, throttle_bias=0.5):
 
 
 def forward2(theta, obs, spec: PolicySpec):
-    """theta (N, P), obs (N, S, D) -> (N, S, 2) in [-1, 1]. One weight vector per candidate, S cars per candidate."""
+    """theta (N, P), obs (N, S, D) -> (N, S, 2) in [-1, 1]. One weight vector per candidate, S cars per candidate.
+    spec.symmetric: output = average of the net on the observation and (mirrored back) on its mirror image, so a left
+    corner and the mirrored right corner are driven identically by construction (all experience is shared between sides)."""
+    if spec.symmetric:
+        perm, sign = mirror_index(FEATURE_NAMES_V3 if spec.features == "v3" else FEATURE_NAMES_V2)
+        both = np.concatenate([obs, obs[..., perm] * sign], 1)              # (N, 2S, D)
+        out = _forward_raw(theta, both, spec)
+        S = obs.shape[1]
+        return 0.5 * (out[:, :S] + out[:, S:] * np.array([-1.0, 1.0]))
+    return _forward_raw(theta, obs, spec)
+
+
+def _forward_raw(theta, obs, spec: PolicySpec):
     sizes = spec.sizes
     theta = np.atleast_2d(theta)
     h, off, N = obs.astype(float), 0, theta.shape[0]
     for k, (i, o) in enumerate(zip(sizes[:-1], sizes[1:])):
         W = theta[:, off: off + i * o].reshape(N, i, o); off += i * o
         b = theta[:, off: off + o]; off += o
-        h = np.einsum("nsi,nio->nso", h, W) + b[:, None, :]
+        h = np.matmul(h, W) + b[:, None, :]          # batched matmul: ~4x faster than the equivalent einsum
         if k < len(sizes) - 2:
             h = np.tanh(h)
     return np.tanh(h)
@@ -149,7 +180,7 @@ class RouteFeaturesV2:
     def features(self, x, y, psi, u, w, r, air, st: dict, spec: PolicySpec, dr: FeatureDR | None = None):
         """Batched, B cars. Updates `st` (idx, acceleration EMA). Returns obs (B, OBS_DIM_V2)."""
         R, B = self.route, len(x)
-        idx = self.locate(x, y, st["idx"])
+        idx = st["idx"] if st.pop("fresh", False) else self.locate(x, y, st["idx"])   # caller may have located this exact position
         st["idx"] = idx
         if st["u_prev"] is not None:
             st["ax"] = spec.ax_alpha * (u - st["u_prev"]) / spec.decision_dt + (1 - spec.ax_alpha) * st["ax"]
@@ -243,8 +274,67 @@ def load_any_policy(path):
 
 def make_controller(policy: dict, route: Route, mu=None, hold=1):
     """Deployment controller for either policy format."""
+    if policy["kind"] == "v2" and policy["spec"].features == "v3":
+        raise NotImplementedError("v3 (map-aware) policies need the map's geometry (walls, open areas, checkpoints); real TMNF maps "
+                                  "cannot be imported yet (GBX import not done). Use a v2 policy for real-game runs.")
     if policy["kind"] == "v2":
         rc = bool(policy.get("meta", {}).get("config", {}).get("recover", False))
         return NNControllerV2(route, policy["theta"], policy["spec"], mu=mu, hold=hold, recover=rc)
     from .nn_policy import NNController
     return NNController(route, policy["theta"], mu=mu, hold=hold)
+
+
+# ---------------------------------------------------------------- v3: sees the MAP, not only the route (shortcut-capable)
+class RouteFeaturesV3(RouteFeaturesV2):
+    """v2 features + what is needed to leave the route on purpose:
+      * 9 wall/void rays (-90..+90 deg, up to 120 m): drivable space around the car, including off-route grass/gaps;
+      * direction of the geodesic field (shortest drivable way to the finish through the remaining checkpoints) at the car
+        and at 8/16/32/48 m along it, relative to the car's nose;
+      * remaining geodesic distance, how much shorter it is than the remaining route ("shortcut_gain"), off-route flag.
+    Needs map geometry (GeoField from a World). In the simulator that exists; for real TMNF maps it needs geometry import
+    (not done), so v3 policies are SIMULATOR-ONLY for now. Caller must set st["stage"] = index of the next checkpoint."""
+
+    def __init__(self, route: Route, geo, mu: np.ndarray | None = None):
+        super().__init__(route, mu)
+        self.geo = geo
+
+    @classmethod
+    def from_world(cls, world: World, route: Route, geo=None):
+        from .geofield import GeoField
+        return cls(route, geo or GeoField(world), MU[world.surface_at(route.pts[:, 0], route.pts[:, 1])])
+
+    def locate(self, x, y, idx):
+        """Windowed like v2, but cars far from the window (after a cut) are re-located globally."""
+        new = super().locate(x, y, idx)
+        if idx is None:
+            return new
+        R = self.route
+        far = np.hypot(x - R.pts[new, 0], y - R.pts[new, 1]) > 2.5 * R.halfw[new] + 5.0
+        if far.any():
+            new = new.copy()
+            new[far] = super().locate(x[far], y[far], None)
+        return new
+
+    @staticmethod
+    def new_state(B):
+        st = RouteFeaturesV2.new_state(B)
+        st["stage"] = np.zeros(B, int)
+        return st
+
+    def features(self, x, y, psi, u, w, r, air, st: dict, spec: PolicySpec, dr: FeatureDR | None = None):
+        base = super().features(x, y, psi, u, w, r, air, st, spec, dr)
+        g, R, idx = self.geo, self.route, st["idx"]
+        stage = st.get("stage", np.zeros(len(x), int))
+        x, y, psi = np.asarray(x, float), np.asarray(y, float), np.asarray(psi, float)
+        rays = g.rays(x, y, psi, RAY_ANGLES) / 120.0
+        dx, dy = g.direction(stage, x, y)
+        gdir = wrap(np.arctan2(dy, dx) - psi)
+        prev = [wrap(np.arctan2(py - y, px - x) - psi) for px, py in g.preview(stage, x, y)]
+        left = g.at(stage, x, y)
+        route_left = R.length - R.s[idx]
+        gain = np.clip((route_left - left) / 200.0, -1.0, 3.0)
+        off_route = (np.abs(base[:, 3]) > 1.05).astype(float)
+        if dr is not None and dr.obs_noise > 0 and dr.rng is not None:
+            rays = np.clip(rays * (1 + 0.05 * dr.rng.standard_normal(rays.shape) * dr.obs_noise), 0, 1)
+        extra = np.column_stack([rays, gdir, *prev, np.minimum(left / 1000.0, 2.0), gain, off_route])
+        return np.concatenate([base, extra], 1)

@@ -15,7 +15,8 @@ from ..perception import StateEstimator
 from ..track.route import Route
 from ..benchmark.rules import RunProvenance, classify_run, submission_verdict
 
-COLS = ("t", "x", "y", "psi", "u", "w", "r", "air", "steer", "gas", "brake", "left", "right", "accelerate", "brake_key", "gates")
+COLS = ("t", "x", "y", "psi", "u", "w", "r", "air", "steer", "gas", "brake", "left", "right", "accelerate", "brake_key", "gates",
+        "z", "vz")                       # z / vz (height, vertical speed) appended later: help spot bumps (discovery.speed_anomaly)
 
 
 def _env_of(game):
@@ -63,7 +64,8 @@ def run_laps(game, controller, laps=5, max_seconds=180.0, stall_s=8.0, logger: R
             keys = tel.extra.get("keys", {})
             rows.append([round(tel.t, 4), st.x, st.y, st.psi, st.u, st.w, st.r, float(st.air), c.steer, c.gas, c.brake,
                          int(bool(keys.get("left"))), int(bool(keys.get("right"))), int(bool(keys.get("accelerate"))), int(bool(keys.get("brake"))),
-                         tel.gates_passed or 0])
+                         tel.gates_passed or 0, float(tel.pos[2]) if len(tel.pos) > 2 else 0.0,
+                         float(tel.vel[2]) if tel.vel is not None and len(tel.vel) > 2 else 0.0])
             n += 1
             hist.append((tel.t, tel.pos[0], tel.pos[1]))
             while hist and hist[0][0] < tel.t - stall_s:          # policy-agnostic stall check: < 5 m of displacement in stall_s

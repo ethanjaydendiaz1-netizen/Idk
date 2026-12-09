@@ -16,6 +16,10 @@ SRC_GAMESTAR = "https://www.gamestar.de/artikel/trackmania-legendaere-abkuerzung
 SRC_GAMESTAR2 = "https://www.gamestar.de/artikel/trackmania-rueckwaerts-abkuerzung,3368229.html"
 SRC_DEXERTO = "https://www.dexerto.fr/jeux-video/tutoriel-derapages-de-trackmania-2020-neodrift-grass-slide-ice-glide-1263763/"
 SRC_SAIMOEN = "https://sai-moen.github.io/TMInterface-AS-SaiMoen/distributions"
+SRC_TMTAS_FAQ = "https://tmtas.exchange/faq"
+SRC_LIQUI = "https://liquipedia.net/trackmania/Glossary"
+SRC_LIS = "https://www.trackmania.wiki/w/index.php?title=Low-Input_Strategy"
+SRC_TMI_DOCS = "https://github.com/FelicianPutz/TMInterfacePublic/blob/master/docs.md"
 
 
 @dataclass
@@ -80,6 +84,19 @@ CATALOG = [
     Trick("bruteforce_modes", "TAS bruteforce modes (wallhugger, speed-drift railgun)", "tooling", "TMNF/TMUF via TMInterface",
           "Community TMInterface plugins include bruteforce modes named 'Wallhugger' and 'SD Railgun'; these are TAS search heuristics, indicating wall-hugging and speed-drift are exploitable behaviours.",
           [SRC_SAIMOEN], "none", "Read plugin docs; use as inspiration for search objectives. TAS-class: results are not human-leaderboard eligible.", "Search objectives for wall/drift experiments"),
+    Trick("noseboost", "Noseboost (chained nosebugs)", "speed gain", "TMNF (TAS)",
+          "Per the TMTAS FAQ: chaining several nosebugs can give a massive speed boost; needs precise angle and timing. 'Vanilla' TAS categories exclude uberbugs, noseboosts and TP-slides.",
+          [SRC_TMTAS_FAQ, SRC_LIQUI], "none",
+          "Real game only (2.5D surrogate has no pitch/roll contact). Look for unexplained positive speed residuals at landings in logged laps (discovery.speed_anomaly), then bruteforce-test offline.",
+          "discovery.speed_anomaly (event type 'landing')"),
+    Trick("surface_imperfection", "Small map imperfections (block seams, bumps, edges) giving a short speed gain", "speed gain", "TMNF/TM2020 (map dependent)",
+          "Hypothesis from the user: tiny geometry features can push the car and add speed for a moment. Research did NOT find a documented TMNF seam/bump boost; related documented effects are nosebug/uberbug (TMTAS FAQ). Treat every instance as map-specific until measured.",
+          [SRC_TMTAS_FAQ], "none",
+          "Detect from telemetry: positive speed change the calibrated model cannot explain, at the same map spot on several laps (discovery.speed_anomaly). Confirm with >= 8 runs through vs. avoiding the spot.",
+          "discovery.speed_anomaly"),
+    Trick("low_input_strategy", "Low-Input Strategy (LIS)", "route/inputs", "TMNF",
+          "A wiki reports LIS runs are found with TAS bruteforce of keyboard inputs; Trackmania Exchange banned the strategy from its leaderboards (wiki claim, unsourced there).",
+          [SRC_LIS], "none", "TAS-class; never submit. Inspiration for digital-action search only.", "n/a"),
 ]
 
 RESEARCH_GAPS = [

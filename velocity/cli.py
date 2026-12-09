@@ -312,7 +312,7 @@ def cmd_learn2(a):
     from .learning.nn2 import PolicySpec, save_policy2
     from .learning.nn_train2 import TrainConfig, DRConfig, train_es2
     os.makedirs(a.out, exist_ok=True)
-    spec = PolicySpec(hidden=tuple(int(h) for h in a.hidden.split(",")), action_mode=a.mode, decision_dt=0.02)
+    spec = PolicySpec(hidden=tuple(int(h) for h in a.hidden.split(",")), action_mode=a.mode, decision_dt=0.02, features=a.features, symmetric=a.symmetric)
     cfg = TrainConfig(spec=spec, generations=a.generations, popsize=a.popsize, tracks_per_gen=a.tracks_per_gen, workers=a.workers, seed=a.seed,
                       dr=DRConfig(enabled=not a.no_dr, wall_fric=tuple(float(v) for v in a.wall_fric.split(",")), wall_e=tuple(float(v) for v in a.wall_e.split(","))),
                       sigma=a.sigma, lr=a.lr, contact_w=a.contact_w, schedule=a.schedule)
@@ -329,6 +329,7 @@ def cmd_learn2(a):
         cfg.vehicle = _rep(cfg.vehicle or VehicleParams(), reverse_a=a.reverse)
         log(f"reverse gear on: reverse_a={a.reverse} (brake at standstill reverses, as in TMNF; value is a hypothesis)")
     cfg.recover = a.recover
+    cfg.track_gen = a.tracks or ("v3" if a.features == "v3" else "v2")
     if a.recover:
         log("stuck recovery (velocity.learning.recovery) is in the training loop")
     log(f"learn2: {json.dumps(cfg.to_dict())}")
@@ -336,6 +337,27 @@ def cmd_learn2(a):
     save_policy2(os.path.join(a.out, "policy.json"), theta, spec, {"config": cfg.to_dict(), "selected_by": "validation tracks (seeds 600000+)",
                                                                    "environment": "sim", "history": hist})
     log("saved " + os.path.join(a.out, "policy.json"))
+
+
+def cmd_speed_anomalies(a):
+    """Scan logged laps for map spots with unexplained speed gains (candidate imperfections). Hypotheses only."""
+    from .integration.real_run import load_lap_logs, load_route
+    from .discovery.speed_anomaly import find_speed_anomalies, trial_plan
+    from .sim.vehicle import VehicleParams
+    vp = VehicleParams()
+    if a.vehicle:
+        d = json.load(open(a.vehicle))["params"]
+        vp = vp.with_vector(list(d.values()), list(d.keys()))
+    laps = load_lap_logs(a.run_dir)
+    route = load_route(a.route)
+    cands, diag = find_speed_anomalies(laps, route, vp, min_laps=a.min_laps)
+    print(f"{len(laps)} laps, threshold {diag.get('threshold_ms_per_step', float('nan')):.3f} m/s per step; {len(cands)} candidate spot(s)")
+    for c in cands:
+        print(" -", trial_plan(c))
+    out = os.path.join(a.run_dir, "speed_anomalies.json")
+    json.dump({"diagnostics": diag, "candidates": [c.to_dict() for c in cands], "vehicle": a.vehicle or "default (uncalibrated)",
+               "status": "hypotheses only; a controlled in-game trial must confirm a completion-time gain"}, open(out, "w"), indent=1)
+    print("wrote", out)
 
 
 def cmd_nn_bench(a):
@@ -349,7 +371,8 @@ def cmd_nn_bench(a):
         name = os.path.basename(os.path.dirname(p)) or p
         (pols if d["kind"] == "v2" else v1)[name if d["kind"] == "v2" else f"v1:{name}"] = d if d["kind"] == "v2" else d["theta"]
     lo = SEED_RANGES["test"][0]
-    keys = [lo + i for i in range(a.tracks)] + [k for k in a.extra.split(",") if k]
+    from .learning.nn_train2 import keys_for
+    keys = keys_for([lo + i for i in range(a.tracks)], a.gen) + [k for k in a.extra.split(",") if k]
     from dataclasses import replace as _rep
     from .sim.vehicle import VehicleParams
     res = run_bench(pols, keys, S=a.S, tune_generations=a.tune_generations, v1_policies=v1, vp=_rep(VehicleParams(), reverse_a=a.reverse))
@@ -480,17 +503,24 @@ def main(argv=None):
     s = sub.add_parser("calibrate"); s.add_argument("--generations", type=int, default=40); s.set_defaults(f=cmd_calibrate)
     s = sub.add_parser("learn2", help="robust v2 neural-network training (see docs/LEARNING.md)"); s.add_argument("--out", default="runs/nn2_policy")
     s.add_argument("--mode", choices=["analog", "digital"], default="digital"); s.add_argument("--generations", type=int, default=300)
-    s.add_argument("--popsize", type=int, default=96); s.add_argument("--tracks-per-gen", type=int, default=4); s.add_argument("--workers", type=int, default=4)
+    s.add_argument("--popsize", type=int, default=192, help="ES population (antithetic pairs); bigger = better gradient, slower"); s.add_argument("--tracks-per-gen", type=int, default=4); s.add_argument("--workers", type=int, default=4)
     s.add_argument("--seed", type=int, default=0); s.add_argument("--hidden", default="64,64"); s.add_argument("--no-dr", action="store_true")
     s.add_argument("--sigma", type=float, default=0.05); s.add_argument("--lr", type=float, default=0.02)
     s.add_argument("--wall-fric", default="0.1,0.5", help="training wall-friction range (recipe B: 0.3,0.9)"); s.add_argument("--wall-e", default="0,0", help="wall bounce range (recipe B: 0,0.3)")
     s.add_argument("--vehicle", default=None, help="calibration.json from real-calibrate: train around the FITTED vehicle"); s.add_argument("--contact-w", type=float, default=2.0); s.add_argument("--schedule", choices=["constant", "cosine"], default="constant")
     s.add_argument("--reverse", type=float, default=0.0, help="reverse-gear acceleration (m/s^2); 0 = off (recipe C: 8)")
-    s.add_argument("--recover", action="store_true", help="train with the hand-written stuck recovery in the loop"); s.set_defaults(f=cmd_learn2)
+    s.add_argument("--recover", action="store_true", help="train with the hand-written stuck recovery in the loop")
+    s.add_argument("--features", choices=["v2", "v3"], default="v2", help="v3 = sees the map (wall rays + shortest-path field): can learn shortcuts; SIMULATOR-ONLY until map import exists")
+    s.add_argument("--symmetric", action="store_true", help="mirror-equivariant network: left and right corners share everything learned")
+    s.add_argument("--tracks", choices=["v2", "v3"], default=None, help="procedural generator (default: v3 when --features v3)"); s.set_defaults(f=cmd_learn2)
+    s = sub.add_parser("speed-anomalies", help="find map spots with unexplained speed gains in logged real laps (hypotheses)")
+    s.add_argument("run_dir"); s.add_argument("--route", required=True); s.add_argument("--vehicle", default=None, help="calibration.json")
+    s.add_argument("--min-laps", type=int, default=2); s.set_defaults(f=cmd_speed_anomalies)
     s = sub.add_parser("nn-bench", help="held-out multi-condition benchmark of learned policies"); s.add_argument("policies", help="comma-separated policy.json paths")
     s.add_argument("--tracks", type=int, default=20); s.add_argument("--extra", default="tech"); s.add_argument("--S", type=int, default=8)
     s.add_argument("--tune-generations", type=int, default=40); s.add_argument("--out", default="runs/nn2/bench")
-    s.add_argument("--reverse", type=float, default=0.0, help="drive EVERY method with this reverse-gear acceleration (TMNF reverses on brake)"); s.set_defaults(f=cmd_nn_bench)
+    s.add_argument("--reverse", type=float, default=0.0, help="drive EVERY method with this reverse-gear acceleration (TMNF reverses on brake)")
+    s.add_argument("--gen", choices=["v2", "v3"], default="v2", help="test-track generator (v3 = shortcut-rich)"); s.set_defaults(f=cmd_nn_bench)
     def _real(name, help_):
         s = sub.add_parser(name, help=help_)
         s.add_argument("--host", default="127.0.0.1"); s.add_argument("--port", type=int, default=8478, help="TMInterface `custom_port`")

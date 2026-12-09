@@ -7,3 +7,17 @@ gen   30 | train finish  98% | val finish 100% mean median  26.01s hits  45.7 | 
 gen   40 | train finish  99% | val finish 100% mean median  25.35s hits  32.4 | score   9174.7 best   9174.7 |    552s
 gen   50 | train finish  99% | val finish 100% mean median  25.31s hits  41.6 | score   9157.4 best   9174.7 |    639s
 gen   60 | train finish  91% | val finish 100% mean median  25.05s hits  45.2 | score   9158.2 best   9174.7 |    729s
+gen   70 | train finish  86% | val finish 100% mean median  25.54s hits  46.3 | score   9141.1 best   9174.7 |    815s
+gen   80 | train finish  98% | val finish 100% mean median  25.06s hits  46.6 | score   9155.0 best   9174.7 |    904s
+gen   90 | train finish  92% | val finish 100% mean median  24.92s hits  37.2 | score   9178.1 best   9178.1 |    978s
+gen  100 | train finish  99% | val finish 100% mean median  25.17s hits  36.4 | score   9172.1 best   9178.1 |   1053s
+gen  110 | train finish  99% | val finish 100% mean median  25.03s hits  36.5 | score   9176.0 best   9178.1 |   1127s
+gen  120 | train finish 100% | val finish 100% mean median  25.04s hits  35.7 | score   9177.5 best   9178.1 |   1209s
+gen  130 | train finish 100% | val finish 100% mean median  25.01s hits  38.2 | score   9173.2 best   9178.1 |   1294s
+gen  140 | train finish  86% | val finish 100% mean median  25.29s hits  42.3 | score   9156.8 best   9178.1 |   1366s
+gen  150 | train finish  94% | val finish 100% mean median  25.17s hits  36.2 | score   9172.5 best   9178.1 |   1440s
+gen  160 | train finish  98% | val finish 100% mean median  25.24s hits  38.3 | score   9166.1 best   9178.1 |   1509s
+gen  170 | train finish 100% | val finish 100% mean median  25.42s hits  42.8 | score   9151.7 best   9178.1 |   1582s
+gen  180 | train finish 100% | val finish 100% mean median  25.36s hits  42.7 | score   9153.9 best   9178.1 |   1654s
+gen  190 | train finish 100% | val finish 100% mean median  25.19s hits  39.0 | score   9166.1 best   9178.1 |   1722s
+gen  200 | train finish  80% | val finish 100% mean median  25.01s hits  37.2 | score   9175.1 best   9178.1 |   1794s

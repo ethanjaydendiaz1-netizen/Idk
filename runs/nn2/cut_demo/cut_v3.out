@@ -1,0 +1,7 @@
+gen   10 | train finish   4% | val finish   0% mean median    nans hits 125.5 | score  -1856.7 best  -1856.7 |     47s
+gen   20 | train finish  22% | val finish  25% mean median    nans hits 188.5 | score  -1254.9 best  -1254.9 |    104s
+gen   30 | train finish  93% | val finish 100% mean median  19.27s hits  79.2 | score   9263.3 best   9263.3 |    159s
+gen   40 | train finish  81% | val finish 100% mean median  18.95s hits  50.5 | score   9330.5 best   9330.5 |    207s
+gen   50 | train finish  86% | val finish 100% mean median  16.86s hits  43.0 | score   9408.3 best   9408.3 |    251s
+gen   60 | train finish  85% | val finish 100% mean median  18.16s hits  41.2 | score   9372.8 best   9408.3 |    299s
+v3 finish [ True  True  True  True] times [16.99 16.87 16.91 17.03] min y on first leg passes x=150 cut? True

@@ -82,6 +82,7 @@ class TrainConfig:
     final_frac: float = 0.2
     vehicle: VehicleParams | None = None     # nominal vehicle (e.g. fitted by real-calibrate); domain randomisation scales around it
     recover: bool = False                    # train WITH the hand-written stuck recovery (velocity.learning.recovery) in the loop
+    track_gen: str = "v2"                    # "v2" | "v3" (shortcut-rich maps; use with spec.features="v3")
 
     def to_dict(self):
         d = asdict(self); d["spec"] = self.spec.to_dict()
@@ -95,9 +96,12 @@ _WORLD_CACHE: dict = {}
 
 
 def track_for(key):
-    """key: int seed of a v2 procedural track, or a built-in track name. Cached per process."""
+    """key: int seed of a v2 procedural track, "v3:<seed>" for a shortcut-rich v3 track, or a built-in track name. Cached per process."""
     if key not in _WORLD_CACHE:
-        if isinstance(key, str):
+        if isinstance(key, str) and key.startswith("v3:"):
+            from ..sim.procedural import random_track_v3
+            w = random_track_v3(int(key[3:]))
+        elif isinstance(key, str):
             from ..sim import tracks
             w = tracks.get(key)
         else:
@@ -109,11 +113,31 @@ def track_for(key):
     return _WORLD_CACHE[key]
 
 
+_GEO_CACHE: dict = {}
+
+
+def track_for3(key):
+    """Same as track_for but with v3 (map-aware) features and the geodesic field. Cached per process."""
+    if key not in _GEO_CACHE:
+        from .nn2 import RouteFeaturesV3
+        w, r, _ = track_for(key)
+        _GEO_CACHE[key] = (w, r, RouteFeaturesV3.from_world(w, r))
+        if len(_GEO_CACHE) > 32:
+            _GEO_CACHE.pop(next(iter(_GEO_CACHE)))
+    return _GEO_CACHE[key]
+
+
+def keys_for(seeds, gen="v2"):
+    """Procedural seeds -> track keys for a generator ("v2": ints, "v3": "v3:<seed>")."""
+    return [k if isinstance(k, str) else (f"v3:{int(k)}" if gen == "v3" else int(k)) for k in seeds]
+
+
 def rollout_batch(theta, key, spec: PolicySpec, scen: Scenarios, dr: dict | None = None, vp: VehicleParams | None = None, dt=0.02, hold=1,
                   t_max=90.0, stall_s=4.0, contact_w=2.0, noise_seed=0, record=False, recover=False):
     """theta (N, P) on one track, S scenarios each. dr: output of DRConfig.sample (or None = nominal).
     Returns dict of (N, S) arrays: finished, time, progress, hits, wall_loss, fell, air, fitness (+ optional trace)."""
-    world, route, feat = track_for(key)
+    v3 = spec.features == "v3"
+    world, route, feat = track_for3(key) if v3 else track_for(key)
     theta = np.atleast_2d(theta)
     N, S = len(theta), len(scen)
     B = N * S
@@ -136,7 +160,7 @@ def rollout_batch(theta, key, spec: PolicySpec, scen: Scenarios, dr: dict | None
         fdr = FeatureDR(obs_noise=f["obs_noise"], hw_scale=tile(f["hw_scale"]), bias_amp=tile(f["bias_amp"]), bias_lam=tile(f["bias_lam"]),
                         bias_phase=tile(f["bias_phase"]), rng=np.random.default_rng(noise_seed))
     delay = tile(dr["delay"]).astype(bool)
-    st = RouteFeaturesV2.new_state(B)
+    st = (type(feat).new_state if v3 else RouteFeaturesV2.new_state)(B)
     gate_s = gate_arclengths(world, route); G = len(gate_s)
     s_max, last_gain = np.zeros(B), np.zeros(B)
     cmd_now, cmd_prev = np.zeros((B, 2)), np.zeros((B, 2))
@@ -153,19 +177,29 @@ def rollout_batch(theta, key, spec: PolicySpec, scen: Scenarios, dr: dict | None
             cmd_prev, cmd_now = cmd_now, quantise(out, spec.action_mode)
             applied = np.where(delay[:, None], cmd_prev, cmd_now)
             if rec is not None:
-                herr = route.heading[st["idx"]] - sim.psi
+                if v3:                                        # back out toward the shortest way on, not the reference line
+                    gdx, gdy = feat.geo.direction(sim.gates_passed, sim.x, sim.y)
+                    herr = np.arctan2(gdy, gdx) - sim.psi
+                else:
+                    herr = route.heading[st["idx"]] - sim.psi
                 applied, rec_on = rec.apply(applied, sim.u, herr)
                 last_gain = np.where(rec_on & (rec.count <= 6), sim.t, last_gain)   # a recovery manoeuvre is not a stall (bounded)
             st["prev"] = applied.copy()
-        idx = st["idx"] if k % hold == 0 else feat.locate(sim.x, sim.y, st["idx"])
+        idx = st["idx"]                               # always current: located after every physics step below
         st["idx"] = idx
         if record:
             trace.append(np.stack([sim.x, sim.y, sim.u, applied[:, 0], applied[:, 1]], 1).copy())
         sim.step(*to_controls2(applied))
         k += 1
         idx = feat.locate(sim.x, sim.y, idx)
-        cap = np.where(sim.gates_passed < G, gate_s[np.minimum(sim.gates_passed, G - 1)], route.length)
-        gain = np.clip(np.minimum(route.s[idx], cap) - s_max, 0.0, 1.5 * float(np.max(sim.p.vmax)) * dt)
+        st["idx"], st["fresh"] = idx, True
+        if v3:
+            st["stage"] = sim.gates_passed
+            here = np.where(sim.finished, feat.geo.total, feat.geo.progress(sim.gates_passed, sim.x, sim.y))
+            gain = np.clip(here - s_max, 0.0, 1.5 * float(np.max(sim.p.vmax)) * dt)    # geodesic progress: cuts count
+        else:
+            cap = np.where(sim.gates_passed < G, gate_s[np.minimum(sim.gates_passed, G - 1)], route.length)
+            gain = np.clip(np.minimum(route.s[idx], cap) - s_max, 0.0, 1.5 * float(np.max(sim.p.vmax)) * dt)
         s_max += gain
         last_gain = np.where(gain >= 0.05, sim.t, last_gain)
         sim.timeout |= (sim.t - last_gain > stall_s) & sim.active
@@ -241,7 +275,7 @@ def train_es2(cfg: TrainConfig, theta0=None, checkpoint=None, log=print):
             if cfg.train_keys:
                 keys = [cfg.train_keys[int(i)] for i in rng.integers(0, len(cfg.train_keys), cfg.tracks_per_gen)]
             else:
-                keys = [int(k) for k in rng.integers(lo, hi, cfg.tracks_per_gen)]
+                keys = keys_for(rng.integers(lo, hi, cfg.tracks_per_gen), cfg.track_gen)
             half = rng.standard_normal((cfg.popsize // 2, P))
             eps = np.concatenate([half, -half])
             if cfg.schedule == "cosine":
@@ -262,7 +296,7 @@ def train_es2(cfg: TrainConfig, theta0=None, checkpoint=None, log=print):
             theta = theta * (1 - cfg.weight_decay) + _adam(adam, grad, lr)
             fin = float(np.mean([r["finished"].mean() for r in results]))
             if (g + 1) % cfg.val_every == 0 or g == cfg.generations - 1:
-                v = evaluate_policy(theta, spec, list(cfg.val_seeds), S=4, seed=9001, dt=cfg.dt, hold=cfg.hold, contact_w=cfg.contact_w, vp=cfg.vehicle,
+                v = evaluate_policy(theta, spec, keys_for(cfg.val_seeds, cfg.track_gen), S=4, seed=9001, dt=cfg.dt, hold=cfg.hold, contact_w=cfg.contact_w, vp=cfg.vehicle,
                                     recover=cfg.recover)
                 score = val_score(v)
                 hist.append({"gen": g + 1, "train_finish": fin, "val": v, "val_score": score, "wall_s": time.time() - t0})
