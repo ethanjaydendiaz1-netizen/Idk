@@ -13,7 +13,7 @@ community and per game, so this module is a conservative engine policy, not an o
                  an intended bump or a collision bug; a human must look at it. Excluded from GLITCHLESS until classified.
 
 Sources for the distinction are in docs/TM_RESEARCH.md. Whatever the category, engine inputs are tool-assisted:
-they are never submitted to human leaderboards (see the hard rules in README).
+they are never submitted to human leaderboards (submission/provenance gate: velocity/benchmark/rules.py).
 """
 from __future__ import annotations
 

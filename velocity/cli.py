@@ -421,11 +421,48 @@ def _tmnf_game(a, world_for_mock=None):
                     action_period_ms=a.period, map_path=getattr(a, "map", None))
 
 
+def _tm2020_game(a, world_for_mock=None, initial_heading=None):
+    """TM2020 through the 'TMRL grab data' Openplanet plugin + vgamepad; --mock runs a mock plugin over the simulator."""
+    from .integration.tm2020_grabdata import TM2020Game, GrabDataClient
+    from .integration.tmnf_linesight import GameFrame
+    frame = GameFrame.load(a.frame) if getattr(a, "frame", None) and os.path.exists(a.frame) else None
+    if getattr(a, "mock", None):
+        from .integration.mock_grabdata import MockGrabDataPlugin, MockPad, ScaledClock
+        from .learning.nn_train2 import track_for
+        w = world_for_mock if world_for_mock is not None else track_for(int(a.mock) if str(a.mock).isdigit() else a.mock)[0]
+        clock, pad = ScaledClock(1.0), MockPad()
+        m = MockGrabDataPlugin(w, pad, clock); m.start()
+        return TM2020Game(GrabDataClient(port=m.port, clock=clock), pad=pad, frame=frame, period_s=a.period / 1000.0,
+                          environment="mock", initial_heading=initial_heading)
+    return TM2020Game(GrabDataClient(a.host, a.port), frame=frame, period_s=a.period / 1000.0, environment="real",
+                      initial_heading=initial_heading)
+
+
+def _game(a, world_for_mock=None, initial_heading=None):
+    if getattr(a, "game", "tmnf") == "tm2020":
+        if a.port == 8478:
+            a.port = 9000
+        return _tm2020_game(a, world_for_mock, initial_heading)
+    return _tmnf_game(a, world_for_mock)
+
+
+def _route_heading(route_path):
+    import numpy as _np
+    from .integration.real_run import load_route
+    r = load_route(route_path)
+    d = r.pts[min(3, len(r.pts) - 1)] - r.pts[0]
+    return float(_np.arctan2(d[1], d[0]))
+
+
 def cmd_real_probe(a):
     from .integration.tmnf_linesight import probe_frame
     from .sim import tracks
-    g = _tmnf_game(a, tracks.get("proving_ground") if a.mock else None)
-    fr = probe_frame(g)
+    g = _game(a, tracks.get("proving_ground") if a.mock else None)
+    if a.game == "tm2020":
+        from .integration.tm2020_grabdata import probe_frame_tm2020
+        fr = probe_frame_tm2020(g)
+    else:
+        fr = probe_frame(g)
     if not fr.probed:
         print("probe evidence too weak; frame NOT saved. Use a map with >=150 m of free flat road after the start."); sys.exit(2)
     fr.save(a.out); print("saved", a.out); g.close()
@@ -433,7 +470,7 @@ def cmd_real_probe(a):
 
 def cmd_real_record(a):
     from .integration.real_run import record_reference, save_route
-    g = _tmnf_game(a)
+    g = _game(a)
     if g.frame is None or not g.frame.probed:
         print("run `velocity real-probe` first (frame unknown)"); sys.exit(2)
     print("Drive ONE clean lap yourself now (or load a replay's inputs in TMInterface). The engine only observes.")
@@ -450,7 +487,7 @@ def cmd_real_record(a):
 def cmd_real_run(a):
     from .integration.real_run import RunLogger, run_laps, run_header, load_route
     from .policy_api import NNPolicy
-    g = _tmnf_game(a)
+    g = _game(a, initial_heading=_route_heading(a.route) if a.game == "tm2020" else None)
     if g.frame is None or not g.frame.probed:
         print("run `velocity real-probe` first (frame unknown)"); sys.exit(2)
     route = load_route(a.route)
@@ -488,7 +525,7 @@ def cmd_real_calibrate(a):
     """Physics protocols through the real adapter (keys only: full steer), then fit + identifiability. Needs a FLAT, OPEN map."""
     from .physics.calibration import run_protocols, fit
     from .sim import tracks
-    g = _tmnf_game(a, tracks.get("proving_ground") if a.mock else None)
+    g = _game(a, tracks.get("proving_ground") if a.mock else None)
     if g.frame is None or not g.frame.probed:
         print("run `velocity real-probe` first (frame unknown)"); sys.exit(2)
     logs = run_protocols(g, dt=a.period / 1000.0, speeds=tuple(float(v) for v in a.speeds.split(",")), steers=(1.0,))
@@ -557,6 +594,8 @@ def main(argv=None):
         s.add_argument("--host", default="127.0.0.1"); s.add_argument("--port", type=int, default=8478, help="TMInterface `custom_port`")
         s.add_argument("--period", type=int, default=20, help="decision period in ms (multiple of 10)"); s.add_argument("--frame", default="runs/real/frame.json")
         s.add_argument("--mock", default=None, help="dry run against a MOCK plugin over the simulator on this track (seed or name)")
+        s.add_argument("--game", choices=["tmnf", "tm2020"], default="tmnf",
+                       help="tmnf: TMInterface + Linesight plugin (port 8478); tm2020: Openplanet 'TMRL grab data' plugin + vgamepad (port 9000, real time)")
         return s
     s = _real("real-probe", "measure the game's coordinate frame (needs flat free road after the start)"); s.add_argument("--out", default="runs/real/frame.json"); s.set_defaults(f=cmd_real_probe)
     s = _real("real-record", "record a reference lap (you drive) as the policy's route"); s.add_argument("--halfw", type=float, required=True, help="your estimate of the road half-width (m)")

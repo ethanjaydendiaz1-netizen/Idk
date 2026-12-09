@@ -87,7 +87,8 @@ def run_laps(game, controller, laps=5, max_seconds=180.0, stall_s=8.0, logger: R
 
 def run_header(game, policy_path=None, extra=None):
     env = _env_of(game)
-    prov = RunProvenance(environment="sim" if env in ("sim", "mock") else f"tmnf_tminterface[{env}]", input_source="engine")
+    gname = "tm2020_openplanet" if "TM2020" in game.capabilities.name else "tmnf_tminterface"
+    prov = RunProvenance(environment="sim" if env in ("sim", "mock") else f"{gname}[{env}]", input_source="engine")
     h = {"environment": env, "backend": game.capabilities.name, "backend_verified": game.capabilities.verified,
          "frame": getattr(getattr(game, "frame", None), "__dict__", None), "action_period_ms": getattr(game, "period", None),
          "run_category": classify_run(prov).value, "submission": submission_verdict(prov)[1], "python": sys.version.split()[0],

@@ -29,7 +29,9 @@ def capability_matrix(extra: list[Capabilities] | None = None) -> list[Capabilit
     from .sim_adapter import SimGame
     from .openplanet_adapter import OpenplanetAdapter
     from .tmi_bridge import TMInterfaceBridge
-    caps = [SimGame.capabilities, OpenplanetAdapter.capabilities, TMInterfaceBridge.capabilities]
+    from .tm2020_grabdata import TM2020Game
+    from .tmnf_linesight import TMNFGame
+    caps = [SimGame.capabilities, OpenplanetAdapter.capabilities, TMInterfaceBridge.capabilities, TMNFGame.capabilities, TM2020Game.capabilities]
     return caps + (extra or [])
 
 
