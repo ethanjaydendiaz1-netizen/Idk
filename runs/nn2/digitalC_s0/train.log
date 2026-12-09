@@ -1,0 +1,9 @@
+learn2: {"spec": {"hidden": [64, 64], "action_mode": "digital", "decision_dt": 0.02, "ax_alpha": 0.5, "features": "v2"}, "generations": 300, "popsize": 96, "sigma": 0.05, "lr": 0.02, "weight_decay": 0.0005, "tracks_per_gen": 4, "scenarios": 2, "dt": 0.02, "hold": 1, "t_max": 90.0, "stall_s": 4.0, "contact_w": 4.0, "dr": {"enabled": true, "vehicle": {"a0": [0.85, 1.15], "vmax": [0.9, 1.1], "lat_g": [0.85, 1.15], "tire_c": [0.8, 1.2], "brake": [0.85, 1.15], "steer_max": [0.9, 1.1], "tau_r": [0.7, 1.5]}, "mu_scale": [0.9, 1.1], "wall_fric": [0.3, 0.9], "wall_e": [0.0, 0.3], "delay_p": 0.5, "obs_noise": 1.0, "hw_scale": [0.8, 1.2], "bias_frac": 0.25, "bias_lam": [150.0, 450.0]}, "val_seeds": [600000, 600001, 600002, 600003, 600004, 600005], "val_every": 10, "workers": 3, "seed": 0, "train_keys": null, "schedule": "cosine", "final_frac": 0.2, "vehicle": null, "recover": false}
+reverse gear on: reverse_a=8.0 (brake at standstill reverses, as in TMNF; value is a hypothesis)
+stuck recovery (velocity.learning.recovery) is in the training loop
+gen   10 | train finish  18% | val finish 100% mean median  51.48s hits 761.0 | score   7741.0 best   7741.0 |    167s
+gen   20 | train finish  91% | val finish 100% mean median  27.50s hits  70.2 | score   9034.5 best   9034.5 |    329s
+gen   30 | train finish  98% | val finish 100% mean median  26.01s hits  45.7 | score   9128.4 best   9128.4 |    459s
+gen   40 | train finish  99% | val finish 100% mean median  25.35s hits  32.4 | score   9174.7 best   9174.7 |    552s
+gen   50 | train finish  99% | val finish 100% mean median  25.31s hits  41.6 | score   9157.4 best   9174.7 |    639s
+gen   60 | train finish  91% | val finish 100% mean median  25.05s hits  45.2 | score   9158.2 best   9174.7 |    729s
