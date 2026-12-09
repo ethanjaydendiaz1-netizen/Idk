@@ -80,6 +80,22 @@ of the lap from that segment's start state, and keeps a change only if the whole
 accepted improvement is exact for that input sequence. TMNF + TMInterface is deterministic with rewind; TM2020 is not, so
 there this engine can only suggest lines, not produce replayable inputs.
 
+Result (`runs/optimise/C`, simulator, recipe C's own lap as the start, 40 rounds x 32 candidates per segment = 5,120 replays
+per track): every track got faster.
+
+| track | policy lap | after bruteforce | gain |
+|---|---|---|---|
+| 700000 | 26.699 s | 26.123 s | -0.576 s |
+| 700002 | 28.246 s | 27.808 s | -0.439 s |
+| 700003 | 19.316 s | 19.004 s | -0.311 s |
+| 700004 | 15.479 s | 14.866 s | -0.613 s |
+| 700005 | 20.581 s | 18.534 s | -2.047 s |
+| 700006 | 19.712 s | 18.764 s | -0.949 s |
+
+Mean -0.82 s (-4.0%). Deterministic replays, so these are exact for these inputs IN THE SIMULATOR. They say the learned
+policy leaves time on the table on a known map, which is what TAS bruteforce exploits. In TMNF the same procedure would run
+through TMInterface's rewind on the real physics. In TM2020 it cannot (no determinism, no rewind).
+
 ## The two editions
 See `velocity editions`. TMNF: keys, 20 ms decisions, game paused while deciding, deterministic. TM2020: analog pad, 50 ms
 decisions, real time, heavier latency randomisation. Same core, different defaults and trained policies
