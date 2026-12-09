@@ -86,3 +86,31 @@ What this supports: the trained piece-square evaluation is stronger than plain m
 **Gate 2: linear trained on Stockfish + self-play data `m-5924469c0889` vs champion `m-6f4d6d2f9868`.** `gate --limit nodes:5000 --sprt 0,20 --seed 2000`. SPRT accepted **H0** at 160 pairs (LLR −2.98 ≤ −2.94). **Rejected**; champion unchanged. Including games already in flight: 163 distinct pairs / 326 games, +129 =43 −154, score 0.462, pair interval [0.417, 0.507], Elo −27 [−58, +5], pentanomial 29/21/77/18/18. The extra games moved the LLR back to −2.81 (inside the bounds); the decision is the one made at the first crossing, as the test is defined, and the report keeps both (`decidedVerdict` and the final `verdict`).
 
 Reading: positions from the material-only student's own games did not help and may have hurt (the interval just includes 0). A plausible cause, not tested: those positions come from a weak engine's play and shift the training distribution away from the positions that matter in games between the stronger models. On held-out positions the two models were indistinguishable (0.0354 vs 0.0355), which is why acceptance is decided by games.
+
+## 2026-12-09 — Search benchmark
+
+`node dist/ucrn-train.mjs bench` over the 28 positions at the end of the built-in openings, one engine at a time on an otherwise idle machine (4 logical cores). NPS = engine-reported nodes / wall time; EBF = geometric mean of nodes(depth d) / nodes(d−1) over the last iterations; RSS = resident memory of the engine process at the end. Reports: `runs/bench/native.json`, `runs/bench/mini.json` (not committed: `runs/` is ignored).
+
+Native engines, `go nodes 1000000`, Hash 64:
+
+| Engine | Threads | NPS | ×1 thread | Mean depth | EBF | RSS MB |
+|---|---|---|---|---|---|---|
+| Stockfish 19 | 1 / 2 / 4 | 639k / 1.28M / 2.62M | 1 / 2.00 / 4.09 | 21.8 / 20.0 / 18.6 | 1.28 / 1.27 / 1.34 | 311 / 335 / 382 |
+| Stockfish 17.1 AVX2 | 1 / 2 / 4 | 684k / 1.39M / 2.92M | 1 / 2.03 / 4.26 | 22.3 / 20.9 / 19.0 | 1.32 / 1.19 / 1.28 | 306 / 322 / 353 |
+| Reckless 0.9.0 AVX2 | 1 / 2 / 4 | 528k / 991k / 2.01M | 1 / 1.87 / 3.81 | 19.4 / 18.1 / 15.9 | 1.24 / 1.23 / 1.29 | 144 / 159 / 195 |
+| Stormphrax 7.0.0 AVX2 | 1 / 2 / 4 | 782k / 1.58M / 3.20M | 1 / 2.02 / 4.10 | 19.1 / 19.7 / 20.0 | 1.79 / 1.81 / 2.04 | 200 / 206 / 218 |
+
+- NPS scales about linearly with threads for all four, on 4 logical cores. Superlinear figures (above 4.0) are within the noise of one run and should not be read as real.
+- At a fixed node budget, more threads give *less* depth for Stockfish and Reckless (the budget is shared, and parallel search wastes some of it). Thread scaling of NPS is not thread scaling of strength; that needs matches at fixed time.
+- **Stormphrax counts the node limit per thread**: wall time stayed ~35 s at 1, 2 and 4 threads, so at 4 threads it searched ~4× the nodes. Its depth column is therefore not comparable at equal limits. Any fixed-node match involving Stormphrax must use Threads 1 (as all matches here do).
+- Different engines count nodes differently, so NPS across engines is not a strength comparison.
+
+Student engine (`dist/ucrn-mini.mjs`, TypeScript, single thread), `go nodes 200000`:
+
+| Model | NPS | Mean depth | EBF | RSS MB |
+|---|---|---|---|---|
+| Material `m-0e5ef04a56f3` | 131k | 9.1 | 2.13 | 109 |
+| Linear (champion) `m-6f4d6d2f9868` | 128k | 6.9 | 2.85 | 118 |
+| MLP 32 `m-c917514a1412` | 109k | 7.0 | 2.60 | 119 |
+
+The trained evaluation searches about 2 plies shallower at the same nodes (finer distinctions mean fewer cut-offs and fewer transposition hits) and still won gate 1. The MLP costs 15% NPS, not an obstacle: it was not gated because it did not beat the linear model on validation data. The student engine is about 5× slower per node than the native engines and has no NNUE incremental update; it is a research instrument, not a competitive engine.
