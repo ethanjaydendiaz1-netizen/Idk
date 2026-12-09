@@ -26,3 +26,5 @@ gen  210 | train finish 100% | val finish  83% mean median  25.25s hits  36.0 | 
 gen  220 | train finish  86% | val finish  96% mean median  25.03s hits  32.6 | score   9184.1 best   9202.5 |   2054s
 gen  230 | train finish 100% | val finish  96% mean median  25.12s hits  51.3 | score   9143.7 best   9202.5 |   2112s
 gen  240 | train finish 100% | val finish 100% mean median  25.21s hits  28.1 | score   9187.6 best   9202.5 |   2168s
+gen  250 | train finish 100% | val finish 100% mean median  24.76s hits  27.4 | score   9202.4 best   9202.5 |   2222s
+saved runs/editions/tmnf/policy.json
