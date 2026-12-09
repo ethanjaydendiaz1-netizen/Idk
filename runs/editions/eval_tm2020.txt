@@ -1,0 +1,6 @@
+recipe_C tm2020_nominal finish 0.9765625
+recipe_C tm2020_latency_dr finish 0.984375
+tm2020_edition tm2020_nominal finish 1.0
+tm2020_edition tm2020_latency_dr finish 0.9921875
+tm2020_nominal {"edition_minus_C": {"n": 16, "mean_diff_s": -0.8584971588759083, "ci95": [-1.3378336215454754, -0.42446919448810533], "a_faster_tracks": 12, "a_dnf_only": 0, "b_dnf_only": 0}, "recipe_C": {"finish_rate": 0.9765625, "tracks_finished": 16}, "tm2020_edition": {"finish_rate": 1.0, "tracks_finished": 16}}
+tm2020_latency_dr {"edition_minus_C": {"n": 16, "mean_diff_s": -0.7468941092047823, "ci95": [-1.509475151637336, -0.05995051918167784], "a_faster_tracks": 12, "a_dnf_only": 0, "b_dnf_only": 0}, "recipe_C": {"finish_rate": 0.984375, "tracks_finished": 16}, "tm2020_edition": {"finish_rate": 0.9921875, "tracks_finished": 16}}

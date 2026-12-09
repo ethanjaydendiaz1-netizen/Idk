@@ -100,3 +100,17 @@ through TMInterface's rewind on the real physics. In TM2020 it cannot (no determ
 See `velocity editions`. TMNF: keys, 20 ms decisions, game paused while deciding, deterministic. TM2020: analog pad, 50 ms
 decisions, real time, heavier latency randomisation. Same core, different defaults and trained policies
 (`runs/editions/<edition>/policy.json`). `velocity edition-export <edition> <folder>` writes a standalone copy for one game.
+
+### Edition policies: results (simulator only)
+Both were trained 250 generations, population 96, cosine schedule, with their edition's defaults (`runs/editions/<edition>/`).
+
+**TM2020 edition vs recipe C under TM2020 conditions** (`runs/editions/eval_tm2020.py`, 16 held-out tracks x 8 scenarios, 25 ms physics
+x hold 2 = 50 ms decisions). Paired over tracks, edition minus C, negative = edition faster:
+
+| condition | edition - C (mean, s) | 95% CI | edition faster on | finish rate C / edition |
+|---|---|---|---|---|
+| nominal | -0.86 | [-1.34, -0.42] | 12 of 16 | 97.7% / 100% |
+| domain-randomised, 80% one-decision delay | -0.75 | [-1.51, -0.06] | 12 of 16 | 98.4% / 99.2% |
+
+So in the simulator, training at the game's own decision rate and latency pays off. This is not evidence about the real game:
+neither car model is calibrated, and nothing here has run in Trackmania 2020.
