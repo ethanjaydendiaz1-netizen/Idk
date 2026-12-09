@@ -5,3 +5,4 @@
 [predictive] target laps 24: finish 95%, mean of track medians 22.71s
 [nominal_ft] target laps 0: finish 98%, mean of track medians 22.96s
 [oracle_params] target laps 0: finish 100%, mean of track medians 22.95s
+[model_free] target laps 11592: finish 100%, mean of track medians 23.08s
