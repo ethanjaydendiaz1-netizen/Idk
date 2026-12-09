@@ -39,6 +39,7 @@ export interface TrainConfig {
   /** Start a linear model from material values instead of zero (a sensible prior; recorded). */
   warmStart: boolean;
   /** L2 penalty on weights, per sample, in the loss's units. */
+  /** Decoupled weight decay per optimiser step (AdamW style) on weights, not biases; 0 = none. */
   l2: number;
 }
 export const DEFAULT_TRAIN: TrainConfig = { model: 'linear', hidden: 32, lambda: 0.75, epochs: 30, batch: 512, lrCp: 2, lrAct: 0.002, patience: 4, seed: 1, warmStart: true, l2: 0 };
@@ -147,8 +148,11 @@ export function train(trainSet: Encoded, valSet: Encoded, cfg: TrainConfig, init
       p.groups.forEach((g, gi) => {
         const gr = grad[gi]!, mm = m[gi]!, vv = v[gi]!, data = g.data;
         for (let k = 0; k < data.length; k++) {
-          let gk = gr[k]! * scale;
-          if (g.decay && cfg.l2) gk += cfg.l2 * data[k]!;
+          // Decoupled weight decay (AdamW): shrink the weight itself, outside Adam's normalisation.
+          // Adding l2*w to the gradient instead lets the decay term, in centipawn units, swamp the
+          // data gradient after normalisation and drive every weight to zero (measured: loss 0.18).
+          if (g.decay && cfg.l2) data[k]! *= 1 - cfg.l2;
+          const gk = gr[k]! * scale;
           if (gk === 0 && mm[k] === 0) continue; // untouched sparse rows stay put
           mm[k] = b1 * mm[k]! + (1 - b1) * gk;
           vv[k] = b2 * vv[k]! + (1 - b2) * gk * gk;

@@ -85,7 +85,7 @@ export const commands: Record<string, Command> = {
     },
   },
   train: {
-    help: '--data DIR --registry DIR [--model linear|mlp] [--hidden 32] [--lambda 0.75] [--epochs 30] [--batch 512] [--lr-cp 2] [--lr-act 0.002] [--seed S] [--init MODEL_ID] [--note TEXT]',
+    help: '--data DIR --registry DIR [--model linear|mlp] [--hidden 32] [--lambda 0.75] [--epochs 30] [--batch 512] [--lr-cp 2] [--lr-act 0.002] [--seed S] [--init MODEL_ID] [--l2 DECAY] [--patience N] [--note TEXT]',
     async run(args) {
       const { values: v } = parseArgs({ args, options: { data: { type: 'string' }, registry: { type: 'string' }, model: { type: 'string' }, hidden: { type: 'string' }, lambda: { type: 'string' }, epochs: { type: 'string' }, batch: { type: 'string' }, 'lr-cp': { type: 'string' }, 'lr-act': { type: 'string' }, seed: { type: 'string' }, init: { type: 'string' }, note: { type: 'string', default: '' }, 'no-warm-start': { type: 'boolean' }, l2: { type: 'string' }, patience: { type: 'string' } } });
       if (!v.data || !v.registry) throw new Error('train needs --data and --registry.');

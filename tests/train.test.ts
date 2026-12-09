@@ -237,6 +237,15 @@ describe('training', () => {
     const r = train(tr, va, { ...DEFAULT_TRAIN, model: 'mlp', hidden: 16, epochs: 8, lambda: 1, lrAct: 0.01, lrCp: 20 });
     expect(evaluateLoss(r.model, va).teacher).toBeLessThan(before / 2);
   }, 60_000);
+  it('weight decay shrinks weights without wrecking the fit (decoupled, not added to the gradient)', () => {
+    // Regression: l2*w added to the gradient swamped the data gradient after Adam's normalisation and drove every weight to zero.
+    const tr = encode(synthetic(2000, 7, values), 1), va = encode(synthetic(400, 8, values), 1);
+    const cfg = { ...DEFAULT_TRAIN, model: 'mlp' as const, hidden: 16, epochs: 8, lambda: 1, lrAct: 0.01, lrCp: 20 };
+    const plain = train(tr, va, cfg), decayed = train(tr, va, { ...cfg, l2: 1e-4 });
+    const norm = (m: unknown) => (m as { w1: number[] }).w1.reduce((s, x) => s + x * x, 0);
+    expect(norm(decayed.model)).toBeLessThan(norm(plain.model));
+    expect(evaluateLoss(decayed.model, va).teacher).toBeLessThan(evaluateLoss(freshMlp(16, 1), va).teacher / 2);
+  }, 60_000);
 });
 
 describe('model registry', () => {
