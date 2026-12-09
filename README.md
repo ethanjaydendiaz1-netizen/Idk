@@ -4,12 +4,17 @@ Autonomous racing + record-research engine for Trackmania, built as independent 
 **Honest status:** everything is implemented and tested against a *surrogate simulator*. No part has been run against the real game yet.
 The surrogate is not Trackmania physics; anything found in it is stored with `environment="sim"` and can never become a real-game fact.
 
-**New here / on a Mac?** Read `docs/START_HERE_MAC.md` (what this is - a Python program, not a web page -, how to find your Mac's
-chip, getting a Windows VM, installing TMNF + TMInterface, and the exact commands for a first real-game run).
+**New here / on a Mac?** Read `docs/START_HERE_MAC.md` (what this is - a Python program, not a web page -, Intel Mac + Boot Camp,
+installing Trackmania 2020 or TMNF, and the exact commands for a first real-game run).
+
+**Two editions, one core:** `velocity-tmnf ...` (TrackMania Nations Forever: TMInterface, keys, deterministic) and
+`velocity-tm2020 ...` (Trackmania 2020: Openplanet plugin + virtual pad, real time). `velocity editions` lists their defaults;
+`velocity edition-export tm2020 <folder>` writes a standalone copy. Learning / predictive / optimisation engines and what each
+proposed improvement is worth: `docs/ENGINES.md`.
 
 ```
 pip install -e .[dev]      # numpy + scipy (+pytest)
-python -m pytest -q        # 128 tests (90 original + 38 new), ~6 min on 1 core; `-n 4` with pytest-xdist
+python -m pytest -q        # 146 tests, ~6 min on 1 core; `-n 4` with pytest-xdist
 python -m velocity report  # integration limits (phase 1.1)
 python -m velocity tricks  # technique research catalogue
 python -m velocity audit cut|jump|tech

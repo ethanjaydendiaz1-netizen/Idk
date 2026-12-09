@@ -30,6 +30,10 @@
 | TM2020 backend: Openplanet 'TMRL grab data' v0.3 stream (11 float32/frame) + vgamepad, real-time pacing, GO from first motion | **tested_sim** | tests/test_tm2020_mock.py against a MOCK plugin written from main.as; never run against TM2020; lap time is a wall-clock estimate |
 | Shortcut lab: per-checkpoint candidates, stop rules, driven verification, inconclusive vs slower, per-segment ranking, combined lap | **tested_sim** | tests/test_shortcut_lab.py; simulator geometry only |
 | Glitchless category rules (route / technique / glitch / review) | **implemented** | velocity/rules.py; conservative engine policy, not an official ruleset |
+| Editions: TMNF and TM2020 profiles over one core; standalone export | **tested_sim** | tests/test_editions.py |
+| Predictive engine: replay buffer + learned residual dynamics + corrected simulator | **tested_sim** | tests/test_predictive_optimise.py against a hidden-physics stand-in; never fitted to real-game data |
+| Optimisation engine: segment input bruteforce (deterministic, TMInterface-style) | **tested_sim** | tests/test_predictive_optimise.py; simulator inputs only, never replayed in TMNF |
+| Adaptive exploration (hard-track replay) + per-generation failure analyzer | **implemented** | nn_train2 hard_replay; A/B test in docs/ENGINES.md |
 | Real-game tooling: frame probe, reference-lap recorder, logged lap runner, real-vs-sim prediction report, TCP relay | **tested_sim** | tests/test_tmnf_backend.py, tests/test_policy_api_and_real_cli.py (mock dry runs only) |
 | Common policy interface (NN v1/v2 + line follower) -> evaluation, ranking, ChampionVault | **tested_sim** | tests/test_policy_api_and_real_cli.py |
 | NN policies inside the autonomous research engine (generated experiments, transfer) | **planned** | engine/generator/transfer still operate on line-follower vectors only |
@@ -55,4 +59,4 @@
 | GPU acceleration | **planned** | NumPy CPU only; measured by `velocity bench` |
 | ANY feature against the real Trackmania game | **planned** | no real backend has been run |
 
-Counts: implemented=3, planned=7, tested_sim=42
+Counts: implemented=4, planned=7, tested_sim=45
