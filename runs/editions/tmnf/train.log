@@ -10,3 +10,6 @@ gen   50 | train finish 100% | val finish 100% mean median  24.98s hits  29.7 | 
 gen   60 | train finish 100% | val finish 100% mean median  25.12s hits  41.2 | score   9164.1 best   9191.4 |    779s
 gen   70 | train finish 100% | val finish 100% mean median  24.88s hits  37.5 | score   9178.6 best   9191.4 |    903s
 gen   80 | train finish 100% | val finish 100% mean median  25.06s hits  34.1 | score   9180.1 best   9191.4 |   1026s
+gen   90 | train finish  99% | val finish 100% mean median  25.01s hits  36.2 | score   9177.2 best   9191.4 |   1134s
+gen  100 | train finish  97% | val finish 100% mean median  25.01s hits  31.3 | score   9187.1 best   9191.4 |   1219s
+gen  110 | train finish  91% | val finish 100% mean median  25.06s hits  37.1 | score   9173.9 best   9191.4 |   1302s
