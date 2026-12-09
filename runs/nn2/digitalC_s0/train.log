@@ -21,3 +21,12 @@ gen  170 | train finish 100% | val finish 100% mean median  25.42s hits  42.8 | 
 gen  180 | train finish 100% | val finish 100% mean median  25.36s hits  42.7 | score   9153.9 best   9178.1 |   1654s
 gen  190 | train finish 100% | val finish 100% mean median  25.19s hits  39.0 | score   9166.1 best   9178.1 |   1722s
 gen  200 | train finish  80% | val finish 100% mean median  25.01s hits  37.2 | score   9175.1 best   9178.1 |   1794s
+gen  210 | train finish  95% | val finish 100% mean median  25.59s hits  42.2 | score   9147.9 best   9178.1 |   1869s
+gen  220 | train finish 100% | val finish 100% mean median  25.68s hits  38.0 | score   9153.8 best   9178.1 |   1934s
+gen  230 | train finish  91% | val finish 100% mean median  25.39s hits  39.6 | score   9159.1 best   9178.1 |   2011s
+gen  240 | train finish  79% | val finish 100% mean median  25.38s hits  42.8 | score   9153.0 best   9178.1 |   2080s
+gen  250 | train finish  88% | val finish 100% mean median  25.25s hits  40.4 | score   9161.8 best   9178.1 |   2149s
+gen  260 | train finish 100% | val finish 100% mean median  25.25s hits  39.8 | score   9162.9 best   9178.1 |   2216s
+gen  270 | train finish  99% | val finish 100% mean median  25.11s hits  34.0 | score   9178.8 best   9178.8 |   2284s
+gen  280 | train finish  98% | val finish 100% mean median  24.92s hits  37.9 | score   9176.5 best   9178.8 |   2353s
+gen  290 | train finish  97% | val finish 100% mean median  25.03s hits  30.1 | score   9189.0 best   9189.0 |   2420s
