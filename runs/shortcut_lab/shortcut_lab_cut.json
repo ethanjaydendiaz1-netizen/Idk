@@ -1,0 +1,61 @@
+{
+ "world": "cut",
+ "environment": "sim",
+ "category": "glitchless (map geometry + normal driving only)",
+ "reference_lap_median": 23.10069700202446,
+ "reference_lap_times": [
+  23.189146752998788,
+  23.05413503162426,
+  23.130082846106987,
+  23.07131115794193
+ ],
+ "candidates": [
+  {
+   "id": "seg1:area1",
+   "segment": 1,
+   "kind": "offroad",
+   "area_cells": 616,
+   "geometric_m": 219.1575136891713,
+   "reference_geometric_m": 513.0991837969763,
+   "min_halfwidth": 1.4142135381698608,
+   "optimistic_s": 5.921534088488411,
+   "status": "feasible_slower",
+   "reason": "segment 6.69s vs road 12.38s (inconclusive, p=0.015)",
+   "segment_time": 6.691864252843619,
+   "reference_segment_time": 12.375902273077045,
+   "gain_s": 5.684038020233427,
+   "p_value": 0.015191410988288755,
+   "finish_rate": 1.0,
+   "category": "route"
+  }
+ ],
+ "ranking_per_segment": {
+  "0": [
+   {
+    "id": "reference road",
+    "segment_time": 3.4611150750908997,
+    "status": "reference"
+   }
+  ],
+  "1": [
+   {
+    "id": "seg1:area1",
+    "segment_time": 6.691864252843619,
+    "status": "feasible_slower",
+    "reason": "segment 6.69s vs road 12.38s (inconclusive, p=0.015)"
+   },
+   {
+    "id": "reference road",
+    "segment_time": 12.375902273077045,
+    "status": "reference"
+   }
+  ],
+  "2": [
+   {
+    "id": "reference road",
+    "segment_time": 7.259712989371136,
+    "status": "reference"
+   }
+  ]
+ }
+}

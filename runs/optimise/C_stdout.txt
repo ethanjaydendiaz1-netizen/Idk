@@ -1,0 +1,30 @@
+segment 0: 26.699s -> 26.479s
+segment 1: 26.479s -> 26.339s
+segment 2: 26.339s -> 26.222s
+segment 3: 26.222s -> 26.123s
+rnd2_700000: 26.699s -> 26.123s (+0.576s) after 5120 replays; wrote runs/optimise/C/bruteforce_rnd2_700000.json
+segment 0: 28.246s -> 27.943s
+segment 1: 27.943s -> 27.911s
+segment 2: 27.911s -> 27.818s
+segment 3: 27.818s -> 27.808s
+rnd2_700002: 28.246s -> 27.808s (+0.439s) after 5120 replays; wrote runs/optimise/C/bruteforce_rnd2_700002.json
+segment 0: 19.316s -> 19.110s
+segment 1: 19.110s -> 19.069s
+segment 2: 19.069s -> 19.006s
+segment 3: 19.006s -> 19.004s
+rnd2_700003: 19.316s -> 19.004s (+0.311s) after 5120 replays; wrote runs/optimise/C/bruteforce_rnd2_700003.json
+segment 0: 15.479s -> 15.223s
+segment 1: 15.223s -> 14.938s
+segment 2: 14.938s -> 14.922s
+segment 3: 14.922s -> 14.866s
+rnd2_700004: 15.479s -> 14.866s (+0.613s) after 5120 replays; wrote runs/optimise/C/bruteforce_rnd2_700004.json
+segment 0: 20.581s -> 18.621s
+segment 1: 18.621s -> 18.602s
+segment 2: 18.602s -> 18.545s
+segment 3: 18.545s -> 18.534s
+rnd2_700005: 20.581s -> 18.534s (+2.047s) after 5120 replays; wrote runs/optimise/C/bruteforce_rnd2_700005.json
+segment 0: 19.712s -> 19.365s
+segment 1: 19.365s -> 19.062s
+segment 2: 19.062s -> 18.770s
+segment 3: 18.770s -> 18.764s
+rnd2_700006: 19.712s -> 18.764s (+0.949s) after 5120 replays; wrote runs/optimise/C/bruteforce_rnd2_700006.json

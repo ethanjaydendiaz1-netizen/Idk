@@ -1,0 +1,12 @@
+reverse gear on: reverse_a=8.0 (brake at standstill reverses, as in TMNF; value is a hypothesis)
+exact rotation on: no Euler speed gain while yawing (recommended for new training)
+stuck recovery (velocity.learning.recovery) is in the training loop
+learn2: {"spec": {"hidden": [64, 64], "action_mode": "digital", "decision_dt": 0.02, "ax_alpha": 0.5, "features": "v2", "symmetric": false}, "generations": 250, "popsize": 96, "sigma": 0.05, "lr": 0.02, "weight_decay": 0.0005, "tracks_per_gen": 4, "scenarios": 2, "dt": 0.02, "hold": 1, "t_max": 90.0, "stall_s": 4.0, "contact_w": 2.0, "dr": {"enabled": true, "vehicle": {"a0": [0.85, 1.15], "vmax": [0.9, 1.1], "lat_g": [0.85, 1.15], "tire_c": [0.8, 1.2], "brake": [0.85, 1.15], "steer_max": [0.9, 1.1], "tau_r": [0.7, 1.5]}, "mu_scale": [0.9, 1.1], "wall_fric": [0.1, 0.5], "wall_e": [0.0, 0.0], "delay_p": 0.5, "obs_noise": 1.0, "hw_scale": [0.8, 1.2], "bias_frac": 0.25, "bias_lam": [150.0, 450.0]}, "val_seeds": [600000, 600001, 600002, 600003, 600004, 600005], "val_every": 10, "workers": 2, "seed": 0, "train_keys": null, "schedule": "cosine", "final_frac": 0.2, "vehicle": {"a0": 14.0, "vmax": 100.0, "kdrag": 0.0006, "brake": 32.0, "lat_g": 28.0, "tire_c": 12.0, "steer_max": 0.55, "u_ref": 35.0, "tau_r": 0.08, "reverse_a": 8.0, "reverse_vmax": 12.0, "exact_rotation": true}, "recover": true, "track_gen": "v2"}
+gen   10 | train finish  63% | val finish 100% mean median  31.42s hits 130.4 | score   8796.6 best   8796.6 |    145s
+gen   20 | train finish  82% | val finish 100% mean median  25.82s hits  35.3 | score   9154.8 best   9154.8 |    286s
+gen   30 | train finish  97% | val finish 100% mean median  25.15s hits  38.2 | score   9169.1 best   9169.1 |    387s
+gen   40 | train finish  98% | val finish 100% mean median  25.25s hits  39.6 | score   9163.3 best   9169.1 |    500s
+gen   50 | train finish 100% | val finish 100% mean median  24.98s hits  29.7 | score   9191.4 best   9191.4 |    607s
+gen   60 | train finish 100% | val finish 100% mean median  25.12s hits  41.2 | score   9164.1 best   9191.4 |    779s
+gen   70 | train finish 100% | val finish 100% mean median  24.88s hits  37.5 | score   9178.6 best   9191.4 |    903s
+gen   80 | train finish 100% | val finish 100% mean median  25.06s hits  34.1 | score   9180.1 best   9191.4 |   1026s
