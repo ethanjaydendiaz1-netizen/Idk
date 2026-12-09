@@ -471,6 +471,8 @@ def cmd_real_probe(a):
 def cmd_real_record(a):
     from .integration.real_run import record_reference, save_route
     g = _game(a)
+    if a.game == "tm2020" and not a.mock:
+        g.passive = True                 # you drive with your own keyboard/controller; the virtual pad stays untouched
     if g.frame is None or not g.frame.probed:
         print("run `velocity real-probe` first (frame unknown)"); sys.exit(2)
     print("Drive ONE clean lap yourself now (or load a replay's inputs in TMInterface). The engine only observes.")

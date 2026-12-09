@@ -59,3 +59,31 @@ def test_no_plugin_fails_loudly():
     g = TM2020Game(GrabDataClient(port=port), pad=MockPad())
     with pytest.raises(IntegrationUnavailable):
         g.c.connect(retry_s=0.0)
+
+
+def test_passive_record_never_touches_the_pad():
+    """A 'human' (here: a second pad writer) drives; the engine only observes and starts the clock at first motion."""
+    import threading, time
+    from velocity.integration.real_run import record_reference
+    from velocity.integration.mock_grabdata import MockPad
+    w, r, m, g = _setup("proving_ground")
+    human = m.pad
+    g._pad = MockPad()                     # the engine's own pad is disconnected from the mock: any use would do nothing
+    g.passive = True
+    stop = threading.Event()
+
+    def drive():
+        time.sleep(0.3)
+        while not stop.is_set():
+            human.apply(0.0, 1.0, 0.0); time.sleep(0.01)
+    th = threading.Thread(target=drive, daemon=True); th.start()
+    try:
+        g.c.connect(); g.connected = True
+        tel = g.reset()
+        assert tel.extra["go_source"].startswith("first motion")
+        for _ in range(40):
+            tel = g.step_passive()
+        assert tel.pos[0] - r.pts[0][0] > 5 or abs(tel.pos[1] - r.pts[0][1]) > 5
+        assert g._pad.taps == [] and g._pad.gas == 0.0
+    finally:
+        stop.set(); m.stop = True; g.close()

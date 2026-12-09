@@ -172,6 +172,7 @@ class TM2020Game(GameInterface):
         self.initial_heading, self.reset_button, self.environment = initial_heading, reset_button, environment
         self.clock = clock or client.clock
         self.go_detect, self.go_move_m, self.go_source = go_detect, go_move_m, None
+        self.passive = False             # True: a human drives (reset/step_passive never touch the virtual pad)
         self.period = int(round(period_s * 1000))     # ms, for run headers
         self.connected, self.t_go, self.seq, self.prev, self.heading = False, None, -1, None, None
         self.finished, self.t_finish, self.overruns, self.deadline, self.last_cmd = False, None, 0, None, (0.0, 0.0, 0.0)
@@ -198,7 +199,8 @@ class TM2020Game(GameInterface):
         return Telemetry(t=t, pos=p, vel=vel, heading=self.heading, airborne=None, gates_passed=None, finished=self.finished,
                          failed=failed, extra={"t_finish": self.t_finish, "t_source": "wall clock since GO (estimate)", "go_source": self.go_source,
                                                "raw": fr, "seq": self.seq, "overruns": self.overruns,
-                                               "keys": {"steer": self.last_cmd[0], "accelerate": self.last_cmd[1] > 0.5, "brake": self.last_cmd[2] > 0.5}})
+                                               "keys": ({"steer": None, "accelerate": None, "brake": None} if self.last_cmd[0] is None else
+                                                        {"steer": self.last_cmd[0], "accelerate": self.last_cmd[1] > 0.5, "brake": self.last_cmd[2] > 0.5})})
 
     def reset(self, seed=None) -> Telemetry:
         """Restart (B), then find GO. go_detect='motion' (default): hold full gas through the countdown; GO is the arrival time
@@ -207,6 +209,8 @@ class TM2020Game(GameInterface):
         if not self.connected:
             self.c.connect(retry_s=30.0)
             self.connected = True
+        if self.passive:
+            return self._reset_passive()
         self.pad.apply(0.0, 0.0, 0.0)
         t_tap = self.clock.now()
         self.pad.tap(self.reset_button, 0.1, self.clock)
@@ -238,6 +242,48 @@ class TM2020Game(GameInterface):
         tel.extra["go_source"] = self.go_source
         self.deadline = self.clock.now()
         return tel
+
+    def _reset_passive(self, wait_s=180.0):
+        """A human drives (record a reference lap): the virtual pad is never touched. Waits for a run that is not on the finish
+        screen and for the car's first motion; GO = the last frame before it moved."""
+        self.finished, self.t_finish, self.overruns, self.prev, self.heading = False, None, 0, None, self.initial_heading
+        self.last_cmd, self.go_source = (None, None, None), "first motion (human driving)"
+        fr, self.seq, t = self.c.latest(self.seq)
+        t_end = self.clock.now() + wait_s
+        while fr["finish"] > 0.5 and self.clock.now() < t_end:
+            fr, self.seq, t = self.c.latest(self.seq)
+        p0, t_prev = np.array([fr["x"], fr["y"], fr["z"]]), t
+        while self.clock.now() < t_end:
+            fr, self.seq, t = self.c.latest(self.seq)
+            p = np.array([fr["x"], fr["y"], fr["z"]])
+            if np.linalg.norm(p - p0) > 3.0:          # a respawn/restart teleports: re-anchor instead of starting
+                p0 = p
+            elif np.linalg.norm(p - p0) > self.go_move_m:
+                break
+            t_prev = t
+        else:
+            raise IntegrationUnavailable("the car did not start moving: restart the run in the game and drive")
+        self.t_go = t_prev
+        self.prev = _Prev(t, self._ground(fr))
+        tel = self._telemetry(fr, t)
+        self.deadline = self.clock.now()
+        return tel
+
+    def step_passive(self) -> Telemetry:
+        """Advance one period without sending inputs (a human drives)."""
+        if self.t_go is None:
+            raise RuntimeError("step_passive() before reset()")
+        self.deadline += self.period_s
+        wait = self.deadline - self.clock.now()
+        if wait < 0:
+            self.overruns += 1
+            self.deadline = self.clock.now()
+        self.clock.sleep(wait)
+        fr, self.seq, t = self.c.latest(self.seq)
+        if fr["finish"] > 0.5 and not self.finished:
+            self.finished, self.t_finish = True, t - self.t_go
+        failed = (t - self.t_go) > self.max_race_s or (self.fall_height is not None and fr["y"] < self.fall_height)
+        return self._telemetry(fr, t, failed=failed and not self.finished)
 
     def step(self, controls: Controls) -> Telemetry:
         if self.t_go is None:
