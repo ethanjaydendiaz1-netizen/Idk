@@ -337,6 +337,7 @@ def cmd_learn2(a):
         cfg.vehicle = _rep2(cfg.vehicle or VehicleParams(), exact_rotation=True)
         log("exact rotation on: no Euler speed gain while yawing (recommended for new training)")
     cfg.recover = a.recover
+    cfg.hard_replay = a.hard_replay
     cfg.track_gen = a.tracks or ("v3" if a.features == "v3" else "v2")
     if a.recover:
         log("stuck recovery (velocity.learning.recovery) is in the training loop")
@@ -600,6 +601,7 @@ def main(argv=None):
     s.add_argument("--sim-dt", type=float, default=None, help="simulator tick (default 0.02; TM2020 edition 0.025)")
     s.add_argument("--hold", type=int, default=None, help="sim ticks per decision (default 1; TM2020 edition 2 -> 50 ms decisions)")
     s.add_argument("--delay-p", type=float, default=None, help="share of scenarios whose actions arrive one decision late (default 0.5)")
+    s.add_argument("--hard-replay", type=int, default=0, help="adaptive exploration: tracks per generation drawn from recently failed ones (e.g. 1)")
     s.add_argument("--features", choices=["v2", "v3"], default="v2", help="v3 = sees the map (wall rays + shortest-path field): can learn shortcuts; SIMULATOR-ONLY until map import exists")
     s.add_argument("--exact-rotation", action="store_true", help="remove the simulator's integration speed gain while turning (recommended)")
     s.add_argument("--symmetric", action="store_true", help="mirror-equivariant network: left and right corners share everything learned")

@@ -84,6 +84,9 @@ class TrainConfig:
     recover: bool = False                    # train WITH the hand-written stuck recovery (velocity.learning.recovery) in the loop
     track_gen: str = "v2"                    # "v2" | "v3" (shortcut-rich maps; use with spec.features="v3")
     sim_mod: dict | None = None              # predictive engine: {"kind": "residual", "model": ...} trains in the corrected simulator
+    hard_replay: int = 0                     # adaptive exploration: this many of each generation's tracks are drawn from a pool of
+                                             # recently FAILED training tracks (curriculum-level experience replay); 0 = off
+    hard_pool: int = 24                      # pool capacity (oldest dropped)
 
     def to_dict(self):
         d = asdict(self); d["spec"] = self.spec.to_dict()
@@ -263,10 +266,12 @@ def train_es2(cfg: TrainConfig, theta0=None, checkpoint=None, log=print):
     theta = init_params2(rng, spec)[0] if theta0 is None else np.array(theta0, float)
     adam = {"t": 0, "m": np.zeros(P), "v": np.zeros(P)}
     best, best_score, hist, g0 = theta.copy(), -np.inf, [], 0
+    hard, fails = [], {"fell": 0, "stuck_wall": 0, "stalled": 0, "finished": 0, "runs": 0}
     if checkpoint and os.path.exists(checkpoint):
         try:
             ck = json.load(open(checkpoint))
             theta, best, best_score, hist, g0 = np.array(ck["theta"]), np.array(ck["best"]), ck["best_score"], ck["hist"], ck["gen"]
+            hard = [k if isinstance(k, str) else int(k) for k in ck.get("hard", [])]
             adam = {"t": ck["adam_t"], "m": np.array(ck["adam_m"]), "v": np.array(ck["adam_v"])}
             rng.bit_generator.state = ck["rng"]
         except (OSError, ValueError, KeyError):
@@ -289,6 +294,10 @@ def train_es2(cfg: TrainConfig, theta0=None, checkpoint=None, log=print):
                 keys = [cfg.train_keys[int(i)] for i in rng.integers(0, len(cfg.train_keys), cfg.tracks_per_gen)]
             else:
                 keys = keys_for(rng.integers(lo, hi, cfg.tracks_per_gen), cfg.track_gen)
+                n_h = min(cfg.hard_replay, len(hard), cfg.tracks_per_gen - 1)
+                if n_h > 0:                                            # replace some fresh tracks with recently failed ones
+                    pick = rng.choice(len(hard), n_h, replace=False)
+                    keys = list(keys[:cfg.tracks_per_gen - n_h]) + [hard[int(i)] for i in pick]
             half = rng.standard_normal((cfg.popsize // 2, P))
             eps = np.concatenate([half, -half])
             if cfg.schedule == "cosine":
@@ -308,21 +317,36 @@ def train_es2(cfg: TrainConfig, theta0=None, checkpoint=None, log=print):
             grad = (ranks @ eps) / (len(eps) * sigma)
             theta = theta * (1 - cfg.weight_decay) + _adam(adam, grad, lr)
             fin = float(np.mean([r["finished"].mean() for r in results]))
+            for key, r in zip(keys, results):                     # failure analyzer: why runs did not finish
+                f, fl = r["finished"], r["fell"]
+                stuck = (~f) & (~fl) & (r["hits"] > 200)
+                fails["runs"] += f.size; fails["finished"] += int(f.sum()); fails["fell"] += int((fl & ~f).sum())
+                fails["stuck_wall"] += int(stuck.sum()); fails["stalled"] += int(((~f) & (~fl) & ~stuck).sum())
+                if cfg.hard_replay:
+                    if f.mean() < 0.5 and key not in hard:
+                        hard.append(key); hard[:] = hard[-cfg.hard_pool:]
+                    elif f.mean() > 0.9 and key in hard:
+                        hard.remove(key)
             if (g + 1) % cfg.val_every == 0 or g == cfg.generations - 1:
                 v = evaluate_policy(theta, spec, keys_for(cfg.val_seeds, cfg.track_gen), S=4, seed=9001, dt=cfg.dt, hold=cfg.hold, contact_w=cfg.contact_w, vp=cfg.vehicle,
                                     recover=cfg.recover, sim_mod=cfg.sim_mod)
                 score = val_score(v)
-                hist.append({"gen": g + 1, "train_finish": fin, "val": v, "val_score": score, "wall_s": time.time() - t0})
+                hist.append({"gen": g + 1, "train_finish": fin, "val": v, "val_score": score, "wall_s": time.time() - t0,
+                             "failures": dict(fails), "hard_pool": len(hard)})
+                fails = {k: 0 for k in fails}
                 if score > best_score:
                     best, best_score = theta.copy(), score
                 vf = np.mean([x["finish_rate"] for x in v])
                 med = [x["median"] for x in v if np.isfinite(x["median"])]
                 log(f"gen {g+1:4d} | train finish {fin:4.0%} | val finish {vf:4.0%} mean median {np.mean(med) if med else float('nan'):6.2f}s "
-                    f"hits {np.mean([x['hits'] for x in v]):5.1f} | score {score:8.1f} best {best_score:8.1f} | {time.time()-t0:6.0f}s")
+                    f"hits {np.mean([x['hits'] for x in v]):5.1f} | score {score:8.1f} best {best_score:8.1f} | {time.time()-t0:6.0f}s"
+                    + (f" | fails: fell {hist[-1]['failures']['fell']} wall {hist[-1]['failures']['stuck_wall']} stall {hist[-1]['failures']['stalled']}"
+                       f" pool {len(hard)}" if cfg.hard_replay else ""))
                 if checkpoint:
                     _atomic_json(checkpoint, {"theta": theta.tolist(), "best": best.tolist(), "best_score": best_score, "hist": hist, "gen": g + 1,
                                               "adam_t": adam["t"], "adam_m": adam["m"].tolist(), "adam_v": adam["v"].tolist(),
-                                              "rng": rng.bit_generator.state, "config": cfg.to_dict()})
+                                              "rng": rng.bit_generator.state, "config": cfg.to_dict(),
+                                              "hard": [k if isinstance(k, str) else int(k) for k in hard]})
     finally:
         if pool:
             pool.shutdown()
