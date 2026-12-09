@@ -1,0 +1,99 @@
+# UCRN training pipeline (milestone 11)
+
+Status: **built and tested on CPU**, run on one 4-core Linux machine. No GPU was available and none was used. Results are in `docs/research/LOG.md`.
+
+## What it is for
+
+UCRN can now improve an engine and *prove* the improvement in games, end to end, on ordinary hardware:
+
+```
+self-play (real engines) → positions → teacher labels → versioned dataset → train → validate → gate by SPRT in real games → registry
+```
+
+The engine being improved is **ucrn-mini** (`src/mini/`), a small, deterministic alpha-beta searcher in TypeScript with a pluggable evaluation. It is deliberately weak and simple: it exists so that the *training loop* can be measured honestly on CPU. It is not a competitor to Stockfish and is never presented as one.
+
+## Why this design, and what was rejected
+
+| Option | Decision | Reason |
+|---|---|---|
+| AlphaZero / Leela-style reinforcement learning (policy-value net + MCTS) | **Rejected for now** | Needs millions of self-play games through a large network; on 4 CPU cores that is weeks for a weak result. The interfaces below (datasets with policy targets, registry, gate) are what a GPU backend would plug into. |
+| Transformer evaluation | Rejected | No hardware to train or run it at useful speed; no evidence it would beat a small NNUE-style net at this budget. |
+| Supervised distillation from a strong engine into a cheap evaluation (Texel tuning, NNUE-style) | **Chosen** | This is how most strong CPU engines train today (Stockfish's NNUE data comes from search-labelled self-play; Stormphrax and others train from their own search). It is cheap, stable and measurable. |
+| Raw game results as the only target | Rejected as sole target | Very noisy per position; blended with the teacher's evaluation (lambda), as in `nnue-pytorch`. |
+
+## Stages and files
+
+| Stage | Command | Code | Output |
+|---|---|---|---|
+| Self-play / match | `match` | `src/train/match.ts`, `games.ts`, `pool.ts` | `games.jsonl` (one validated game per line), report JSON |
+| Extraction | `extract` | `data.ts` `extractPositions` | `positions.jsonl` |
+| Labelling | `label` | `data.ts` `labelPositions` | `labelled.jsonl` |
+| Dataset | `build` | `data.ts` `buildDataset` | `train/val/test.jsonl` + `manifest.json` |
+| Training | `train` | `trainer.ts` | checkpoint in the registry, metrics |
+| Gate | `gate` | `commands.ts` gate, `registry.ts` | decision recorded; champion changes only on H1 |
+| Benchmark | `bench` | `bench.ts` | NPS, EBF, depth, memory |
+
+All are subcommands of `node dist/ucrn-train.mjs` (built by `npm run build`). `node dist/ucrn-train.mjs --help` lists the options.
+
+### Self-play
+
+- Engines are named by spec: `catalog:<id>` (a binary pinned in `engines/catalog.json`, used only if SHA-256 and size match) or `mini[:model.json]`.
+- Pairings are configurable: an engine against itself, two versions, strong against weak (different node limits), or two different engines.
+- Openings: a built-in line chosen by a seeded RNG, then `--random-plies K` uniformly random legal moves. Each opening is played twice with colours swapped. Everything is fixed by `(seed, pair)`, independent of how many pairs ran before.
+- One engine thread per process and one slot per core, so the pool never oversubscribes the CPU. A slot keeps its engine processes from game to game (one start, one network load). A binary is read, hashed and privately copied once per run, not once per process.
+- Every game is validated (`validateGame`: legal moves, hash, result derived from the moves) before it is written, and again when read. Games are appended one line at a time; an interrupted run resumes and skips games already present. A torn last line is reported and skipped.
+- Optional adjudication (`--adjudicate`): win when both sides' scores stay beyond 1000 cp for 4 moves each, draw when within 10 cp for 8 moves after ply 80. Adjudicated games are marked as such, and validation checks the game was still in progress.
+
+### Extraction
+
+Keeps positions that suit a static evaluation: after the first 8 engine plies, not in check, the move played was quiet (no capture or promotion), the score was not a mate and was within 2500 cp. Positions are deduplicated by UCRN's position key (`src/shared/positions.ts`, the same key as server datasets). Each position records **every opening group it was reached from**.
+
+### Labelling
+
+A teacher engine searches every position twice: a deep search (the label) and a shallow one (a sixteenth or eighth of the budget). Stored per search: score (cp or mate, White's side), WDL when reported, best move, PV, depth, nodes. Derived:
+
+- `target`: the teacher's expected score for White (WDL if reported, otherwise the logistic of centipawns, mate as 0 or 1).
+- `difficulty`: |expected score(deep) − expected score(shallow)| + 0.25 if the best move changed. This measures **how much more search changed the answer**, an uncertainty signal used for sampling. It is a property of the teacher at those budgets, not of chess.
+
+Labelling is resumable and can label a seeded subsample (`--max`).
+
+### Datasets and leakage
+
+- **Split by opening group, not by position or game.** The two colour-swapped games of a pair share an opening and their early positions, so a per-game or per-position split would leak. Group = SHA-256 of start position and opening moves; split = SHA-256(seed:group) against the val/test fractions.
+- A position reached from groups in different splits is placed in **train only**, so no validation or test position is ever trained on (tested in `tests/train.test.ts`).
+- Selection applies to train only: optional cap, optional phase balancing (opening/middlegame/endgame by non-pawn material), and difficulty-weighted sampling (probability ∝ 1 + w·difficulty). Validation and test are never subsampled, so they stay comparable between experiments.
+- `manifest.json` records sources with their SHA-256, options, counts per split and phase, dropped counts, teachers, and a SHA-256 of every split file. `version` is the SHA-256 of the manifest body. Loading verifies both and rejects malformed samples or illegal positions. A dataset directory is never overwritten.
+
+### Training
+
+- Models (`src/mini/model.ts`): `linear` (768 piece-square weights + bias + side-to-move term; with only material values it is a plain material count) and `mlp` (768 sparse inputs → H clipped-ReLU units → 1, NNUE-style accumulation). Checkpoints are plain JSON, validated on load (shape, finite numbers).
+- Loss: MSE between sigmoid(score·ln10/400) and `λ·teacher + (1−λ)·result`. Adam, seeded shuffling, early stopping on validation loss; the test split is only reported.
+- Reported with every model: train/val/test loss against the blended target, the teacher alone and the result alone, plus **reference losses** of the material model and of a constant 0.5, so a loss can be judged.
+
+### Registry and gate
+
+- `registry.json` plus content-addressed checkpoints (`m-<sha256 prefix>.json`). Nothing is overwritten or deleted. The registry file is replaced atomically.
+- The first champion is set explicitly (`champion --material` makes the untrained material model the baseline).
+- `gate` plays the candidate against the champion: paired, colour-swapped games from seeded random openings, equal node limits, SPRT (default H0 = 0, H1 = 20 Elo, α = β = 0.05). **Only an H1 decision promotes the candidate.** H0 or an inconclusive result rejects it, with the reason and the match report recorded. The former champion keeps its checkpoint and record. If the champion changed while the gate ran, the decision is refused.
+- Training loss never promotes a model.
+
+## Threat model for training data
+
+Training is a new trust boundary: data and checkpoints may one day come from other computers.
+
+| Threat | Control now | Remaining |
+|---|---|---|
+| Malformed or malicious game records | Every game re-validated from scratch (legality, hash, result from moves) before use | A fabricated *legal* game with fabricated scores passes. Mitigated locally by producing data on trusted machines only |
+| Tampered dataset files | SHA-256 per split and a manifest version hash, checked on load | No signatures: a person who can rewrite both files and manifest can rewrite the dataset |
+| Poisoned labels (wrong teacher scores) | Teacher identity (hash) recorded per sample; labelling runs locally | Contributed labels would need replication (two workers, compare), as for analysis jobs. Not built |
+| Malicious checkpoint | Checkpoints are JSON numbers, validated for shape and finiteness; nothing in a checkpoint is executed; registry hashes are checked before use | A valid but adversarial model only makes the student play badly, which the gate catches |
+| Unknown executables | Engines run only from the pinned catalogue (hash and size), or the project's own student engine | Hash pinning is not sandboxing (see SECURITY_MODEL) |
+| Evaluation drift | Gate criteria are fixed in code and recorded with every decision; a candidate cannot change them | |
+
+## Not built (honest list)
+
+- GPU training and GPU workers. The `train` stage is the interface a GPU backend would implement: read a manifest-checked dataset, write a validated checkpoint to the registry.
+- Policy targets are stored (teacher best move and PV) but no model uses them yet.
+- Distributed self-play through the coordinator. Local runs are the source of training data; the server's match experiments (now with distinct openings per pair) can supply games, but there is no export of server games into this pipeline yet.
+- Clustering of positions, and active learning beyond difficulty-weighted sampling.
+- Contributed (untrusted) training data: needs replication and a reputation design first.

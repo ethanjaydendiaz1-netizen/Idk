@@ -10,7 +10,9 @@ import { runMatch } from './match.ts';
 import { ModelRegistry } from './registry.ts';
 import { deriveSeed, rng, shuffle } from './rng.ts';
 import { DEFAULT_TRAIN, encode, evaluateLoss, train, type TrainConfig } from './trainer.ts';
-import { readGames } from './match.ts';
+import { dropTornLine, hardware, readGames } from './match.ts';
+import { EngineFactory } from './engines.ts';
+import { bench } from './bench.ts';
 
 export interface Command { help: string; run(args: string[]): Promise<void> }
 
@@ -41,12 +43,14 @@ export const commands: Record<string, Command> = {
   label: {
     help: '--positions p.jsonl --teacher SPEC --deep nodes:N --shallow nodes:M --out labelled.jsonl [--max N --seed S] [--slots N]',
     async run(args) {
-      const { values: v } = parseArgs({ args, options: { positions: { type: 'string' }, teacher: { type: 'string' }, deep: { type: 'string' }, shallow: { type: 'string' }, out: { type: 'string' }, max: { type: 'string' }, seed: { type: 'string', default: '1' }, slots: { type: 'string' } } });
+      const { values: v } = parseArgs({ args, options: { positions: { type: 'string' }, teacher: { type: 'string' }, deep: { type: 'string' }, shallow: { type: 'string' }, out: { type: 'string' }, max: { type: 'string' }, seed: { type: 'string', default: '1' }, slots: { type: 'string' }, 'fresh-factory-per-chunk': { type: 'boolean' } } });
       if (!v.positions || !v.teacher || !v.deep || !v.shallow || !v.out) throw new Error('label needs --positions, --teacher, --deep, --shallow and --out.');
       let samples: PositionSample[] = [];
       for await (const s of readJsonl<PositionSample>(v.positions)) samples.push(s);
       // Resumable: positions already in the output are not labelled again.
       const done = new Set<string>();
+      const torn = dropTornLine(v.out);
+      if (torn) say(`dropped a torn last line (${torn} bytes) from ${v.out}`);
       for await (const s of readJsonl<LabelledSample>(v.out)) done.add(s.key);
       if (v.max) samples = shuffle(samples, rng(deriveSeed(Number(v.seed), 'label-subsample'))).slice(0, Number(v.max));
       const todo = samples.filter(s => !done.has(s.key));
@@ -54,9 +58,11 @@ export const commands: Record<string, Command> = {
       const t0 = Date.now();
       // Labelled in chunks, each appended when done, so an interrupted run loses at most one chunk.
       let failures = 0;
+      // One factory for the whole run: the teacher binary is read, hashed and copied once, not once per chunk.
+      const factory = v['fresh-factory-per-chunk'] ? null : new EngineFactory();
       for (let i = 0; i < todo.length; i += 2000) {
         const chunk = todo.slice(i, i + 2000);
-        const r = await labelPositions(chunk, v.teacher, limit(v.deep), limit(v.shallow), { slots: v.slots ? Number(v.slots) : undefined });
+        const r = await labelPositions(chunk, v.teacher, limit(v.deep), limit(v.shallow), { slots: v.slots ? Number(v.slots) : undefined, factory: factory ?? new EngineFactory() });
         failures += r.failures.length;
         appendFileSync(v.out, r.labelled.map(s => JSON.stringify(s)).join('\n') + (r.labelled.length ? '\n' : ''));
         say(`${Math.min(i + 2000, todo.length)}/${todo.length} labelled (${((Date.now() - t0) / 1000).toFixed(0)} s)`);
@@ -144,6 +150,20 @@ export const commands: Record<string, Command> = {
         : `Inconclusive after ${report.sprt?.pairs} pairs (LLR ${report.sprt?.llr.toFixed(2)}); the champion stays. Score ${st.all.score?.toFixed(3)}.`;
       reg.record({ candidate: v.candidate, champion: r.champion, accepted, verdict, reason, report: reportFile });
       console.log(`${accepted ? 'ACCEPTED' : 'REJECTED'}: ${reason}`);
+    },
+  },
+  bench: {
+    help: '--engines SPEC[,SPEC] [--limit nodes:200000] [--threads 1[,2,4]] [--hash 16] [--report FILE]   NPS, branching factor, depth, memory',
+    async run(args) {
+      const { values: v } = parseArgs({ args, options: { engines: { type: 'string' }, limit: { type: 'string', default: 'nodes:200000' }, threads: { type: 'string', default: '1' }, hash: { type: 'string', default: '16' }, report: { type: 'string' } } });
+      if (!v.engines) throw new Error('bench needs --engines.');
+      const rows = [];
+      for (const spec of v.engines.split(',')) for (const t of v.threads.split(',').map(Number)) {
+        const r = await bench(spec, { threads: t, hashMb: Number(v.hash), limit: limit(v.limit) });
+        rows.push(r);
+        console.log(`${spec.padEnd(34)} threads ${t}  nps ${String(r.nps).padStart(9)}  depth ${r.meanDepth}  ebf ${r.ebf ?? '-'}  rss ${r.rssMb ?? '-'} MB  (${r.positions} positions, ${(r.ms / 1000).toFixed(1)} s)`);
+      }
+      if (v.report) json(v.report, { format: 'ucrn-bench-1', hardware: hardware(), limit: limit(v.limit), rows });
     },
   },
   registry: {

@@ -271,3 +271,60 @@ it('the encoded feature count matches the board', () => {
   expect(d.offsets[1]).toBe(32);
   expect(INPUTS).toBe(768);
 });
+
+describe('engines and matches (real student engine from dist/)', async () => {
+  const { EngineFactory } = await import('../src/train/engines.ts');
+  const { runMatch, readGames } = await import('../src/train/match.ts');
+  it('refuses a catalogue engine whose file is not the pinned one, before running it', async () => {
+    const dir = tmp();
+    writeFileSync(join(dir, 'fake'), '#!/bin/sh\necho should never run\n', { mode: 0o755 });
+    const f = new EngineFactory(dir, undefined, [{ id: 'fake', engine: 'Fake', version: '1', label: 'x', category: 'nnue', license: 'x', savedAs: 'fake', binary: { sha256: 'a'.repeat(64), sizeBytes: 40 } }]);
+    await expect(f.start('catalog:fake')).rejects.toThrow(/not the pinned/);
+    await expect(f.start('catalog:absent')).rejects.toThrow(/No engine/);
+    await expect(f.start('shell:/bin/sh')).rejects.toThrow(/Unknown engine spec/);
+    f.dispose();
+  });
+  it('plays a paired match that validates, records engine identities, and resumes without replaying games', async () => {
+    const out = join(tmp(), 'g.jsonl');
+    const cfg = { run: 't', a: 'mini', b: 'mini', limitA: { type: 'nodes' as const, value: 300 }, limitB: { type: 'nodes' as const, value: 600 }, pairs: 2, seed: 3, randomPlies: 2, slots: 2, out };
+    const r = await runMatch(cfg);
+    expect(r.games).toBe(4);
+    expect(r.failures).toEqual([]);
+    expect(r.engines.a?.idName).toMatch(/ucrn-mini/);
+    expect(r.engines.a?.sha256).toMatch(/^[0-9a-f]{64}$/);
+    const { games, invalid } = readGames(out);
+    expect(invalid).toEqual([]);
+    expect(games.map(g => g.gameNo).sort()).toEqual([0, 1, 2, 3]);
+    expect(games.find(g => g.gameNo === 0)!.openingMoves).toEqual(games.find(g => g.gameNo === 1)!.openingMoves);
+    // A torn write at the end is skipped and reported; the run resumes and plays nothing again.
+    writeFileSync(out, readFileSync(out, 'utf8') + '{"format":"ucrn-ga');
+    const again = await runMatch({ ...cfg, pairs: 3 });
+    expect(again.tornBytesDropped).toBe(18);
+    expect(again.invalidLines).toBe(0);
+    expect(readGames(out).invalid).toEqual([]);
+    expect(again.newGames).toBe(2);
+    expect(again.games).toBe(6);
+  }, 120_000);
+});
+
+describe('reading interrupted files', async () => {
+  const { readJsonl } = await import('../src/train/data.ts');
+  const { dropTornLine } = await import('../src/train/match.ts');
+  const all = async (p: string) => { const out = []; for await (const x of readJsonl(p)) out.push(x); return out; };
+  it('skips a torn final line, but treats an unreadable line in the middle as corruption', async () => {
+    const f = join(tmp(), 'x.jsonl');
+    writeFileSync(f, '{"a":1}\n{"a":2}\n{"a":');
+    expect(await all(f)).toEqual([{ a: 1 }, { a: 2 }]);
+    writeFileSync(f, '{"a":1}\n{"a"\n{"a":3}\n');
+    await expect(all(f)).rejects.toThrow(/line 2/);
+  });
+  it('cuts a torn last line off before anything is appended, and leaves a complete file alone', () => {
+    const f = join(tmp(), 'y.jsonl');
+    writeFileSync(f, '{"a":1}\n');
+    expect(dropTornLine(f)).toBe(0);
+    expect(readFileSync(f, 'utf8')).toBe('{"a":1}\n');
+    writeFileSync(f, '{"a":1}\n{"a"');
+    expect(dropTornLine(f)).toBe(4);
+    expect(readFileSync(f, 'utf8')).toBe('{"a":1}\n');
+  });
+});

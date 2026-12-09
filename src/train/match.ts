@@ -2,7 +2,7 @@
 // measuring playing strength. Each opening is played twice with colours swapped. Games are appended to a JSONL file as they finish,
 // so an interrupted run resumes where it stopped. Statistics and the sequential test are UCRN's own (src/shared/stats.ts, sprt.ts),
 // the same code the server uses, so a local result and a distributed result are computed identically.
-import { appendFileSync, existsSync, readFileSync } from 'node:fs';
+import { appendFileSync, existsSync, readFileSync, truncateSync } from 'node:fs';
 import { availableParallelism, cpus, platform, release, totalmem } from 'node:os';
 import type { SearchLimit } from '../engine/limits.ts';
 import { matchStats, pairTotals, type GameRow } from '../shared/stats.ts';
@@ -28,6 +28,19 @@ export function hardware() {
   return { cpu: c[0]?.model ?? 'unknown', logicalCores: availableParallelism(), memoryGb: Math.round(totalmem() / 1e9), os: `${platform()} ${release()}`, node: process.version };
 }
 
+/**
+ * Before appending to a file that a crash may have left with a torn last line, cut that incomplete line off, so the next record
+ * starts on a line of its own. Returns the number of bytes dropped (0 for a complete file).
+ */
+export function dropTornLine(path: string): number {
+  if (!existsSync(path)) return 0;
+  const text = readFileSync(path);
+  if (!text.length || text[text.length - 1] === 0x0a) return 0;
+  const keep = text.lastIndexOf(0x0a) + 1;
+  truncateSync(path, keep);
+  return text.length - keep;
+}
+
 /** Reads a games file, keeping only records that validate. A torn last line (from a crash) is skipped, and counted. */
 export function readGames(path: string): { games: GameRecord[]; invalid: { line: number; reason: string }[] } {
   const games: GameRecord[] = [], invalid: { line: number; reason: string }[] = [];
@@ -50,7 +63,7 @@ export interface MatchReport {
   config: Omit<MatchConfig, 'out'> & { out: string };
   engines: { a: EngineIdentity | undefined; b: EngineIdentity | undefined };
   hardware: ReturnType<typeof hardware>;
-  games: number; newGames: number; invalidLines: number; failures: { index: number; error: string }[];
+  games: number; newGames: number; invalidLines: number; tornBytesDropped: number; failures: { index: number; error: string }[];
   stats: ReturnType<typeof matchStats>;
   sprt: (SprtState & { decidedAtPairs: number | null; decidedVerdict: string | null }) | null;
   wallMs: number; gamesPerMinute: number; adjudicated: number;
@@ -60,6 +73,8 @@ export async function runMatch(cfg: MatchConfig, o: { factory?: EngineFactory; l
   if (cfg.a === cfg.b && JSON.stringify(cfg.limitA) === JSON.stringify(cfg.limitB)) o.log?.('Note: both sides are the same engine with the same limit (pure self-play).');
   const factory = o.factory ?? new EngineFactory();
   const started = Date.now();
+  const tornBytes = dropTornLine(cfg.out);
+  if (tornBytes) o.log?.(`${cfg.out}: dropped a torn last line (${tornBytes} bytes) left by an interrupted run`);
   const before = readGames(cfg.out);
   const mine = before.games.filter(g => g.run === cfg.run);
   const done = new Set(mine.map(g => g.gameNo));
@@ -111,7 +126,7 @@ export async function runMatch(cfg: MatchConfig, o: { factory?: EngineFactory; l
   return {
     format: 'ucrn-match-report-1', config: { ...rest, out },
     engines: { a: factory.identity(cfg.a), b: factory.identity(cfg.b) }, hardware: hardware(),
-    games: all.length, newGames, invalidLines: before.invalid.length, failures,
+    games: all.length, newGames, invalidLines: before.invalid.length, tornBytesDropped: tornBytes, failures,
     stats: matchStats(all.map(g => toRow(g, cfg.a))),
     sprt: final && { ...final, decidedAtPairs: decided?.pairs ?? null, decidedVerdict: decided?.verdict ?? null },
     wallMs, gamesPerMinute: newGames / Math.max(1e-9, wallMs / 60_000),

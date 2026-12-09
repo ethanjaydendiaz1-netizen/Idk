@@ -97,6 +97,28 @@
         "sizeBytes": 64964984
       },
       "savedAs": "reckless-0.9.0-generic"
+    },
+    {
+      "id": "stormphrax-7.0.0-avx2",
+      "engine": "Stormphrax",
+      "version": "7.0.0",
+      "label": "Linux x86-64 AVX2",
+      "category": "nnue",
+      "license": "GPL-3.0",
+      "developer": "Ciekce",
+      "repositoryUrl": "https://github.com/Ciekce/Stormphrax",
+      "platforms": "Linux x86-64 with AVX2 (dynamically linked against glibc)",
+      "requirements": "A CPU with AVX2. The program stops with an illegal-instruction error on an older CPU.",
+      "provenance": "Official release v7.0.0 asset stormphrax-7.0.0-avx2, downloaded from the project's GitHub release on 2026-12-09. The project publishes no checksum; this hash was recorded at that download (trust on first use). Network embedded in the binary; per the project README it was trained from zero knowledge by reinforcement learning.",
+      "expectedIdName": "Stormphrax 7.0.0",
+      "download": {
+        "url": "https://github.com/Ciekce/Stormphrax/releases/download/v7.0.0/stormphrax-7.0.0-avx2"
+      },
+      "binary": {
+        "sha256": "a4f52602186f60cdf45789acf6eeb2b43ba2280a89524a43ee8ced4dff4a35b3",
+        "sizeBytes": 19886816
+      },
+      "savedAs": "stormphrax-7.0.0-avx2"
     }
   ]
 }

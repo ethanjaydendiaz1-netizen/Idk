@@ -242,9 +242,19 @@ export function loadSplit(dir: string, name: 'train' | 'val' | 'test'): { manife
   return { manifest, samples };
 }
 
+/**
+ * Streams a JSONL file. A torn final line (an interrupted append) is skipped; an unreadable line anywhere else is an error,
+ * because that is corruption rather than an interruption.
+ */
 export async function* readJsonl<T>(path: string): AsyncGenerator<T> {
   if (!existsSync(path)) return;
-  for await (const line of createInterface({ input: createReadStream(path) })) if (line.trim()) yield JSON.parse(line) as T;
+  let pending: string | null = null, n = 0;
+  for await (const line of createInterface({ input: createReadStream(path) })) {
+    n++;
+    if (!line.trim()) continue;
+    if (pending !== null) throw new Error(`${path}: line ${n - 1} is not valid JSON`);
+    try { yield JSON.parse(line) as T; } catch { pending = line; }
+  }
 }
 export const fileInfo = (path: string, file = path) => { const text = readFileSync(path, 'utf8'); return { file, sha256: sha256Hex(text), lines: text.split('\n').filter(Boolean).length }; };
 export { readGames };
