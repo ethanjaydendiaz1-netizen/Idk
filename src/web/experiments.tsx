@@ -10,7 +10,7 @@ import { api, Board, CreateForm, Field, Loaded, Status, useLoad, when } from './
 export interface Experiment { id: string; kind: keyof typeof KINDS; name: string; description: string; researchQuestion: string; status: string; configHash: string; seed: number | null; createdAt: number }
 interface Build { id: string; engine: string; version: string; label: string; status: string }
 interface Detail extends Experiment {
-  config: { positions: string[]; games: number; multipv?: number; replicas?: number; compare?: boolean; resources?: { threads: number; hashMb: number }; sprt?: { elo0: number; elo1: number; alpha: number; beta: number } }; missing: string[]; logs: { at: number; event: string; detail: string }[];
+  config: { positions: string[]; games: number; randomPlies?: number; multipv?: number; replicas?: number; compare?: boolean; resources?: { threads: number; hashMb: number }; sprt?: { elo0: number; elo1: number; alpha: number; beta: number } }; missing: string[]; logs: { at: number; event: string; detail: string }[];
   engines: { slot: number; buildId: string; engine: string; version: string; label: string; buildStatus: string; limit: { type: string; value: number } }[];
 }
 
@@ -23,7 +23,7 @@ export const ExperimentTable = ({ items }: { items: Experiment[] }) => (
 
 function ExperimentForm() {
   const builds = useLoad<{ items: Build[] }>('/builds');
-  const [f, set] = useState({ kind: 'analysis', name: '', researchQuestion: '', description: '', positions: '', games: '10', seed: '', limitType: 'nodes', limitValue: '500000', multipv: '1', replicas: '1', threads: '1', hashMb: '16', compare: false, sprt: false, elo0: '0', elo1: '5', alpha: '0.05', beta: '0.05' });
+  const [f, set] = useState({ kind: 'analysis', name: '', researchQuestion: '', description: '', positions: '', games: '10', seed: '', limitType: 'nodes', limitValue: '500000', multipv: '1', replicas: '1', threads: '1', hashMb: '16', compare: false, sprt: false, elo0: '0', elo1: '5', alpha: '0.05', beta: '0.05', randomPlies: '0' });
   const [selected, setSelected] = useState<string[]>([]);
   const [sides, setSides] = useState([{ buildId: '', value: '20000' }, { buildId: '', value: '40000' }]);
   const match = f.kind === 'match';
@@ -39,6 +39,7 @@ function ExperimentForm() {
     games: f.kind === 'analysis' ? 0 : Number(f.games), seed: f.seed === '' ? null : Number(f.seed),
     multipv: f.kind === 'analysis' ? Number(f.multipv) : 1, replicas: f.kind === 'analysis' && !compare ? Number(f.replicas) : 1,
     compare, resources: { threads: Number(f.threads), hashMb: Number(f.hashMb) },
+    ...(match && Number(f.randomPlies) > 0 ? { randomPlies: Number(f.randomPlies) } : {}),
     ...(match && f.sprt ? { sprt: { elo0: Number(f.elo0), elo1: Number(f.elo1), alpha: Number(f.alpha), beta: Number(f.beta) } } : {}),
   });
   return (
@@ -72,7 +73,7 @@ function ExperimentForm() {
           {!compare && <Field label="Independent runs" hint="Each run needs a different worker. Two or more lets results be compared."><select {...bind('replicas')}>{[1, 2, 3].map(n => <option key={n}>{n}</option>)}</select></Field>}
           {compare && <p className="muted wide">Each position is searched by both engines, at smaller budgets too, and then by each engine on its own and the other’s move. Nodes only: up to 50 positions.</p>}
         </>
-        : <Field label="Number of games" hint={match ? `Even. Games come in pairs with colours swapped. Beyond ${2 * (f.positions.trim() ? f.positions.trim().split('\n').length : OPENINGS.length)} games the openings repeat.` : undefined}><input type="number" min={0} max={500} required {...bind('games')} /></Field>}
+        : <Field label="Number of games" hint={match ? `Even. Games come in pairs with colours swapped. ${Number(f.randomPlies) > 0 ? 'Every pair starts differently (random moves below).' : `Beyond ${2 * (f.positions.trim() ? f.positions.trim().split('\n').length : OPENINGS.length)} games the openings repeat, and with fixed-node engines a repeated opening is the same game, counted once.`}` : undefined}><input type="number" min={0} max={500} required {...bind('games')} /></Field>}
       {match && <label className="check wide"><input type="checkbox" checked={f.sprt} onChange={e => set({ ...f, sprt: e.target.checked })} />Stop early when a sequential test (SPRT) reaches a decision</label>}
       {match && f.sprt && <>
         <Field label="Elo difference under H0 (A is no better than)" hint="The smallest advantage you would call “not better”. 0 means “no better at all”."><input type="number" step="any" min={-200} max={200} required {...bind('elo0')} /></Field>
@@ -81,6 +82,7 @@ function ExperimentForm() {
         <Field label="Error rate beta" hint="Chance of missing an advantage as large as H1."><input type="number" step="any" min={0.001} max={0.25} required {...bind('beta')} /></Field>
         <p className="muted wide">Needs at least 16 games. The test looks at whole pairs of games and decides nothing before 8 pairs. When it decides, the games not yet played are cancelled. Games that are played are kept, and the Elo estimate shown for an early stop is not corrected for stopping.</p>
       </>}
+      {match && <Field label="Random moves after each opening" hint="0 to 8. Fixed by the seed, so the match can be repeated. Makes every pair a different game, so more games add information; a random move may unbalance a position, which the colour swap cancels."><select {...bind('randomPlies')}>{[0, 1, 2, 3, 4, 5, 6, 7, 8].map(n => <option key={n}>{n}</option>)}</select></Field>}
       {match && <Field label="Opening positions (optional)" wide hint={`One FEN per line. Leave empty to use ${OPENINGS.length} built-in openings.`}><textarea rows={3} className="mono" spellCheck={false} {...bind('positions')} /></Field>}
       <Field label="Random seed (optional)"><input type="number" min={0} max={2147483647} {...bind('seed')} /></Field>
     </CreateForm>
@@ -171,7 +173,7 @@ export function ExperimentDetail({ id, admin }: { id: string; admin: boolean }) 
             <dt>Type</dt><dd>{KINDS[x.kind]}</dd><dt>Created</dt><dd>{when(x.createdAt)}</dd>
             <dt>Configuration hash</dt><dd><code>{x.configHash}</code></dd><dt>Random seed</dt><dd>{x.seed ?? 'None'}</dd>
             <dt>Per search</dt><dd>{x.config.resources?.threads ?? 1} thread{(x.config.resources?.threads ?? 1) === 1 ? '' : 's'}, {x.config.resources?.hashMb ?? 16} MB hash{(x.config.resources?.threads ?? 1) > 1 ? '. More than one thread is not repeatable, so replicas of these searches are never compared.' : ''}</dd>
-            {x.kind === 'analysis' ? <><dt>Lines per position</dt><dd>{x.config.multipv ?? 1}</dd><dt>Independent runs</dt><dd>{x.config.replicas ?? 1}</dd></> : <><dt>Games</dt><dd>{x.config.games}{x.config.sprt && ` at most; stops early under a sequential test (H0: ${x.config.sprt.elo0} Elo, H1: ${x.config.sprt.elo1} Elo, alpha ${x.config.sprt.alpha}, beta ${x.config.sprt.beta})`}</dd><dt>Openings</dt><dd>{x.config.positions.length ? `${x.config.positions.length} given positions` : 'Built-in set'}, order fixed by the seed ({x.seed ?? 0})</dd></>}
+            {x.kind === 'analysis' ? <><dt>Lines per position</dt><dd>{x.config.multipv ?? 1}</dd><dt>Independent runs</dt><dd>{x.config.replicas ?? 1}</dd></> : <><dt>Games</dt><dd>{x.config.games}{x.config.sprt && ` at most; stops early under a sequential test (H0: ${x.config.sprt.elo0} Elo, H1: ${x.config.sprt.elo1} Elo, alpha ${x.config.sprt.alpha}, beta ${x.config.sprt.beta})`}</dd><dt>Openings</dt><dd>{x.config.positions.length ? `${x.config.positions.length} given positions` : 'Built-in set'}, order fixed by the seed ({x.seed ?? 0}){x.config.randomPlies ? `, then ${x.config.randomPlies} random moves per pair` : ''}</dd></>}
           </dl>
           <h2>Engines</h2>
           {x.engines.length === 0 ? <p className="muted">None selected.</p> : <div className="scroll"><table>

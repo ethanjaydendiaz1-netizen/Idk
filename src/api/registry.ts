@@ -231,7 +231,7 @@ export async function createExperiment(req: Request, env: Env) {
     // The hash covers what affects results, not the title or prose.
     const openings = input.kind === 'match' && !input.positions.length ? { openingSet: OPENING_SET } : {};
     const comparison = input.compare ? { compare: true, scorer: SCORER_VERSION } : {};
-    const configHash = await sha256(canonicalJson({ kind: input.kind, engines: input.engines, positions: input.positions, games: input.games, seed: input.seed, multipv: input.multipv, ...openings, ...comparison, ...(input.sprt ? { sprt: input.sprt } : {}), ...(Object.keys(resourcePayload(input.resources)).length ? { resources: input.resources } : {}) }));
+    const configHash = await sha256(canonicalJson({ kind: input.kind, engines: input.engines, positions: input.positions, games: input.games, seed: input.seed, multipv: input.multipv, ...openings, ...comparison, ...(input.sprt ? { sprt: input.sprt } : {}), ...(input.randomPlies ? { randomPlies: input.randomPlies } : {}), ...(Object.keys(resourcePayload(input.resources)).length ? { resources: input.resources } : {}) }));
     return {
       body: { id, status, missing },
       conflict: 'This experiment could not be created because of a conflicting record.',

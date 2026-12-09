@@ -136,3 +136,34 @@ describe('PGN', () => {
     expect(steps(START_FEN, 'e2e4 c7c5').map(s => s.san)).toEqual(['e4', 'c5']);
   });
 });
+
+describe('random opening moves (extendOpening)', async () => {
+  const { extendOpening, OPENINGS, START_FEN } = await import('../src/shared/openings.ts');
+  const { GameState } = await import('../src/shared/game.ts');
+  const base = { name: OPENINGS[0]![0], startFen: START_FEN, moves: OPENINGS[0]![1].split(' ') };
+  it('adds the asked number of legal moves, fixed by seed and pair', () => {
+    const a = extendOpening(base, 7, 3, 6);
+    expect(a.moves).toHaveLength(base.moves.length + 6);
+    expect(extendOpening(base, 7, 3, 6)).toEqual(a);
+    expect(extendOpening(base, 7, 4, 6)).not.toEqual(a);
+    expect(extendOpening(base, 8, 3, 6)).not.toEqual(a);
+    const g = new GameState(START_FEN);
+    for (const m of a.moves) expect(g.play(m)).toBe(m); // every move legal and already canonical
+    expect(g.ending()).toBeNull();
+  });
+  it('returns the opening unchanged when asked for none', () => {
+    expect(extendOpening(base, 7, 3, 0)).toBe(base);
+  });
+  it('gives distinct openings for distinct pairs', () => {
+    const seen = new Set(Array.from({ length: 200 }, (_, p) => extendOpening(base, 1, p, 4).moves.join(' ')));
+    expect(seen.size).toBeGreaterThan(190);
+  });
+  it('lists legal moves canonically, castling as the king moving two squares', () => {
+    const g = new GameState('r3k2r/8/8/8/8/8/8/R3K2R w KQkq - 0 1');
+    const moves = g.legalMoves();
+    expect(moves).toContain('e1g1');
+    expect(moves).toContain('e1c1');
+    expect(moves).not.toContain('e1h1');
+    expect(new GameState('8/P6k/8/8/8/8/8/K7 w - - 0 1').legalMoves().filter(m => m.startsWith('a7a8'))).toEqual(['a7a8b', 'a7a8n', 'a7a8q', 'a7a8r']);
+  });
+});

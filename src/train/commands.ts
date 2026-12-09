@@ -90,6 +90,8 @@ export const commands: Record<string, Command> = {
       const tr = loadSplit(v.data, 'train'), va = loadSplit(v.data, 'val'), te = loadSplit(v.data, 'test');
       const [dTrain, dVal, dTest] = [tr.samples, va.samples, te.samples].map(s => encode(s, cfg.lambda)) as [ReturnType<typeof encode>, ReturnType<typeof encode>, ReturnType<typeof encode>];
       say(`dataset ${tr.manifest.version.slice(0, 12)}: train ${dTrain.n}, val ${dVal.n}, test ${dTest.n}`);
+      // Without held-out data there is no honest measure of fit; with very little, a "best epoch" is noise.
+      if (dVal.n < 200 || dTest.n < 200) throw new Error(`Validation (${dVal.n}) and test (${dTest.n}) need at least 200 samples each; build the dataset from more games or more opening groups.`);
       const init = v.init ? JSON.parse(readFileSync(reg.pathOf(v.init), 'utf8')) : undefined;
       const t0 = Date.now();
       const result = train(dTrain, dVal, cfg, init, say);

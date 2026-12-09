@@ -4,7 +4,7 @@ import { fingerprint, validateAnalysis, type AnalysisOutput } from '../shared/va
 import { checkGame, GameState, MAX_PLIES } from '../shared/game.ts';
 import { disagreement, MIN_CROSS_NODES, PV_PLIES, SCORER_VERSION, smallerBudgets, WEIGHTS, type Fact, type Side } from '../shared/disagreement.ts';
 import { matchPackage } from '../shared/release.ts';
-import { openingOrder } from '../shared/openings.ts';
+import { extendOpening, openingOrder } from '../shared/openings.ts';
 import { matchStats, pairTotals, type GameRow } from '../shared/stats.ts';
 import { countPairs, sprtState, type SprtConfig } from '../shared/sprt.ts';
 import { fromWhite, parseOption, replay, summarise } from '../shared/uci.ts';
@@ -140,7 +140,7 @@ async function gameJobs(config: Row, engines: Row[]): Promise<NewJob[]> {
   const rows: NewJob[] = [];
   for (let gameNo = 0; gameNo < config.games; gameNo++) {
     const pairNo = Math.floor(gameNo / 2);
-    const opening = openings[pairNo % openings.length]!;
+    const opening = extendOpening(openings[pairNo % openings.length]!, config.seed ?? 0, pairNo, config.randomPlies ?? 0);
     const payload = canonicalJson({ gameNo, pairNo, whiteSlot: gameNo % 2, openingName: opening.name, startFen: opening.startFen, openingMoves: opening.moves, maxPlies: MAX_PLIES, ...res });
     rows.push({ id: newId('job'), type: 'game', buildId: a.build_id, build2Id: b.build_id, payload, limits, replica: 0,
       hash: await sha256(canonicalJson([a.build_id, b.build_id, limits, payload])) });

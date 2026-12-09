@@ -1,7 +1,7 @@
 // Engine matches: the protocol with hand-written games, then real Stockfish through the reference worker.
 import { spawn } from 'node:child_process';
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
-import { checkGame } from '../src/shared/game.ts';
+import { checkGame, GameState } from '../src/shared/game.ts';
 import { admin, goodOutput, protocolWorker, START } from './client.ts';
 // @ts-expect-error plain JS helper
 import { migrate, newState, remove, SECRETS, sql, start } from './server.mjs';
@@ -19,9 +19,9 @@ beforeAll(async () => {
 afterAll(() => { srv?.stop(); remove(dir); });
 afterEach(async () => { for (const id of made.splice(0)) await a.call(`/experiments/${id}/cancel`, undefined, 'POST'); });
 
-async function match(o: { games?: number; builds?: [string, string]; nodes?: [number, number]; positions?: string[]; seed?: number; start?: boolean } = {}) {
+async function match(o: { games?: number; builds?: [string, string]; nodes?: [number, number]; positions?: string[]; seed?: number; start?: boolean; randomPlies?: number } = {}) {
   const builds = o.builds ?? [build, build], nodes = o.nodes ?? [1000, 2000];
-  const r = await a.call('/experiments', { kind: 'match', name: 'm', games: o.games ?? 2, seed: o.seed ?? 3, positions: o.positions ?? [],
+  const r = await a.call('/experiments', { kind: 'match', name: 'm', games: o.games ?? 2, seed: o.seed ?? 3, positions: o.positions ?? [], ...(o.randomPlies ? { randomPlies: o.randomPlies } : {}),
     engines: builds.map((buildId, i) => ({ buildId, limit: { type: 'nodes', value: nodes[i] } })) });
   const id = r.body.id as string;
   made.push(id);
@@ -46,7 +46,51 @@ function drawn(payload: any) {
   }
   throw new Error(`no shuffle works after ${payload.openingName}`);
 }
+/** A legal finished game from any start: the first legal move every time, until the game ends (at the latest at the ply limit). */
+function anyFinished(payload: any) {
+  const g = new GameState(payload.startFen, payload.maxPlies);
+  for (const m of payload.openingMoves) g.play(m);
+  const moves: string[] = [];
+  while (!g.ending()) moves.push(g.play(g.legalMoves()[0]!)!);
+  return output(moves.join(' '));
+}
 const CUSTOM = '4k1n1/7r/8/8/8/8/7R/4K1N1 w - - 0 1';
+
+describe('random opening moves (milestone 11)', () => {
+  it('make every pair start differently, keep both games of a pair on one opening, and the server accepts games from them', async () => {
+    // 60 games over 28 built-in openings: without random moves pairs 28 and up repeat earlier openings.
+    const plain = await match({ games: 60 });
+    const extended = await match({ games: 60, randomPlies: 4 });
+    const openings = (id: string) => sql(dir, `SELECT payload FROM jobs WHERE experiment_id='${id}'`)[0].results.map((r: any) => JSON.parse(r.payload));
+    const distinct = (p: any[]) => new Set(p.map(x => `${x.startFen} ${x.openingMoves.join(' ')}`)).size;
+    expect(distinct(openings(plain))).toBe(28);
+    const e = openings(extended);
+    expect(distinct(e)).toBe(30);
+    for (let pair = 0; pair < 30; pair++) {
+      const both = e.filter(x => x.pairNo === pair);
+      expect(both[0].openingMoves).toEqual(both[1].openingMoves);
+    }
+    expect(e.every(x => x.openingName.endsWith(' +4'))).toBe(true);
+    // A game played from an extended opening is checked and stored like any other.
+    await a.call(`/experiments/${plain}/cancel`, undefined, 'POST');
+    const w = await player();
+    const c = await w.claim();
+    expect(c.job.experimentId).toBe(extended);
+    expect((await w.submit(c, anyFinished(c.job.payload))).body.status).toBe('accepted');
+  });
+  it('leave the configuration hash and stored configuration of a match without them unchanged', async () => {
+    const without = await a.call('/experiments', { kind: 'match', name: 'h', games: 2, seed: 5, engines: [build, build].map(buildId => ({ buildId, limit: { type: 'nodes', value: 1000 } })) });
+    const x = (await a.call(`/experiments/${without.body.id}`)).body;
+    made.push(without.body.id);
+    expect(x.config.randomPlies).toBeUndefined();
+    const withPlies = await a.call('/experiments', { kind: 'match', name: 'h', games: 2, seed: 5, randomPlies: 2, engines: [build, build].map(buildId => ({ buildId, limit: { type: 'nodes', value: 1000 } })) });
+    made.push(withPlies.body.id);
+    expect((await a.call(`/experiments/${withPlies.body.id}`)).body.configHash).not.toBe(x.configHash);
+    const analysis = await a.call('/experiments', { kind: 'analysis', name: 'h', positions: [START], randomPlies: 2, engines: [{ buildId: build, limit: { type: 'nodes', value: 1000 } }] });
+    made.push(analysis.body.id);
+    expect(analysis.body.missing.join(' ')).toMatch(/random opening moves/);
+  });
+});
 
 describe('starting a match', () => {
   it('makes one job per game: pairs share an opening and swap colours', async () => {

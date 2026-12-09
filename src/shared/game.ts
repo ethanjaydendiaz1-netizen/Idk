@@ -43,6 +43,20 @@ export class GameState {
     return canonical;
   }
 
+  /** Every legal move in canonical UCI (castling as e1g1), sorted, so a random choice among them is the same everywhere. */
+  legalMoves(): string[] {
+    const out: string[] = [];
+    for (const [from, dests] of this.pos.allDests()) for (const to of dests) {
+      const pawn = this.pos.board.getRole(from) === 'pawn';
+      const castles = this.pos.board.getRole(from) === 'king' && this.pos.board[this.pos.turn].has(to);
+      const target = castles ? squareRank(from) * 8 + (squareFile(to) > squareFile(from) ? 6 : 2) : to;
+      const base = makeUci({ from, to: target });
+      if (pawn && (squareRank(to) === 0 || squareRank(to) === 7)) for (const p of ['q', 'r', 'b', 'n']) out.push(base + p);
+      else out.push(base);
+    }
+    return out.sort();
+  }
+
   /** Draws by repetition and the fifty-move rule are applied automatically, as in engine matches. */
   ending(): Ending | null {
     const draw = (termination: Termination): Ending => ({ result: '1/2-1/2', termination });

@@ -101,3 +101,30 @@ describe('error rates, measured by simulation', () => {
     }
   }
 });
+
+// Audit (2026-12-09): an independent check of the likelihood ratio. For hypotheses close together, the generalised SPRT on the
+// pentanomial distribution approaches the normal approximation used by fishtest's "simplified" SPRT:
+//   LLR ~ n (s1 - s0) (2 mean - s0 - s1) / (2 variance)
+// over pair scores (0, 0.25, 0.5, 0.75, 1). That formula shares no code with fitMean, so agreement checks the implementation.
+describe('agreement with the normal approximation (independent formula)', () => {
+  const approx = (counts: PairCounts, elo0: number, elo1: number) => {
+    const v = [0, 0.25, 0.5, 0.75, 1], n = counts.reduce((a, b) => a + b, 0);
+    const mean = counts.reduce((a, c, i) => a + c * v[i]!, 0) / n;
+    const variance = counts.reduce((a, c, i) => a + c * (v[i]! - mean) ** 2, 0) / n;
+    const s0 = scoreOfElo(elo0), s1 = scoreOfElo(elo1);
+    return n * (s1 - s0) * (2 * mean - s0 - s1) / (2 * variance);
+  };
+  const cases: [PairCounts, number, number][] = [
+    [[20, 180, 600, 190, 30], 0, 5],
+    [[30, 200, 560, 180, 20], -3, 3],
+    [[5, 60, 300, 90, 15], 0, 4],
+    [[100, 400, 1000, 450, 120], 0, 2],
+  ];
+  for (const [counts, e0, e1] of cases) {
+    it(`matches within 2% for ${counts.join('/')} and [${e0}, ${e1}]`, () => {
+      const exact = llr(counts, e0, e1), simple = approx(counts, e0, e1);
+      expect(Math.sign(exact)).toBe(Math.sign(simple));
+      expect(Math.abs(exact - simple)).toBeLessThanOrEqual(0.02 * Math.abs(simple) + 1e-3);
+    });
+  }
+});

@@ -1,5 +1,7 @@
 // A small built-in opening set: common lines, written as moves from the start position.
 // They are here to vary the games. No claim is made that each is exactly balanced; colour pairs cancel that out.
+import { GameState, MAX_PLIES } from './game.ts';
+
 export const OPENING_SET = 'ucrn-openings-1';
 export const OPENINGS: [name: string, moves: string][] = [
   ['Italian Game', 'e2e4 e7e5 g1f3 b8c6 f1c4 f8c5'],
@@ -48,4 +50,33 @@ export function openingOrder(positions: string[], seed: number): Opening[] {
   };
   for (let i = list.length - 1; i > 0; i--) { const j = Math.floor(random() * (i + 1)); [list[i], list[j]] = [list[j]!, list[i]!]; }
   return list;
+}
+
+/**
+ * An opening followed by `plies` random legal moves, fixed by (seed, pair). Used to make every pair of a match a different game:
+ * with deterministic engines (fixed nodes, one thread) a repeated opening is a repeated game, which the statistics count once, so
+ * without this a match can never have more distinct pairs than it has openings. Pure, so the server and workers agree.
+ * Random moves can unbalance a position; playing each opening with colours swapped cancels that for strength measurement.
+ */
+export function extendOpening(opening: Opening, seed: number, pair: number, plies: number): Opening {
+  if (plies <= 0) return opening;
+  let state = (seed ^ Math.imul(pair + 1, 0x9e3779b1)) >>> 0;
+  const random = () => {
+    state = (state + 0x6d2b79f5) >>> 0;
+    let t = Math.imul(state ^ (state >>> 15), 1 | state);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+  for (let attempt = 0; attempt < 20; attempt++) {
+    const game = new GameState(opening.startFen, MAX_PLIES);
+    for (const m of opening.moves) game.play(m);
+    const extra: string[] = [];
+    for (let i = 0; i < plies && !game.ending(); i++) {
+      const legal = game.legalMoves();
+      const played = game.play(legal[Math.floor(random() * legal.length)]!);
+      if (played) extra.push(played);
+    }
+    if (!game.ending()) return { name: `${opening.name} +${extra.length}`, startFen: opening.startFen, moves: [...opening.moves, ...extra] };
+  }
+  return opening;
 }

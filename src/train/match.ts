@@ -42,7 +42,8 @@ export function readGames(path: string): { games: GameRecord[]; invalid: { line:
   return { games, invalid };
 }
 
-export const toRow = (g: GameRecord, a: string): GameRow => ({ pairNo: g.pair, whiteSlot: g.white === a ? 0 : 1, result: g.result, movesHash: g.movesHash, opening: g.opening });
+// Engine A plays White in even-numbered games. Taken from the game number, not the engine names, which are equal in self-play.
+export const toRow = (g: GameRecord, _a?: string): GameRow => ({ pairNo: g.pair, whiteSlot: (g.gameNo % 2) as 0 | 1, result: g.result, movesHash: g.movesHash, opening: g.opening });
 
 export interface MatchReport {
   format: 'ucrn-match-report-1';

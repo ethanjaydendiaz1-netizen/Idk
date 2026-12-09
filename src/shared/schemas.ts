@@ -99,6 +99,11 @@ export const experimentInput = z.strictObject({
   replicas: z.number().int().min(1).max(3).default(1),
   /** Analysis only: compare two engine entries position by position (the disagreement lab). */
   compare: z.boolean().default(false),
+  /**
+   * Match only: random legal moves played after each opening, fixed by the seed and the pair, so every pair is a different game.
+   * Absent means none, exactly as before this option existed (and the configuration hash is unchanged).
+   */
+  randomPlies: z.number().int().min(1).max(8).optional(),
   /** Match only: a sequential test that may end the match before every game is played. */
   sprt: sprtInput.optional(),
   /** Threads and hash memory for every search. Only desktop workers whose owner allows that much will take such jobs. */
@@ -120,6 +125,7 @@ export function missingConfig(e: ExperimentInput): string[] {
     else if (canonicalJson(e.engines[0]) === canonicalJson(e.engines[1])) out.push('two engine entries that differ in build or limit');
     if (e.replicas !== 1) out.push('one run per job');
   }
+  if (e.randomPlies !== undefined && e.kind !== 'match') out.push('the type engine match, because only matches use random opening moves');
   if (e.kind === 'match' && e.games % 2 !== 0) out.push('an even number of games, so colours balance');
   if (e.sprt) {
     if (e.kind !== 'match') out.push('the type engine match, because only a match can be stopped by a sequential test');
