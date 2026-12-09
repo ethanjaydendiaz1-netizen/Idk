@@ -44,6 +44,10 @@ async function main() {
     const s = v.sprt?.split(',').map(Number);
     const sprt = s ? { elo0: s[0]!, elo1: s[1]!, alpha: s[2] ?? 0.05, beta: s[3] ?? 0.05 } : null;
     if (sprt && !(sprt.elo0 < sprt.elo1)) throw new Error('--sprt needs elo0 < elo1.');
+    // A deterministic engine playing itself at equal fixed nodes plays the same game with colours swapped,
+    // so the second game of every pair is a repeat (measured: 300 of 300 pairs identical). Say so; do not change the run.
+    if (v.a === v.b && JSON.stringify(limitA) === JSON.stringify(limitB) && limitA.type === 'nodes')
+      console.error('Note: same engine and same fixed-node limit on both sides: both games of each pair will normally be identical, so half the games add no new positions.');
     mkdirSync(dirname(resolve(v.out)), { recursive: true });
     const report = await runMatch({
       run: v.run ?? `${v.a}|${v.b}|${JSON.stringify([limitA, limitB])}|${v.seed}|${v['random-plies']}`,
