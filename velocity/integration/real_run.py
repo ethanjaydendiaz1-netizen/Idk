@@ -54,24 +54,27 @@ def run_laps(game, controller, laps=5, max_seconds=180.0, stall_s=8.0, logger: R
     for k in range(laps):
         est = StateEstimator(alpha=1.0)
         tel = game.reset(); est.reset(); controller.reset()
-        rows, n, best_s, last_prog_t = [], 0, -1, 0.0
+        rows, n, hist = [], 0, []
+        stalled = False
         while not (tel.finished or tel.failed) and tel.t < max_seconds:
             st = est.update(tel)
             c = controller.act(st)
             tel = game.step(c)
             keys = tel.extra.get("keys", {})
             rows.append([round(tel.t, 4), st.x, st.y, st.psi, st.u, st.w, st.r, float(st.air), c.steer, c.gas, c.brake,
-                         int(keys.get("left", 0)), int(keys.get("right", 0)), int(keys.get("accelerate", 0)), int(keys.get("brake", 0)), tel.gates_passed or 0])
+                         int(bool(keys.get("left"))), int(bool(keys.get("right"))), int(bool(keys.get("accelerate"))), int(bool(keys.get("brake"))),
+                         tel.gates_passed or 0])
             n += 1
-            idx = getattr(controller, "st", {}).get("idx") if hasattr(controller, "st") else getattr(controller, "idx", None)
-            prog = int(np.max(idx)) if idx is not None else n
-            if prog > best_s:
-                best_s, last_prog_t = prog, tel.t
-            elif tel.t - last_prog_t > stall_s:
+            hist.append((tel.t, tel.pos[0], tel.pos[1]))
+            while hist and hist[0][0] < tel.t - stall_s:          # policy-agnostic stall check: < 5 m of displacement in stall_s
+                old = hist.pop(0)
+                if np.hypot(tel.pos[0] - old[1], tel.pos[1] - old[2]) < 5.0:
+                    stalled = True
+            if stalled:
                 break
         tf = tel.extra.get("t_finish") if tel.finished else None
         summ = {"lap": k, "finished": bool(tel.finished), "time": float(tf) if tf is not None else None, "failed": bool(tel.failed),
-                "stalled": bool(not tel.finished and not tel.failed and tel.t < max_seconds), "steps": n, "gates": tel.gates_passed,
+                "stalled": bool(stalled), "steps": n, "gates": tel.gates_passed,
                 "cp_times_ms": tel.extra.get("cp_times_ms"), "last_t": tel.t}
         results.append(summ)
         if logger:

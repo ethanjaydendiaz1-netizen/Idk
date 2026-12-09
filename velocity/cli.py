@@ -320,6 +320,10 @@ def cmd_learn2(a):
     def log(s):
         print(s, flush=True); logf.write(s + "\n"); logf.flush()
     log(f"learn2: {json.dumps(cfg.to_dict())}")
+    if a.vehicle:
+        from .sim.vehicle import VehicleParams
+        cfg.vehicle = VehicleParams().with_vector(list(json.load(open(a.vehicle))["params"].values()), list(json.load(open(a.vehicle))["params"].keys()))
+        log(f"nominal vehicle from {a.vehicle}: {cfg.vehicle}")
     theta, hist = train_es2(cfg, checkpoint=os.path.join(a.out, "checkpoint.json"), log=log)
     save_policy2(os.path.join(a.out, "policy.json"), theta, spec, {"config": cfg.to_dict(), "selected_by": "validation tracks (seeds 600000+)",
                                                                    "environment": "sim", "history": hist})
@@ -422,6 +426,26 @@ def cmd_relay(a):
     relay(lh, int(lp), th, int(tp))
 
 
+def cmd_real_calibrate(a):
+    """Physics protocols through the real adapter (keys only: full steer), then fit + identifiability. Needs a FLAT, OPEN map."""
+    from .physics.calibration import run_protocols, fit
+    from .sim import tracks
+    g = _tmnf_game(a, tracks.get("proving_ground") if a.mock else None)
+    if g.frame is None or not g.frame.probed:
+        print("run `velocity real-probe` first (frame unknown)"); sys.exit(2)
+    logs = run_protocols(g, dt=a.period / 1000.0, speeds=tuple(float(v) for v in a.speeds.split(",")), steers=(1.0,))
+    cal = fit(logs, dt=a.period / 1000.0, generations=a.generations)
+    from .sim.vehicle import VehicleParams
+    kept_default = cal.loss_after > cal.loss_before              # the CMA-ES fit is not guaranteed to beat its start point
+    params = VehicleParams() if kept_default else cal.params
+    out = {"environment": g.environment, "params": {k: float(getattr(params, k)) for k in VehicleParams.CALIBRATABLE}, "kept_default_params": kept_default,
+           "loss_before": cal.loss_before, "loss_after": cal.loss_after, "sensitivity": cal.sensitivity, "poorly_identified": cal.poorly_identified,
+           "protocols": [lg["name"] for lg in logs], "note": "fit of the SURROGATE's parameters to this backend; the surrogate's structure is not Trackmania's"}
+    os.makedirs(os.path.dirname(os.path.abspath(a.out)), exist_ok=True)
+    json.dump(out, open(a.out, "w"), indent=1)
+    print(json.dumps(out, indent=1)); g.close()
+
+
 def main(argv=None):
     p = argparse.ArgumentParser(prog="velocity", description="Project Velocity (offline surrogate-simulator CLI)")
     sub = p.add_subparsers(dest="cmd", required=True)
@@ -450,7 +474,7 @@ def main(argv=None):
     s.add_argument("--seed", type=int, default=0); s.add_argument("--hidden", default="64,64"); s.add_argument("--no-dr", action="store_true")
     s.add_argument("--sigma", type=float, default=0.05); s.add_argument("--lr", type=float, default=0.02)
     s.add_argument("--wall-fric", default="0.1,0.5", help="training wall-friction range (recipe B: 0.3,0.9)"); s.add_argument("--wall-e", default="0,0", help="wall bounce range (recipe B: 0,0.3)")
-    s.add_argument("--contact-w", type=float, default=2.0); s.add_argument("--schedule", choices=["constant", "cosine"], default="constant"); s.set_defaults(f=cmd_learn2)
+    s.add_argument("--vehicle", default=None, help="calibration.json from real-calibrate: train around the FITTED vehicle"); s.add_argument("--contact-w", type=float, default=2.0); s.add_argument("--schedule", choices=["constant", "cosine"], default="constant"); s.set_defaults(f=cmd_learn2)
     s = sub.add_parser("nn-bench", help="held-out multi-condition benchmark of learned policies"); s.add_argument("policies", help="comma-separated policy.json paths")
     s.add_argument("--tracks", type=int, default=20); s.add_argument("--extra", default="tech"); s.add_argument("--S", type=int, default=8)
     s.add_argument("--tune-generations", type=int, default=40); s.add_argument("--out", default="runs/nn2/bench"); s.set_defaults(f=cmd_nn_bench)
@@ -465,6 +489,8 @@ def main(argv=None):
     s.add_argument("--name", default="reference"); s.add_argument("--map", default=None); s.add_argument("--out", default="runs/real/route.json"); s.set_defaults(f=cmd_real_record)
     s = _real("real-run", "drive full laps with a trained policy and log everything"); s.add_argument("policy"); s.add_argument("--route", default="runs/real/route.json")
     s.add_argument("--laps", type=int, default=5); s.add_argument("--label", default="policy"); s.add_argument("--root", default="runs/real"); s.add_argument("--map", default=None); s.set_defaults(f=cmd_real_run)
+    s = _real("real-calibrate", "physics protocols on a flat open map -> fitted simulator parameters"); s.add_argument("--out", default="runs/real/calibration.json")
+    s.add_argument("--speeds", default="25,45"); s.add_argument("--generations", type=int, default=40); s.set_defaults(f=cmd_real_calibrate)
     s = sub.add_parser("real-compare", help="how well the simulator predicts a logged run (and fitted parameters)"); s.add_argument("run_dir")
     s.add_argument("--horizon", type=int, default=25); s.add_argument("--generations", type=int, default=30); s.set_defaults(f=cmd_real_compare)
     s = sub.add_parser("relay", help="TCP relay inside the Windows VM (plugin listens on 127.0.0.1 only)"); s.add_argument("--listen", default="0.0.0.0:8479"); s.add_argument("--target", default="127.0.0.1:8478"); s.set_defaults(f=cmd_relay)

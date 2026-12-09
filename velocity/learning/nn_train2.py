@@ -80,9 +80,13 @@ class TrainConfig:
     train_keys: tuple | None = None          # fixed training tracks (e.g. fine-tuning on one map); None = fresh procedural tracks
     schedule: str = "constant"               # "constant" | "cosine": lr and sigma decay to `final_frac` of their start values
     final_frac: float = 0.2
+    vehicle: VehicleParams | None = None     # nominal vehicle (e.g. fitted by real-calibrate); domain randomisation scales around it
 
     def to_dict(self):
-        d = asdict(self); d["spec"] = self.spec.to_dict(); return d
+        d = asdict(self); d["spec"] = self.spec.to_dict()
+        if self.vehicle is not None:
+            d["vehicle"] = {k: float(getattr(self.vehicle, k)) for k in VehicleParams.CALIBRATABLE}
+        return d
 
 
 # ------------------------------------------------------------------ evaluation (module level: picklable for workers)
@@ -215,7 +219,7 @@ def train_es2(cfg: TrainConfig, theta0=None, checkpoint=None, log=print):
         import multiprocessing as mp
         from concurrent.futures import ProcessPoolExecutor
         pool = ProcessPoolExecutor(cfg.workers, mp_context=mp.get_context("spawn"))
-    kw = dict(dt=cfg.dt, hold=cfg.hold, t_max=cfg.t_max, stall_s=cfg.stall_s, contact_w=cfg.contact_w)
+    kw = dict(dt=cfg.dt, hold=cfg.hold, t_max=cfg.t_max, stall_s=cfg.stall_s, contact_w=cfg.contact_w, vp=cfg.vehicle)
     t0 = time.time()
     try:
         for g in range(g0, cfg.generations):
@@ -244,7 +248,7 @@ def train_es2(cfg: TrainConfig, theta0=None, checkpoint=None, log=print):
             theta = theta * (1 - cfg.weight_decay) + _adam(adam, grad, lr)
             fin = float(np.mean([r["finished"].mean() for r in results]))
             if (g + 1) % cfg.val_every == 0 or g == cfg.generations - 1:
-                v = evaluate_policy(theta, spec, list(cfg.val_seeds), S=4, seed=9001, dt=cfg.dt, hold=cfg.hold, contact_w=cfg.contact_w)
+                v = evaluate_policy(theta, spec, list(cfg.val_seeds), S=4, seed=9001, dt=cfg.dt, hold=cfg.hold, contact_w=cfg.contact_w, vp=cfg.vehicle)
                 score = val_score(v)
                 hist.append({"gen": g + 1, "train_finish": fin, "val": v, "val_score": score, "wall_s": time.time() - t0})
                 if score > best_score:

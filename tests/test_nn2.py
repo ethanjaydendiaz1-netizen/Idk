@@ -140,3 +140,16 @@ def test_v2_policy_file_is_checksummed_and_v1_files_still_load():
     assert hasattr(make_controller(v1, r), "act") and isinstance(make_controller(d, r), NNControllerV2)
     with pytest.raises(ValueError):
         save_policy2(p, th[:-1], sp)
+
+
+def test_training_can_be_centred_on_a_calibrated_vehicle():
+    sp = PolicySpec(hidden=(8,), action_mode="digital")
+    th = init_params2(np.random.default_rng(2), sp, throttle_bias=0.9)[0]
+    slow = VehicleParams(a0=7.0)
+    a = evaluate_policy(th, sp, [700_007], S=2)[0]["progress"]
+    b = evaluate_policy(th, sp, [700_007], S=2, vp=slow)[0]["progress"]
+    assert a != b
+    cfg = TrainConfig(spec=sp, vehicle=slow, generations=1, popsize=4, tracks_per_gen=1, val_every=1, val_seeds=(700_007,))
+    assert cfg.to_dict()["vehicle"]["a0"] == 7.0
+    th2, hist = train_es2(cfg, theta0=th, log=lambda s: None)
+    assert len(hist) == 1 and np.all(np.isfinite(th2))                  # runs end to end with the fitted vehicle as nominal

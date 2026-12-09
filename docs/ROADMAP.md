@@ -33,6 +33,14 @@ Legend: DONE = implemented + tested on the surrogate; PARTIAL; TODO. Nothing is 
 | 7.5 Dashboard | DONE (static/live-refresh) | `dashboard.py`; only simulator data exists |
 | 8 Research | PARTIAL | `docs/RESEARCH.md` states what was and was not researched |
 
+## Progress 2026-12-09 (see CHANGELOG)
+* P0: TMNF backend written from Linesight's plugin source + frame probe + reference-lap recorder + logged lap runner + real-vs-sim
+  report + calibration command + relay; dry-run end to end against a mock plugin. **Not run against the game** (needs your VM).
+* P3: v2 network (digital/TMNF keys), domain randomisation, fresh procedural tracks, multi-condition held-out benchmark with CIs and
+  per-track-tuned baselines, common policy interface into vault/ranking. Not done: PyTorch PPO/SAC/MPS, distillation, residual
+  learning, NN inside the autonomous research engine.
+* P1, P2, P4: unchanged (no GBX import, surrogate physics unchanged, tricks unverified).
+
 ## Most valuable next steps
 1. One real backend end-to-end (telemetry -> `GameInterface`) and calibration against it.
 2. Map geometry import so `TrackAuditor` runs on real maps.

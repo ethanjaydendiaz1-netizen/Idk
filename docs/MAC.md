@@ -17,6 +17,13 @@ Apple silicon: NumPy/SciPy wheels are native arm64. Training is CPU/NumPy (batch
 Players run it via **CrossOver (Wine)** or a **Parallels Windows VM** (AppleGamingWiki / CodeWeavers pages list both). Known tips from those pages: Trackmania 2020 under CrossOver needs shader quality High/Very high or textures break; TMNF under CrossOver needs Safe Mode unchecked.
 Whether **TMInterface / Openplanet / a virtual gamepad** work under CrossOver is **unverified** (I found no confirmation). A Windows VM (or a separate Windows PC) is the safer host for those tools, but that is also unverified here.
 
+## Update (2026-12-09): TMNF + Parallels route
+You chose TMNF in a Windows VM. Linesight's `Python_Link.as` plugin listens on **127.0.0.1 inside the VM**, so the simplest setup is:
+train on the Mac (`velocity learn2 ...`), copy `policy.json` into the VM, and run the `velocity real-*` commands **inside the VM**
+(plain Python + NumPy + SciPy + `tminterface`). Alternatively run `velocity relay` in the VM and connect from the Mac.
+Apple-silicon Parallels runs Windows 11 ARM; TMNF runs under x86 emulation there; TMInterface under that emulation is UNVERIFIED.
+Full runbook: `docs/REAL_GAME.md`. The `TMInterfaceBridge` server below is the older, unverified JSON design and is not used by this route.
+
 ## Recommended architecture
 ```
 Mac (host): Velocity engine + training  <--TCP-->  Windows VM / PC: Trackmania + TMInterface plugin (or Openplanet plugin)

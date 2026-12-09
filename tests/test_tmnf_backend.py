@@ -122,3 +122,15 @@ def test_without_game_or_parser_the_backend_fails_loudly():
             tminterface_state_parser(b"\x00" * 16)
     with pytest.raises(ValueError):
         TMNFGame(LinesightTMIClient(free), action_period_ms=15)
+
+
+def test_a_stuck_car_is_stopped_by_the_policy_agnostic_stall_check():
+    m, g = _game(tracks.get("proving_ground"))
+    g.frame = GameFrame(mirror=True, forward="col2", probed=True)
+
+    class Idle:
+        def reset(self): pass
+        def act(self, st): return Controls(0.0, 0.0, 0.0)
+    res = run_laps(g, Idle(), laps=1, stall_s=2.0, log=lambda s: None)
+    assert res[0]["stalled"] and not res[0]["finished"] and res[0]["last_t"] < 3.0
+    g.close(); m.join(5); assert m.error is None

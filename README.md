@@ -6,7 +6,7 @@ The surrogate is not Trackmania physics; anything found in it is stored with `en
 
 ```
 pip install -e .[dev]      # numpy + scipy (+pytest)
-python -m pytest -q        # 91 tests, ~5 min (run per file if your shell has a time limit)
+python -m pytest -q        # 117 tests (90 original + 27 new), ~6 min on 1 core; `-n 4` with pytest-xdist
 python -m velocity report  # integration limits (phase 1.1)
 python -m velocity tricks  # technique research catalogue
 python -m velocity audit cut|jump|tech
@@ -21,6 +21,11 @@ python -m velocity verify DIR         # independently re-run a stored experiment
 python -m velocity dashboard DIR      # research dashboard (real data only); --serve for a live page
 python -m velocity status | bench | switch
 ```
+
+## NEW (2026-12-09): v2 network for TMNF keys + real-game tooling
+* `python -m velocity learn2 --mode digital ...` trains a network that drives with TMNF's four keys, under domain randomisation, on fresh tracks every generation (`docs/LEARNING.md`).
+* `python -m velocity nn-bench POLICY.json` benchmarks it on held-out tracks vs per-track-tuned baselines under nominal / perturbed / strict-wall / harsh-wall / latency conditions.
+* `python -m velocity real-probe | real-calibrate | real-record | real-run | real-compare | relay`: TMNF + TMInterface + Linesight's `Python_Link.as`. **Never run against the game yet**; runbook in `docs/REAL_GAME.md` (each command has `--mock` for a dry run).
 
 ## NEW: learned neural-network driver + Mac support
 * `python -m velocity learn` trains an MLP policy **from scratch** by evolution strategies on procedural tracks; it then drives tracks it never saw. See `docs/LEARNING.md` (results **and caveats**).
