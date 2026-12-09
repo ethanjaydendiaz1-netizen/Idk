@@ -1,1 +1,1 @@
-{ "extends": "./tsconfig.json", "compilerOptions": { "types": ["node"], "lib": ["ES2022","DOM","DOM.Iterable"] }, "include": ["src/cli"], "exclude": [] }
+{ "extends": "./tsconfig.json", "compilerOptions": { "types": ["node"], "lib": ["ES2022","DOM","DOM.Iterable"] }, "include": ["src/cli", "src/mini", "src/train"], "exclude": [] }

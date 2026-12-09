@@ -29,17 +29,18 @@ async function fullExport(id: string) {
   }
   return { text, checksum, pages };
 }
-const count = (table: string) => sql(dir, `SELECT COUNT(*) n FROM ${table}`)[0].results[0].n;
+// Each sql() starts a wrangler process (about 2 s here), so both counts are read in one.
+const counts = () => { const r = sql(dir, 'SELECT (SELECT COUNT(*) FROM positions) positions, (SELECT COUNT(*) FROM dataset_items) items')[0].results[0]; return { positions: r.positions, items: r.items }; };
 
 describe('importing positions', () => {
   it('stores each position once; importing the same list again adds nothing', async () => {
     const id = await make();
     const first = await put(id, [START, AFTER_E4, AFTER_E4_LATE, AFTER_D4]);
     expect(first.body).toEqual({ received: 4, added: 3, duplicates: 1, newToRegistry: 3 }); // the two e4 lines are one position
-    const before = { positions: count('positions'), items: count('dataset_items') };
+    const before = counts();
     const again = await put(id, [AFTER_D4, START, AFTER_E4]);
     expect(again.body).toEqual({ received: 3, added: 0, duplicates: 3, newToRegistry: 0 });
-    expect({ positions: count('positions'), items: count('dataset_items') }).toEqual(before);
+    expect(counts()).toEqual(before);
     expect((await a.call(`/datasets/${id}`)).body.positionCount).toBe(3);
   });
   it('reuses a position already stored for another dataset', async () => {

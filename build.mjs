@@ -42,6 +42,16 @@ await build({
   banner: { js: '#!/usr/bin/env node\n// UCRN reference worker - AGPL-3.0-or-later. Generated from src/ by build.mjs.' },
 });
 
+// Training and research tools (Node): the student engine and the training/benchmark command line.
+await build({
+  entryPoints: ['src/mini/uci-main.ts'], bundle: true, platform: 'node', format: 'esm', target: 'node22', outfile: 'dist/ucrn-mini.mjs', legalComments: 'eof',
+  banner: { js: '#!/usr/bin/env node\n// ucrn-mini student engine - AGPL-3.0-or-later. Generated from src/ by build.mjs.' },
+});
+if (existsSync('src/cli/train.ts')) await build({
+  entryPoints: ['src/cli/train.ts'], bundle: true, platform: 'node', format: 'esm', target: 'node22', outfile: 'dist/ucrn-train.mjs', legalComments: 'eof',
+  banner: { js: '#!/usr/bin/env node\n// UCRN training and research tools - AGPL-3.0-or-later. Generated from src/ by build.mjs.' },
+});
+
 const headersJs = (await build({ entryPoints: ['src/api/http.ts'], bundle: true, format: 'esm', write: false })).outputFiles[0].text;
 const { SECURITY_HEADERS } = await import(`data:text/javascript,${encodeURIComponent(headersJs)}`);
 writeFileSync('public/_headers', `/*\n${Object.entries(SECURITY_HEADERS).map(([k, v]) => `  ${k}: ${v}`).join('\n')}\n  cache-control: no-cache\n`);
