@@ -1,0 +1,2 @@
+gen   10 | train finish  41% | val finish  83% mean median  50.25s hits 894.6 | score   6329.7 best   6329.7 |    335s | fails: fell 0 wall 2982 stall 217 pool 24
+gen   20 | train finish  92% | val finish 100% mean median  26.53s hits  40.4 | score   9123.3 best   9123.3 |    622s | fails: fell 0 wall 1084 stall 47 pool 22
