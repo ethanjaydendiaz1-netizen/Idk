@@ -44,6 +44,8 @@ All are subcommands of `node dist/ucrn-train.mjs` (built by `npm run build`). `n
 - Every game is validated (`validateGame`: legal moves, hash, result derived from the moves) before it is written, and again when read. Games are appended one line at a time; an interrupted run resumes and skips games already present. A torn last line is reported and skipped.
 - Optional adjudication (`--adjudicate`): win when both sides' scores stay beyond 1000 cp for 4 moves each, draw when within 10 cp for 8 moves after ply 80. Adjudicated games are marked as such, and validation checks the game was still in progress.
 
+- **Self-play of one engine against itself at equal fixed nodes repeats every game:** with a deterministic engine, the colour-swapped game of a pair is the same game (measured: 300 of 300 pairs). Half the games then add nothing; `match` prints a warning. Use different node limits, two different models, or accept the cost.
+
 ### Extraction
 
 Keeps positions that suit a static evaluation: after the first 8 engine plies, not in check, the move played was quiet (no capture or promotion), the score was not a mate and was within 2500 cp. Positions are deduplicated by UCRN's position key (`src/shared/positions.ts`, the same key as server datasets). Each position records **every opening group it was reached from**.
@@ -68,6 +70,7 @@ Labelling is resumable and can label a seeded subsample (`--max`).
 
 - Models (`src/mini/model.ts`): `linear` (768 piece-square weights + bias + side-to-move term; with only material values it is a plain material count) and `mlp` (768 sparse inputs → H clipped-ReLU units → 1, NNUE-style accumulation). Checkpoints are plain JSON, validated on load (shape, finite numbers).
 - Loss: MSE between sigmoid(score·ln10/400) and `λ·teacher + (1−λ)·result`. Adam, seeded shuffling, early stopping on validation loss; the test split is only reported.
+- Optional weight decay (`--l2`) is decoupled (AdamW style: each step multiplies weights, not biases, by 1 − decay). Adding `l2·w` to the gradient was tried first and is wrong here: Adam normalises the gradient, and with weights in centipawns the decay term swamped the data and zeroed the model (see `docs/research/LOG.md`).
 - Reported with every model: train/val/test loss against the blended target, the teacher alone and the result alone, plus **reference losses** of the material model and of a constant 0.5, so a loss can be judged.
 
 ### Registry and gate
