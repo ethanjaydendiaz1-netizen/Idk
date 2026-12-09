@@ -1,0 +1,12 @@
+policy runs/nn/multi_policy.json (trained on [100, 101, 102, 103, 104, 105, 106, 107]); evaluated on tracks it NEVER saw, 8 fresh scenarios each
+track        | learned NN          | hand-built line (untuned) | hand-built line (CMA-ES tuned on THIS track)
+random300    |  17.40s 100% hits    8 |  20.54s 100% hits    0    |  22.01s 100% hits    0
+random301    |  19.92s 100% hits   33 |  24.58s 100% hits    0    |  24.87s 100% hits    0
+random302    |  16.20s 100% hits    1 |  19.27s 100% hits    0    |  22.64s 100% hits    0
+random303    |  19.47s 100% hits   21 |  23.35s 100% hits    0    |  24.96s 100% hits    0
+random304    |  16.80s 100% hits    2 |  20.74s 100% hits    0    |  23.91s 100% hits    0
+tech         |  29.16s 100% hits  112 |  34.05s 100% hits    0    |  33.05s 100% hits    0
+
+real	0m43.891s
+user	0m43.345s
+sys	0m0.072s

@@ -1,0 +1,20 @@
+  trained conservative     train-fitness 37.094
+  trained aggressive       train-fitness 31.961
+  trained momentum         train-fitness 32.833
+  trained cornering        train-fitness 32.994
+  trained jump_specialist  train-fitness 36.395
+  trained experimental     train-fitness 33.765
+policy                              finish  median   p90    hits  air
+aggressive                            100%   31.914  31.942   1.0 0.00
+hybrid[cornering.line+aggressive.tail]  100%   32.556  32.602   0.0 0.00
+cornering                             100%   32.695  32.827   5.3 0.00
+momentum                              100%   32.779  32.802   0.0 0.00
+hybrid[aggressive.line+cornering.tail]  100%   33.594  33.629  29.5 0.00
+experimental                          100%   33.694  33.740   0.0 0.00
+jump_specialist                       100%   36.331  36.370   0.0 0.00
+conservative                          100%   37.005  37.032   0.0 0.00
+best on held-out scenarios: aggressive
+
+real	1m14.802s
+user	1m14.032s
+sys	0m0.036s

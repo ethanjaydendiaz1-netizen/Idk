@@ -1,0 +1,22 @@
+ranking:
+   1 cornering 32.732s std 0.058
+   2 aggressive 33.131s std 0.044
+   3 conservative 33.871s std 0.055
+specialists: [('conservative', 2, 0.7)]
+predicted sum of best sections 32.002s; actual stitched 32.317s; dependency cost +0.316s
+   conservative               median 33.869s  vs best single: B_faster (-1.165s)
+   aggressive                 median 33.121s  vs best single: B_faster (-0.417s)
+   cornering                  median 32.704s  vs best single: inconclusive (+0.000s)
+   stitched                   median 32.317s  vs best single: A_faster (+0.386s)
+   stitched+boundary_repair   median 31.768s  vs best single: A_faster (+0.936s)
+   stitched+repair+polish     median 32.017s  vs best single: A_faster (+0.686s)
+section coupling (std of section-j time when only section-i is perturbed):
+    0 [0.333, 0.046, 0.006, 0.0] downstream/own = 0.16
+    1 [0.008, 0.26, 0.024, 0.0] downstream/own = 0.09
+    2 [0.0, 0.0, 0.321, 0.03] downstream/own = 0.09
+    3 [0.0, 0.0, 0.01, 0.285] downstream/own = 0.00
+transfers: {'helps': 10, 'no_effect': 2, 'hurts': 12} of 24 tested
+
+real	1m9.896s
+user	1m8.979s
+sys	0m0.040s

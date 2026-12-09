@@ -1,0 +1,15 @@
+16 protocol logs; multi-step prediction loss 0.1745 -> 0.0003
+  a0         hidden   12.0000  fitted   11.9400  sensitivity   15.147
+  vmax       hidden  100.0000  fitted   96.6427  sensitivity    5.556
+  kdrag      hidden    0.0006  fitted    0.0005  sensitivity    0.368
+  brake      hidden   28.0000  fitted   28.0530  sensitivity    5.537
+  lat_g      hidden   24.0000  fitted   24.0470  sensitivity  171.151
+  tire_c     hidden   10.0000  fitted    9.6800  sensitivity    5.239
+  steer_max  hidden    0.5500  fitted    0.5506  sensitivity   46.012
+  u_ref      hidden   35.0000  fitted   34.6834  sensitivity   43.665
+  tau_r      hidden    0.1000  fitted    0.0988  sensitivity    1.650
+poorly identified (needs better experiments): []
+bootstrap: {'promoted': True, 'version': 1, 'reason': 'first champion (needs >=80% finish rate)'}
+{"cycle": 1, "targets": [["sec30-60", 0.32, 0.182], ["sec570-600", 0.27, 0.153], ["sec870-900", 0.23, 0.134]], "champion_median": 31.874362625839105, "candidate_median": 31.270462590650432, "comparison": "p=0.0000, median gain 0.604s", "promoted": true, "findings": [[840, 870, 0.24, "over_braking"], [870, 900, 0.09, "upstream_momentum_loss"], [90, 120, 0.06, "upstream_momentum_loss"]]}
+{"cycle": 2, "targets": [["sec30-60", 0.32, 0.182], ["sec570-600", 0.26, 0.148], ["sec1110-1140", 0.21, 0.122]], "champion_median": 31.29587237541387, "candidate_median": 31.040416672840443, "comparison": "p=0.0000, median gain 0.255s", "promoted": true, "findings": [[1120, 1150, 0.17, "over_braking"], [450, 480, 0.06, "unexplained"], [1000, 1030, 0.05, "unexplained"]]}
+champion history: [(1, 'bootstrap', 31.91415921454198), (2, 'cycle1', 31.270462590650432), (3, 'cycle2', 31.040416672840443)]

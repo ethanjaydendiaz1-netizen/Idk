@@ -1,0 +1,7 @@
+batch  car-steps/s   speedup vs batch 1
+    1         3120        1.0x
+    8        34080       10.9x
+   32       130960       42.0x
+  128       473260      151.7x
+  512      1413091      452.9x
+cpu cores: 1; gpu: not used: NumPy CPU implementation (a JAX/torch port would be needed for GPU)

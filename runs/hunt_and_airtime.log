@@ -1,0 +1,26 @@
+[cut] conventional route: optimising (20 gens)...
+  conventional median 22.499s, airtime 0.00s
+  Cut via opening at (146,8): model predicted +5.32s | measured median 16.455s (gain +6.04s), finish 100%, airtime 0.00s
+    airtime policy: no extra airtime (+0.00s); gain +6.044s
+    flags: {'observed': True, 'reproduced': True, 'valid_complete_run': True, 'rule_compliant': False, 'performance_improving': True}
+  wrote runs/cut_hunt.json and cut_KNOWLEDGE.md  (environment=sim: not Trackmania findings)
+[jump] conventional route: optimising (20 gens)...
+  conventional median 19.380s, airtime 0.00s
+  Jump over 50 m gap: model predicted +10.49s | measured median 10.858s (gain +8.52s), finish 100%, airtime 1.46s
+    airtime policy: extra airtime 1.46s needs gain >= 0.58s; actual +8.52s
+    flags: {'observed': True, 'reproduced': True, 'valid_complete_run': True, 'rule_compliant': False, 'performance_improving': True}
+  wrote runs/jump_hunt.json and jump_KNOWLEDGE.md  (environment=sim: not Trackmania findings)
+gap 50 m, clears at >= 46.5 m/s, theoretical minimum airtime 1.12s
+v_jump  airbrake  finish  median_time  airtime
+    60  True       100%      11.215     1.42
+    70  True       100%      11.215     1.42
+    80  True       100%      11.215     1.42
+    60  False      100%      11.275     1.42
+    70  False      100%      11.275     1.42
+    80  False      100%      11.275     1.42
+    55  True       100%      11.284     1.38
+    55  False      100%      11.345     1.38
+    50  True       100%      11.496     1.26
+    50  False      100%      11.560     1.26
+    46  True       100%      11.945     1.16
+    46  False      100%      12.023     1.16

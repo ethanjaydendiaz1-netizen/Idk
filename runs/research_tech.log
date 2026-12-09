@@ -1,0 +1,14 @@
+bootstrap: promote
+cycle 1: lap 32.57s | generated 3 | ran 3 | skipped 0 | champion v2
+   promotion: {'experiment': 'exp-6c3aac1108', 'promoted': True, 'decision': 'promote', 'reason': 'p=0.0000, median gain 0.893s'}
+   promotion: {'experiment': 'exp-0ae388aa43', 'promoted': False, 'decision': 'reject', 'reason': 'B significantly faster by 0.505s'}
+   promotion: {'experiment': 'exp-48dc2eb1b8', 'promoted': False, 'decision': 'reject', 'reason': 'B significantly faster by 0.168s'}
+cycle 2: lap 31.69s | generated 4 | ran 2 | skipped 2 | champion v3
+   skipped: ('section_reopt', 'weak_section', 'already answered positively; use the result instead of re-testing')
+   skipped: ('section_reopt', 'weak_section', 'already answered positively; use the result instead of re-testing')
+   promotion: {'experiment': 'exp-dedb3bd3ff', 'promoted': True, 'decision': 'promote', 'reason': 'p=0.0000, median gain 0.313s'}
+compute: {'experiments': 5, 'rollouts': 1060, 'wall_s': 41.35233903999995, 'cpu_s': 25.397760271}
+
+real	0m49.926s
+user	0m49.106s
+sys	0m0.133s

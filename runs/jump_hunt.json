@@ -1,0 +1,24 @@
+{
+ "track": "jump",
+ "baseline_median": 19.379839263290904,
+ "hypotheses": [
+  {
+   "title": "Jump over 50 m gap",
+   "kind": "jump",
+   "predicted_gain_s": 10.490379808645393,
+   "median_time": 10.857819078982171,
+   "finish_rate": 1.0,
+   "airtime": 1.4600000000000009,
+   "verdict": "A_faster",
+   "gain_s": 8.522020184308733,
+   "airtime_policy": "extra airtime 1.46s needs gain >= 0.58s; actual +8.52s",
+   "flags": {
+    "observed": true,
+    "reproduced": true,
+    "valid_complete_run": true,
+    "rule_compliant": false,
+    "performance_improving": true
+   }
+  }
+ ]
+}

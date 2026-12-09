@@ -1,0 +1,24 @@
+{
+ "track": "cut",
+ "baseline_median": 22.498828975425642,
+ "hypotheses": [
+  {
+   "title": "Cut via opening at (146,8)",
+   "kind": "geometry_cut",
+   "predicted_gain_s": 5.324396658407888,
+   "median_time": 16.454504611792512,
+   "finish_rate": 1.0,
+   "airtime": 0.0,
+   "verdict": "A_faster",
+   "gain_s": 6.04432436363313,
+   "airtime_policy": "no extra airtime (+0.00s); gain +6.044s",
+   "flags": {
+    "observed": true,
+    "reproduced": true,
+    "valid_complete_run": true,
+    "rule_compliant": false,
+    "performance_improving": true
+   }
+  }
+ ]
+}
