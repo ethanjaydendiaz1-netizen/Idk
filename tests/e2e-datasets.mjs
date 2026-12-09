@@ -60,6 +60,8 @@ try {
 
   await page.getByRole('button', { name: 'Freeze this dataset' }).click();
   await page.getByText('Frozen. The checksum below').waitFor();
+  // The message appears before the dataset is reloaded; the form goes away with the reload. Wait for it (fails on timeout).
+  await page.getByLabel('One FEN per line').waitFor({ state: 'detached', timeout: 10_000 }).catch(() => {});
   assert.equal(await page.getByLabel('One FEN per line').count(), 0, 'the add form is still offered after freezing');
   const shown = (await page.locator('dd.mono').innerText()).trim();
   assert.match(shown, /^[0-9a-f]{64}$/);

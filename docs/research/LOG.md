@@ -163,3 +163,17 @@ This is the most informative result of the session: **a model that fits the teac
 - Checked in passing: the student engine's Zobrist layout (castling keys 769–784, en passant 785–792, table 800) has no overlap or out-of-range index; one comment there is misleading and was left alone to keep the engine's hash stable across gates.
 
 Consequences: position loss alone must not select models (the gate exists for this reason and did its job); next candidates should regularise toward the champion or material (weight decay toward the start values) and track result loss.
+
+## 2026-12-09 — Final validation
+
+| Check | Command | Result | Time |
+|---|---|---|---|
+| Typecheck | `npm run typecheck` | pass | |
+| Build | `npm run build` | pass (Leela left out: no Maia network) | |
+| Unit + API | `npx vitest run --no-file-parallelism` | **311 passed, 1 skipped** (21 files); baseline was 271 passed, 1 failed, 1 skipped | 4 m 43 s |
+| End-to-end, first run | `npm run test:e2e` | **failed** in `tests/e2e-datasets.mjs` ("the add form is still offered after freezing"); later suites did not run | |
+| End-to-end, after fix | `npm run test:e2e` | **all passed, exit 0**; Leela suite and the Stockfish-vs-Maia step skipped (no `networks/maia-1500.pb`), as at baseline | 5 m 05 s |
+
+The end-to-end failure was a race in the test, present since before this session (neither the test nor `src/web/datasets.tsx` had been changed): after "Freeze", the page shows the success message and *then* reloads the dataset, and the form disappears only with the reload. The test counted the form immediately after the message. It now waits for the form to be removed (up to 10 s) before asserting, so a form that never goes away still fails. The suite then passed alone three times and in the full run.
+
+The skipped vitest test is the same one skipped at baseline.
