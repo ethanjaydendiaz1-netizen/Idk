@@ -94,7 +94,7 @@ def paired_ci(a, b, boot=4000, seed=0):
     """Mean over tracks of (a - b) per-track medians, only where both finished; bootstrap 95% CI over tracks."""
     a, b = np.asarray(a, float), np.asarray(b, float)
     ok = np.isfinite(a) & np.isfinite(b)
-    d = (a - b)[ok]
+    d = a[ok] - b[ok]
     if len(d) == 0:
         return {"n": 0}
     rng = np.random.default_rng(seed)
