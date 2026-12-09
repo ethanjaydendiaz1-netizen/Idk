@@ -45,3 +45,22 @@ Reviewed `src/shared/sprt.ts` (generalised SPRT on pentanomial pair counts, as i
 This is a fixed-node result: it compares the two networks and searches at equal node counts, not at equal time, and 1500 nodes is far below normal play. It says Stockfish 19 is stronger under these conditions, nothing more. White scored 0.60 for 17.1 and 0.24 as Black: 8 random plies produce unbalanced starts, which pairing cancels but which makes many pairs 1–1 by colour.
 
 Positions extracted (`extract`, skip first 8 plies, |cp| ≤ 2500): 129,227 from 2000 games.
+
+## 2026-12-09 — Training round 1: Stockfish-labelled data only (`ds-sf`)
+
+Labels: 80,000 positions sampled (seed 5) from the 129,227, labelled by Stockfish 17.1 at 10,000 nodes (deep) and 1,250 nodes (shallow): 515 s, 155 positions/s, 0 failures. Dataset `a45af1cf1f61` (`build --seed 1`): train 62,363 / val 7,595 (96 opening groups) / test 7,984 (104 groups); dropped 2,058 outliers and 68 positions that also occurred in another split. Loss: mean squared error of the expected score against 0.75·teacher + 0.25·game result. Model selection on validation only; test reported once per chosen model.
+
+| Model | train | val | test | note |
+|---|---|---|---|---|
+| Constant 0.5 | | | 0.2030 | reference |
+| Material 100/320/330/500/900 (champion) | | | 0.0395 | untrained |
+| Linear, lr-cp 2 (default) | 0.0286 | 0.0327 | 0.0362 | best epoch 1 |
+| **Linear, lr-cp 1** `m-6f4d6d2f9868` | 0.0298 | **0.0324** | **0.0354** | chosen on val (sweep 0.25/0.5/1/2: val 0.03245/0.03244/0.03240/0.03269) |
+| MLP 32 `m-c917514a1412` | 0.0094 | 0.0388 | 0.0460 | overfits from epoch 3 |
+| MLP 8 | | 0.0331 | 0.0377 | |
+| MLP 32/16 + weight decay 1e-4…2e-3 | | 0.039–0.046 | 0.045–0.053 | no help |
+
+Findings:
+- The linear model beats material on held-out test positions by 10% (0.0354 vs 0.0395). That is a loss on positions, not strength; strength is decided by the gate below.
+- **The MLP does not generalise on this data.** Train loss falls to 0.009 while validation rises. Positions come from ~1000 games, so neighbouring positions in a game are near-duplicates; the split is by opening group, so validation measures generalisation to new games, which the MLP does not achieve with 62k samples. Not promoted to gating.
+- **Bug found and fixed:** the hidden `--l2` option added `l2·w` to the gradient before Adam's normalisation. With weights in centipawns (~100) and data gradients ~1e-4, the decay term dominated and drove all weights to zero (val loss 0.18, worse than material). Replaced by decoupled decay (AdamW style: weights multiplied by 1−decay each step). Regression test fails on the old code (0.190 vs bound 0.096) and passes on the new. No earlier result used the option.
