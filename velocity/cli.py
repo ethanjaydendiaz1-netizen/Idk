@@ -565,7 +565,7 @@ def main(argv=None):
     s = sub.add_parser("calibrate"); s.add_argument("--generations", type=int, default=40); s.set_defaults(f=cmd_calibrate)
     s = sub.add_parser("learn2", help="robust v2 neural-network training (see docs/LEARNING.md)"); s.add_argument("--out", default="runs/nn2_policy")
     s.add_argument("--mode", choices=["analog", "digital"], default="digital"); s.add_argument("--generations", type=int, default=300)
-    s.add_argument("--popsize", type=int, default=192, help="ES population (antithetic pairs); bigger = better gradient, slower"); s.add_argument("--tracks-per-gen", type=int, default=4); s.add_argument("--workers", type=int, default=4)
+    s.add_argument("--popsize", type=int, default=192, help="ES population (antithetic pairs); bigger = better gradient, slower"); s.add_argument("--tracks-per-gen", type=int, default=4); s.add_argument("--workers", type=int, default=min(os.cpu_count() or 1, 8), help="worker processes (default: CPU count, max 8; on a 2-core Mac this is 2)")
     s.add_argument("--seed", type=int, default=0); s.add_argument("--hidden", default="64,64"); s.add_argument("--no-dr", action="store_true")
     s.add_argument("--sigma", type=float, default=0.05); s.add_argument("--lr", type=float, default=0.02)
     s.add_argument("--wall-fric", default="0.1,0.5", help="training wall-friction range (recipe B: 0.3,0.9)"); s.add_argument("--wall-e", default="0,0", help="wall bounce range (recipe B: 0,0.3)")

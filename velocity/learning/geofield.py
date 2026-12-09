@@ -71,6 +71,7 @@ class GeoField:
             self.D[l] = fields[l][iy, ix] + dist * world.res
         gy, gx = np.gradient(self.D, world.res, axis=(1, 2))
         self.gx, self.gy = gx.astype(np.float32), gy.astype(np.float32)
+        self._gxf, self._gyf = self.gx.ravel(), self.gy.ravel()       # views for flat-index sampling
         # hazard distance for ray casting: walls AND void (falling off) both end a ray
         hazard = (~world.free) | (world.surface == VOID)
         self.hazard_d = (ndimage.distance_transform_edt(~hazard) * world.res).astype(np.float32)
@@ -107,10 +108,31 @@ class GeoField:
         """Metres of geodesic progress made from the start (can exceed route arclength progress when cutting)."""
         return self.total - self.at(stage, x, y)
 
+    def _grad_flat(self, l, x, y):
+        """Both gradient components at once with flat-index gathers (same bilinear arithmetic as _sample; ~2x faster).
+        l must already be an int array clipped to [0, G-1] with x's shape."""
+        H, W = self.gx.shape[-2:]
+        fx = (x - self.origin[0]) / self.res - 0.5
+        fy = (y - self.origin[1]) / self.res - 0.5
+        x0 = np.minimum(np.maximum(np.floor(fx).astype(np.intp), 0), W - 2)
+        y0 = np.minimum(np.maximum(np.floor(fy).astype(np.intp), 0), H - 2)
+        tx = np.minimum(np.maximum(fx - x0, 0.0), 1.0)
+        ty = np.minimum(np.maximum(fy - y0, 0.0), 1.0)
+        i = (l * H + y0) * W + x0
+        out = []
+        for g in (self._gxf, self._gyf):
+            g00, g10, g01, g11 = g[i], g[i + 1], g[i + W], g[i + W + 1]
+            out.append((g00 * (1 - tx) + g10 * tx) * (1 - ty) + (g01 * (1 - tx) + g11 * tx) * ty)
+        return out
+
+    def _stage_arr(self, stage, shape):
+        l = np.clip(np.minimum(np.asarray(stage), self.G - 1).astype(np.intp), 0, self.G - 1)
+        return np.full(shape, int(l)) if l.ndim == 0 else l
+
     def direction(self, stage, x, y):
         """Unit vector of steepest descent of the field (the locally shortest way to the finish)."""
-        st = np.minimum(np.asarray(stage), self.G - 1)
-        gx = self._sample(self.gx, st, x, y); gy = self._sample(self.gy, st, x, y)
+        x, y = np.asarray(x, float), np.asarray(y, float)
+        gx, gy = self._grad_flat(self._stage_arr(stage, x.shape), x, y)
         n = np.hypot(gx, gy) + 1e-9
         return -gx / n, -gy / n
 
@@ -118,11 +140,13 @@ class GeoField:
         """Follow the field downhill from each car; returns list of (x, y) points after cumulative `steps` metres.
         Sub-stepped so it does not jump through thin walls."""
         px, py, out = np.array(x, float), np.array(y, float), []
+        l = self._stage_arr(stage, px.shape)
         for L in steps:
             n = max(1, int(round(L / sub)))
             for _ in range(n):
-                dx, dy = self.direction(stage, px, py)
-                px, py = px + dx * (L / n), py + dy * (L / n)
+                gx, gy = self._grad_flat(l, px, py)
+                nn = np.hypot(gx, gy) + 1e-9
+                px, py = px - gx / nn * (L / n), py - gy / nn * (L / n)
             out.append((px.copy(), py.copy()))
         return out
 
@@ -134,9 +158,17 @@ class GeoField:
         t = np.zeros((B, len(angles)))
         X = np.broadcast_to(np.asarray(x, float)[:, None], t.shape)
         Y = np.broadcast_to(np.asarray(y, float)[:, None], t.shape)
+        g = self.hazard_d.ravel()
+        H, W = self.hazard_d.shape
         for _ in range(iters):
             px, py = X + ca * t, Y + sa * t
-            g, x0, y0, tx, ty = self._bil(self.hazard_d, px, py)
-            d = (g[y0, x0] * (1 - tx) + g[y0, x0 + 1] * tx) * (1 - ty) + (g[y0 + 1, x0] * (1 - tx) + g[y0 + 1, x0 + 1] * tx) * ty
+            fx = (px - self.origin[0]) / self.res - 0.5
+            fy = (py - self.origin[1]) / self.res - 0.5
+            x0 = np.minimum(np.maximum(np.floor(fx).astype(np.intp), 0), W - 2)
+            y0 = np.minimum(np.maximum(np.floor(fy).astype(np.intp), 0), H - 2)
+            tx = np.minimum(np.maximum(fx - x0, 0.0), 1.0)
+            ty = np.minimum(np.maximum(fy - y0, 0.0), 1.0)
+            i = y0 * W + x0
+            d = (g[i] * (1 - tx) + g[i + 1] * tx) * (1 - ty) + (g[i + W] * (1 - tx) + g[i + W + 1] * tx) * ty
             t = np.where(d < 0.3, t, np.minimum(t + d, max_d))        # stop at the surface (no overshoot into walls)
         return t
