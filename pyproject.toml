@@ -11,6 +11,8 @@ rl = ["torch", "stable-baselines3", "gymnasium"]
 
 [project.scripts]
 velocity = "velocity.cli:main"
+velocity-tmnf = "velocity.editions:main_tmnf"
+velocity-tm2020 = "velocity.editions:main_tm2020"
 
 [tool.setuptools.packages.find]
 include = ["velocity*"]

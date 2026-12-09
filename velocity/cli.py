@@ -312,10 +312,13 @@ def cmd_learn2(a):
     from .learning.nn2 import PolicySpec, save_policy2
     from .learning.nn_train2 import TrainConfig, DRConfig, train_es2
     os.makedirs(a.out, exist_ok=True)
-    spec = PolicySpec(hidden=tuple(int(h) for h in a.hidden.split(",")), action_mode=a.mode, decision_dt=0.02, features=a.features, symmetric=a.symmetric)
+    sim_dt, hold = a.sim_dt or 0.02, a.hold or 1
+    spec = PolicySpec(hidden=tuple(int(h) for h in a.hidden.split(",")), action_mode=a.mode, decision_dt=round(sim_dt * hold, 9),
+                      features=a.features, symmetric=a.symmetric)
     cfg = TrainConfig(spec=spec, generations=a.generations, popsize=a.popsize, tracks_per_gen=a.tracks_per_gen, workers=a.workers, seed=a.seed,
-                      dr=DRConfig(enabled=not a.no_dr, wall_fric=tuple(float(v) for v in a.wall_fric.split(",")), wall_e=tuple(float(v) for v in a.wall_e.split(","))),
-                      sigma=a.sigma, lr=a.lr, contact_w=a.contact_w, schedule=a.schedule)
+                      dr=DRConfig(enabled=not a.no_dr, wall_fric=tuple(float(v) for v in a.wall_fric.split(",")), wall_e=tuple(float(v) for v in a.wall_e.split(",")),
+                                  delay_p=0.5 if a.delay_p is None else a.delay_p),
+                      sigma=a.sigma, lr=a.lr, contact_w=a.contact_w, schedule=a.schedule, dt=sim_dt, hold=hold)
     logf = open(os.path.join(a.out, "train.log"), "a")
     def log(s):
         print(s, flush=True); logf.write(s + "\n"); logf.flush()
@@ -362,6 +365,19 @@ def cmd_shortcut_lab(a):
     out = os.path.join(a.out, f"shortcut_lab_{rep['world']}.json")
     json.dump(rep, open(out, "w"), indent=1, default=float)
     print("wrote", out, "(simulator hypotheses: confirm in the game before trusting any of it)")
+
+
+def cmd_edition_export(a):
+    from .editions import export
+    print("exported", export(a.edition_key, a.dest), "- in that folder: pip install -e . then python -m velocity ... (defaults to", a.edition_key + ")")
+
+
+def cmd_edition_info(a):
+    from .editions import EDITIONS, default_edition
+    cur = a.edition or default_edition()
+    for k, e in EDITIONS.items():
+        print(f"{'*' if k == cur else ' '} {k:7s} {e.title}\n          game={e.game} port={e.port} actions={e.action_mode} decision={e.decision_dt*1000:.0f} ms "
+              f"(sim {e.sim_dt*1000:.0f} ms x {e.hold}) delay_p={e.delay_p} deterministic={e.deterministic}\n          {e.notes}")
 
 
 def cmd_speed_anomalies(a):
@@ -497,7 +513,7 @@ def cmd_real_run(a):
     spec = pol.policy["spec"]
     if spec is not None and abs(spec.decision_dt * 1000 - a.period) > 1e-6:
         print(f"policy decides every {spec.decision_dt*1000:.0f} ms but --period is {a.period} ms"); sys.exit(2)
-    if spec is None or spec.action_mode != "digital":
+    if a.game == "tmnf" and (spec is None or spec.action_mode != "digital"):
         print("WARNING: analog policy on a keys-only backend: its steering will be thresholded to keys")
     lg = RunLogger(a.root, a.label, run_header(g, a.policy, {"route": a.route, "laps_requested": a.laps}))
     res = run_laps(g, pol, laps=a.laps, logger=lg)
@@ -544,7 +560,14 @@ def cmd_real_calibrate(a):
 
 
 def main(argv=None):
-    p = argparse.ArgumentParser(prog="velocity", description="Project Velocity (offline surrogate-simulator CLI)")
+    from .editions import default_edition, EDITIONS
+    pre = argparse.ArgumentParser(add_help=False); pre.add_argument("--edition", choices=sorted(EDITIONS), default=None)
+    known, _ = pre.parse_known_args(argv)
+    edition = known.edition or default_edition()
+    p = argparse.ArgumentParser(prog="velocity", description="Project Velocity (offline surrogate-simulator CLI)"
+                                + (f" - {EDITIONS[edition].title}" if edition else ""))
+    p.add_argument("--edition", choices=sorted(EDITIONS), default=edition,
+                   help="tmnf / tm2020: game-specific defaults for learn2 and real-* (see `velocity editions`)")
     sub = p.add_subparsers(dest="cmd", required=True)
     sub.add_parser("report").set_defaults(f=cmd_report)
     sub.add_parser("tricks").set_defaults(f=cmd_tricks)
@@ -574,6 +597,9 @@ def main(argv=None):
     s.add_argument("--vehicle", default=None, help="calibration.json from real-calibrate: train around the FITTED vehicle"); s.add_argument("--contact-w", type=float, default=2.0); s.add_argument("--schedule", choices=["constant", "cosine"], default="constant")
     s.add_argument("--reverse", type=float, default=0.0, help="reverse-gear acceleration (m/s^2); 0 = off (recipe C: 8)")
     s.add_argument("--recover", action="store_true", help="train with the hand-written stuck recovery in the loop")
+    s.add_argument("--sim-dt", type=float, default=None, help="simulator tick (default 0.02; TM2020 edition 0.025)")
+    s.add_argument("--hold", type=int, default=None, help="sim ticks per decision (default 1; TM2020 edition 2 -> 50 ms decisions)")
+    s.add_argument("--delay-p", type=float, default=None, help="share of scenarios whose actions arrive one decision late (default 0.5)")
     s.add_argument("--features", choices=["v2", "v3"], default="v2", help="v3 = sees the map (wall rays + shortest-path field): can learn shortcuts; SIMULATOR-ONLY until map import exists")
     s.add_argument("--exact-rotation", action="store_true", help="remove the simulator's integration speed gain while turning (recommended)")
     s.add_argument("--symmetric", action="store_true", help="mirror-equivariant network: left and right corners share everything learned")
@@ -583,6 +609,9 @@ def main(argv=None):
     s.add_argument("--popsize", type=int, default=12); s.add_argument("--seed", type=int, default=0)
     s.add_argument("--S", type=int, default=8, help="confirmation scenarios; below 8 every verdict is 'inconclusive'")
     s.add_argument("--out", default="runs/shortcut_lab"); s.set_defaults(f=cmd_shortcut_lab)
+    s = sub.add_parser("edition-export", help="standalone copy of the engine for one game (TMNF or TM2020)")
+    s.add_argument("edition_key", choices=["tmnf", "tm2020"]); s.add_argument("dest"); s.set_defaults(f=cmd_edition_export)
+    sub.add_parser("editions", help="list the TMNF / TM2020 editions and their defaults").set_defaults(f=cmd_edition_info)
     s = sub.add_parser("speed-anomalies", help="find map spots with unexplained speed gains in logged real laps (hypotheses)")
     s.add_argument("run_dir"); s.add_argument("--route", required=True); s.add_argument("--vehicle", default=None, help="calibration.json")
     s.add_argument("--min-laps", type=int, default=2); s.set_defaults(f=cmd_speed_anomalies)
@@ -596,7 +625,7 @@ def main(argv=None):
         s.add_argument("--host", default="127.0.0.1"); s.add_argument("--port", type=int, default=8478, help="TMInterface `custom_port`")
         s.add_argument("--period", type=int, default=20, help="decision period in ms (multiple of 10)"); s.add_argument("--frame", default="runs/real/frame.json")
         s.add_argument("--mock", default=None, help="dry run against a MOCK plugin over the simulator on this track (seed or name)")
-        s.add_argument("--game", choices=["tmnf", "tm2020"], default="tmnf",
+        s.add_argument("--game", choices=["tmnf", "tm2020"], default=EDITIONS[edition].game if edition else "tmnf",
                        help="tmnf: TMInterface + Linesight plugin (port 8478); tm2020: Openplanet 'TMRL grab data' plugin + vgamepad (port 9000, real time)")
         return s
     s = _real("real-probe", "measure the game's coordinate frame (needs flat free road after the start)"); s.add_argument("--out", default="runs/real/frame.json"); s.set_defaults(f=cmd_real_probe)
@@ -609,6 +638,14 @@ def main(argv=None):
     s = sub.add_parser("real-compare", help="how well the simulator predicts a logged run (and fitted parameters)"); s.add_argument("run_dir")
     s.add_argument("--horizon", type=int, default=25); s.add_argument("--generations", type=int, default=30); s.set_defaults(f=cmd_real_compare)
     s = sub.add_parser("relay", help="TCP relay inside the Windows VM (plugin listens on 127.0.0.1 only)"); s.add_argument("--listen", default="0.0.0.0:8479"); s.add_argument("--target", default="127.0.0.1:8478"); s.set_defaults(f=cmd_relay)
+    if edition:                                       # edition defaults; anything given on the command line still wins
+        ed = EDITIONS[edition]
+        d = ed.learn2_defaults()
+        sub.choices["learn2"].set_defaults(mode=d["mode"], sim_dt=d["sim_dt"], hold=d["hold"], delay_p=d["delay_p"],
+                                           reverse=d["reverse"], recover=d["recover"], exact_rotation=d["exact_rotation"],
+                                           out=f"runs/editions/{edition}/my_policy")
+        for name in ("real-probe", "real-record", "real-run", "real-calibrate"):
+            sub.choices[name].set_defaults(period=ed.period_ms, port=ed.port)
     a = p.parse_args(argv)
     a.f(a)
 
