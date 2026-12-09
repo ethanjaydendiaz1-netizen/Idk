@@ -307,6 +307,121 @@ def cmd_deploy_check(a):
         print(f"{w.name:12s} batch-training path {ref:.3f}s | via GameInterface {got['time']:.3f}s | identical: {bool(ref == got["time"] or abs(ref - got["time"]) < 1e-6)}")
 
 
+def cmd_learn2(a):
+    """Robust v2 training (domain randomisation, fresh tracks every generation, analog or digital/TMNF-key actions)."""
+    from .learning.nn2 import PolicySpec, save_policy2
+    from .learning.nn_train2 import TrainConfig, DRConfig, train_es2
+    os.makedirs(a.out, exist_ok=True)
+    spec = PolicySpec(hidden=tuple(int(h) for h in a.hidden.split(",")), action_mode=a.mode, decision_dt=0.02)
+    cfg = TrainConfig(spec=spec, generations=a.generations, popsize=a.popsize, tracks_per_gen=a.tracks_per_gen, workers=a.workers, seed=a.seed,
+                      dr=DRConfig(enabled=not a.no_dr, wall_fric=tuple(float(v) for v in a.wall_fric.split(",")), wall_e=tuple(float(v) for v in a.wall_e.split(","))),
+                      sigma=a.sigma, lr=a.lr, contact_w=a.contact_w, schedule=a.schedule)
+    logf = open(os.path.join(a.out, "train.log"), "a")
+    def log(s):
+        print(s, flush=True); logf.write(s + "\n"); logf.flush()
+    log(f"learn2: {json.dumps(cfg.to_dict())}")
+    theta, hist = train_es2(cfg, checkpoint=os.path.join(a.out, "checkpoint.json"), log=log)
+    save_policy2(os.path.join(a.out, "policy.json"), theta, spec, {"config": cfg.to_dict(), "selected_by": "validation tracks (seeds 600000+)",
+                                                                   "environment": "sim", "history": hist})
+    log("saved " + os.path.join(a.out, "policy.json"))
+
+
+def cmd_nn_bench(a):
+    """Held-out benchmark of v2 policies vs fair baselines under several conditions (surrogate simulator only)."""
+    from .learning.nn2 import load_any_policy
+    from .learning.nn_bench import run_bench, render_markdown
+    from .learning.nn_train2 import SEED_RANGES
+    pols, v1 = {}, {}
+    for p in a.policies.split(","):
+        d = load_any_policy(p)
+        name = os.path.basename(os.path.dirname(p)) or p
+        (pols if d["kind"] == "v2" else v1)[name if d["kind"] == "v2" else f"v1:{name}"] = d if d["kind"] == "v2" else d["theta"]
+    lo = SEED_RANGES["test"][0]
+    keys = [lo + i for i in range(a.tracks)] + [k for k in a.extra.split(",") if k]
+    res = run_bench(pols, keys, S=a.S, tune_generations=a.tune_generations, v1_policies=v1)
+    os.makedirs(a.out, exist_ok=True)
+    json.dump(res, open(os.path.join(a.out, "bench.json"), "w"), indent=1, default=float)
+    md = render_markdown(res); open(os.path.join(a.out, "BENCH.md"), "w").write(md); print(md)
+
+
+# ---------------------------------------------------------------- real game (TMNF + TMInterface + Linesight Python_Link.as)
+def _tmnf_game(a, world_for_mock=None):
+    """Real backend unless --mock (then a mock plugin over the surrogate simulator; logged as environment='mock')."""
+    from .integration.tmnf_linesight import TMNFGame, LinesightTMIClient, GameFrame, tminterface_state_parser
+    frame = GameFrame.load(a.frame) if getattr(a, "frame", None) and os.path.exists(a.frame) else None
+    if getattr(a, "mock", None):
+        from .integration.mock_linesight import MockLinesightPlugin, mock_state_parser
+        from .learning.nn_train2 import track_for
+        w = world_for_mock if world_for_mock is not None else track_for(int(a.mock) if str(a.mock).isdigit() else a.mock)[0]
+        m = MockLinesightPlugin(w); m.start()
+        return TMNFGame(LinesightTMIClient(m.port), frame=frame, parser=mock_state_parser, environment="mock", action_period_ms=a.period)
+    return TMNFGame(LinesightTMIClient(a.port, a.host), frame=frame, parser=tminterface_state_parser, environment="real",
+                    action_period_ms=a.period, map_path=getattr(a, "map", None))
+
+
+def cmd_real_probe(a):
+    from .integration.tmnf_linesight import probe_frame
+    from .sim import tracks
+    g = _tmnf_game(a, tracks.get("proving_ground") if a.mock else None)
+    fr = probe_frame(g)
+    if not fr.probed:
+        print("probe evidence too weak; frame NOT saved. Use a map with >=150 m of free flat road after the start."); sys.exit(2)
+    fr.save(a.out); print("saved", a.out); g.close()
+
+
+def cmd_real_record(a):
+    from .integration.real_run import record_reference, save_route
+    g = _tmnf_game(a)
+    if g.frame is None or not g.frame.probed:
+        print("run `velocity real-probe` first (frame unknown)"); sys.exit(2)
+    print("Drive ONE clean lap yourself now (or load a replay's inputs in TMInterface). The engine only observes.")
+    ctl = None
+    if a.mock:                          # nobody can drive the mock: use the simulator line follower as the "human"
+        from .policy_api import LineFollowerPolicy
+        from .learning.nn_train2 import track_for
+        w, r, _ = track_for(int(a.mock) if str(a.mock).isdigit() else a.mock); ctl = LineFollowerPolicy(w, r)
+    route, info = record_reference(g, a.halfw, name=a.name, controller=ctl)
+    save_route(a.out, route, {**info, "halfw_is_user_estimate": True, "map": a.map, "frame": a.frame})
+    print(f"saved reference route {a.out}: {route.length:.0f} m, lap {info['time']}s, environment={info['environment']}"); g.close()
+
+
+def cmd_real_run(a):
+    from .integration.real_run import RunLogger, run_laps, run_header, load_route
+    from .policy_api import NNPolicy
+    g = _tmnf_game(a)
+    if g.frame is None or not g.frame.probed:
+        print("run `velocity real-probe` first (frame unknown)"); sys.exit(2)
+    route = load_route(a.route)
+    pol = NNPolicy(a.policy, route, mu=None, hold=1)
+    spec = pol.policy["spec"]
+    if spec is not None and abs(spec.decision_dt * 1000 - a.period) > 1e-6:
+        print(f"policy decides every {spec.decision_dt*1000:.0f} ms but --period is {a.period} ms"); sys.exit(2)
+    if spec is None or spec.action_mode != "digital":
+        print("WARNING: analog policy on a keys-only backend: its steering will be thresholded to keys")
+    lg = RunLogger(a.root, a.label, run_header(g, a.policy, {"route": a.route, "laps_requested": a.laps}))
+    res = run_laps(g, pol, laps=a.laps, logger=lg)
+    fin = [r["time"] for r in res if r["finished"]]
+    print(f"{len(fin)}/{len(res)} laps finished; times {fin}; logs in {lg.dir} (environment={lg.header['environment']})"); g.close()
+
+
+def cmd_real_compare(a):
+    from .integration.real_run import load_lap_logs, compare_to_sim
+    logs = load_lap_logs(a.run_dir)
+    hdr = json.load(open(os.path.join(a.run_dir, "header.json")))
+    dt = (hdr.get("action_period_ms") or 20) / 1000.0
+    r = compare_to_sim(logs, dt=dt, H=a.horizon, fit_generations=a.generations)
+    r.pop("_calibration")
+    r["environment"] = hdr.get("environment")
+    json.dump(r, open(os.path.join(a.run_dir, "sim_compare.json"), "w"), indent=1, default=float)
+    print(json.dumps(r, indent=1, default=float))
+
+
+def cmd_relay(a):
+    from .integration.real_run import relay
+    lh, lp = a.listen.rsplit(":", 1); th, tp = a.target.rsplit(":", 1)
+    relay(lh, int(lp), th, int(tp))
+
+
 def main(argv=None):
     p = argparse.ArgumentParser(prog="velocity", description="Project Velocity (offline surrogate-simulator CLI)")
     sub = p.add_subparsers(dest="cmd", required=True)
@@ -329,6 +444,30 @@ def main(argv=None):
     s = sub.add_parser("deploy-check"); s.add_argument("policy"); s.add_argument("--test", default="random:300-301,tech"); s.set_defaults(f=cmd_deploy_check)
     s = sub.add_parser("airtime"); s.add_argument("--generations", type=int, default=15); s.set_defaults(f=cmd_airtime)
     s = sub.add_parser("calibrate"); s.add_argument("--generations", type=int, default=40); s.set_defaults(f=cmd_calibrate)
+    s = sub.add_parser("learn2", help="robust v2 neural-network training (see docs/LEARNING.md)"); s.add_argument("--out", default="runs/nn2_policy")
+    s.add_argument("--mode", choices=["analog", "digital"], default="digital"); s.add_argument("--generations", type=int, default=300)
+    s.add_argument("--popsize", type=int, default=96); s.add_argument("--tracks-per-gen", type=int, default=4); s.add_argument("--workers", type=int, default=4)
+    s.add_argument("--seed", type=int, default=0); s.add_argument("--hidden", default="64,64"); s.add_argument("--no-dr", action="store_true")
+    s.add_argument("--sigma", type=float, default=0.05); s.add_argument("--lr", type=float, default=0.02)
+    s.add_argument("--wall-fric", default="0.1,0.5", help="training wall-friction range (recipe B: 0.3,0.9)"); s.add_argument("--wall-e", default="0,0", help="wall bounce range (recipe B: 0,0.3)")
+    s.add_argument("--contact-w", type=float, default=2.0); s.add_argument("--schedule", choices=["constant", "cosine"], default="constant"); s.set_defaults(f=cmd_learn2)
+    s = sub.add_parser("nn-bench", help="held-out multi-condition benchmark of learned policies"); s.add_argument("policies", help="comma-separated policy.json paths")
+    s.add_argument("--tracks", type=int, default=20); s.add_argument("--extra", default="tech"); s.add_argument("--S", type=int, default=8)
+    s.add_argument("--tune-generations", type=int, default=40); s.add_argument("--out", default="runs/nn2/bench"); s.set_defaults(f=cmd_nn_bench)
+    def _real(name, help_):
+        s = sub.add_parser(name, help=help_)
+        s.add_argument("--host", default="127.0.0.1"); s.add_argument("--port", type=int, default=8478, help="TMInterface `custom_port`")
+        s.add_argument("--period", type=int, default=20, help="decision period in ms (multiple of 10)"); s.add_argument("--frame", default="runs/real/frame.json")
+        s.add_argument("--mock", default=None, help="dry run against a MOCK plugin over the simulator on this track (seed or name)")
+        return s
+    s = _real("real-probe", "measure the game's coordinate frame (needs flat free road after the start)"); s.add_argument("--out", default="runs/real/frame.json"); s.set_defaults(f=cmd_real_probe)
+    s = _real("real-record", "record a reference lap (you drive) as the policy's route"); s.add_argument("--halfw", type=float, required=True, help="your estimate of the road half-width (m)")
+    s.add_argument("--name", default="reference"); s.add_argument("--map", default=None); s.add_argument("--out", default="runs/real/route.json"); s.set_defaults(f=cmd_real_record)
+    s = _real("real-run", "drive full laps with a trained policy and log everything"); s.add_argument("policy"); s.add_argument("--route", default="runs/real/route.json")
+    s.add_argument("--laps", type=int, default=5); s.add_argument("--label", default="policy"); s.add_argument("--root", default="runs/real"); s.add_argument("--map", default=None); s.set_defaults(f=cmd_real_run)
+    s = sub.add_parser("real-compare", help="how well the simulator predicts a logged run (and fitted parameters)"); s.add_argument("run_dir")
+    s.add_argument("--horizon", type=int, default=25); s.add_argument("--generations", type=int, default=30); s.set_defaults(f=cmd_real_compare)
+    s = sub.add_parser("relay", help="TCP relay inside the Windows VM (plugin listens on 127.0.0.1 only)"); s.add_argument("--listen", default="0.0.0.0:8479"); s.add_argument("--target", default="127.0.0.1:8478"); s.set_defaults(f=cmd_relay)
     a = p.parse_args(argv)
     a.f(a)
 

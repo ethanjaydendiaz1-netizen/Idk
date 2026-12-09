@@ -1,0 +1,32 @@
+learn2: {"spec": {"hidden": [64, 64], "action_mode": "digital", "decision_dt": 0.02, "ax_alpha": 0.5, "features": "v2"}, "generations": 300, "popsize": 96, "sigma": 0.05, "lr": 0.02, "weight_decay": 0.0005, "tracks_per_gen": 4, "scenarios": 2, "dt": 0.02, "hold": 1, "t_max": 90.0, "stall_s": 4.0, "contact_w": 2.0, "dr": {"enabled": true, "vehicle": {"a0": [0.85, 1.15], "vmax": [0.9, 1.1], "lat_g": [0.85, 1.15], "tire_c": [0.8, 1.2], "brake": [0.85, 1.15], "steer_max": [0.9, 1.1], "tau_r": [0.7, 1.5]}, "mu_scale": [0.9, 1.1], "wall_fric": [0.1, 0.5], "delay_p": 0.5, "obs_noise": 1.0, "hw_scale": [0.8, 1.2], "bias_frac": 0.25, "bias_lam": [150.0, 450.0]}, "val_seeds": [600000, 600001, 600002, 600003, 600004, 600005], "val_every": 10, "workers": 4, "seed": 0}
+gen   10 | train finish  32% | val finish 100% mean median  31.04s hits 205.5 | score   8733.4 best   8733.4 |     88s
+gen   20 | train finish  72% | val finish 100% mean median  26.38s hits  61.1 | score   9086.6 best   9086.6 |    165s
+gen   30 | train finish  52% | val finish 100% mean median  25.84s hits  53.3 | score   9118.4 best   9118.4 |    226s
+gen   40 | train finish  86% | val finish 100% mean median  25.20s hits  43.9 | score   9156.2 best   9156.2 |    275s
+gen   50 | train finish  98% | val finish 100% mean median  24.70s hits  38.4 | score   9182.1 best   9182.1 |    325s
+gen   60 | train finish  91% | val finish 100% mean median  24.99s hits  36.3 | score   9177.6 best   9182.1 |    389s
+gen   70 | train finish  96% | val finish 100% mean median  24.73s hits  39.7 | score   9178.7 best   9182.1 |    439s
+gen   80 | train finish  71% | val finish 100% mean median  25.07s hits  36.8 | score   9174.3 best   9182.1 |    495s
+gen   90 | train finish  81% | val finish 100% mean median  25.39s hits  36.1 | score   9166.0 best   9182.1 |    551s
+gen  100 | train finish  80% | val finish 100% mean median  25.17s hits  38.3 | score   9168.4 best   9182.1 |    610s
+gen  110 | train finish  62% | val finish 100% mean median  25.62s hits  43.9 | score   9143.8 best   9182.1 |    666s
+gen  120 | train finish  87% | val finish 100% mean median  25.55s hits  39.6 | score   9154.2 best   9182.1 |    711s
+gen  130 | train finish  56% | val finish 100% mean median  25.86s hits  38.1 | score   9148.0 best   9182.1 |    760s
+gen  140 | train finish  95% | val finish 100% mean median  25.51s hits  40.6 | score   9153.5 best   9182.1 |    809s
+gen  150 | train finish  73% | val finish 100% mean median  25.59s hits  36.2 | score   9159.8 best   9182.1 |    855s
+gen  160 | train finish  87% | val finish 100% mean median  25.44s hits  36.5 | score   9163.8 best   9182.1 |    900s
+gen  170 | train finish  90% | val finish 100% mean median  25.28s hits  30.0 | score   9181.5 best   9182.1 |    947s
+gen  180 | train finish  88% | val finish 100% mean median  25.69s hits  27.1 | score   9175.0 best   9182.1 |    992s
+gen  190 | train finish  88% | val finish 100% mean median  25.31s hits  24.4 | score   9192.0 best   9192.0 |   1042s
+gen  200 | train finish  69% | val finish 100% mean median  25.09s hits  28.0 | score   9191.3 best   9192.0 |   1088s
+gen  210 | train finish  79% | val finish 100% mean median  25.72s hits  25.8 | score   9176.8 best   9192.0 |   1132s
+gen  220 | train finish  64% | val finish 100% mean median  26.01s hits  27.3 | score   9165.1 best   9192.0 |   1179s
+gen  230 | train finish  87% | val finish  83% mean median  25.68s hits  19.4 | score   7319.9 best   9192.0 |   1224s
+gen  240 | train finish  58% | val finish  96% mean median  26.40s hits  27.8 | score   9152.4 best   9192.0 |   1269s
+gen  250 | train finish  72% | val finish 100% mean median  26.25s hits  25.6 | score   9161.3 best   9192.0 |   1315s
+gen  260 | train finish  93% | val finish 100% mean median  26.36s hits  24.0 | score   9161.3 best   9192.0 |   1361s
+gen  270 | train finish  80% | val finish 100% mean median  26.22s hits  18.7 | score   9176.0 best   9192.0 |   1408s
+gen  280 | train finish  87% | val finish 100% mean median  26.57s hits  26.4 | score   9150.1 best   9192.0 |   1451s
+gen  290 | train finish  78% | val finish 100% mean median  26.56s hits  23.3 | score   9156.7 best   9192.0 |   1499s
+gen  300 | train finish  90% | val finish  83% mean median  25.57s hits  13.6 | score   7336.3 best   9192.0 |   1546s
+saved runs/nn2/digital_s0/policy.json

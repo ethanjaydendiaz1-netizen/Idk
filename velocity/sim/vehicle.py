@@ -59,6 +59,7 @@ _STATE_B = ("air", "finished", "fell", "timeout")
 class BatchSim:
     def __init__(self, world: World, params: VehicleParams, n: int, dt: float = 0.02, t_max: float = 120.0):
         self.world, self.p, self.n, self.dt, self.t_max = world, params, n, dt, t_max
+        self.mu_scale = 1.0     # per-car grip multiplier (scalar or (n,) array) for domain randomisation; 1.0 = original behaviour
         self.reset()
 
     def reset(self, x=None, y=None, psi=None, u=None, w=None, r=None):
@@ -100,6 +101,8 @@ class BatchSim:
         air = self.air
         surf = W.surface_at(self.x, self.y)
         mu, eng, roll = MU[surf], ENG[surf], ROLL[surf]
+        if not (np.isscalar(self.mu_scale) and self.mu_scale == 1.0):
+            mu = mu * self.mu_scale
         u, w, r = self.u, self.w, self.r
 
         d_eff = steer * P.steer_max / (1 + (u / P.u_ref) ** 2)
