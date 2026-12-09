@@ -19,7 +19,7 @@ real game". Nothing here has run in TMNF or TM2020. Where a number is given, the
 | idea | verdict | what exists / was built | evidence (simulator) |
 |---|---|---|---|
 | Learning engine | yes (core) | ES with domain randomisation (`learning/nn_train2.py`), recipes A-C, S, the editions | recipe C: 21/21 held-out tracks under 5 conditions |
-| Predictive engine | **most promising for efficiency** | `learning/predictive.py`: replay buffer, learned residual dynamics, corrected simulator | from 8 laps: lap-time prediction error 0.09 s vs 0.92 s uncorrected (4 held-out tracks) |
+| Predictive engine | promising for PREDICTION; policy gains not shown yet | `learning/predictive.py`: replay buffer, learned residual dynamics, corrected simulator | from 8 laps: lap-time prediction error 0.09 s vs 0.92 s uncorrected; fine-tuning in it: no significant gain (table below) |
 | Optimisation engine | yes for TMNF; limited for TM2020 | `optimise/segment_bruteforce.py` (TMInterface-style input bruteforce per checkpoint segment), `shortcut_lab`, `optimize_route` | see "Optimisation engine" below |
 | Segmented optimisation of track sections | yes | bruteforce works per segment; `control/sectioned.py` runs per-section controllers | see below |
 | Trajectory optimiser | yes (map-specific) | line/speed search (`optimize_route`), MPC (`control/mpc.py`), bruteforce | line follower tuned per track: 27.0 s vs untuned 29.8 s on v3 maps |
@@ -45,7 +45,33 @@ Target: `GapSim` with `HARD_GAP` (8% less engine, 14% less grip, 15% more drag, 
 48 m/s, extra slip loss). All arms start from recipe C, use the same fine-tuning settings, and are evaluated on 10 held-out
 tracks x 8 scenarios in the target.
 
-RESULTS: see the table filled in below when the runs finish.
+Mean over tracks of (arm - zero-shot) per-track median lap time in the target; negative = faster; bootstrap 95% CI.
+
+| run | arm | target laps | change vs zero-shot | 95% CI |
+|---|---|---|---|---|
+| hard gap, v1 (`efficiency_C`) | nominal fine-tune (control) | 0 | -0.34 s | [-0.62, -0.12] |
+| | oracle parameters | 0 | -0.36 s | [-0.66, -0.08] |
+| | predictive, first model (over-regularised, R2 0.07-0.20) | 24 | -0.22 s | [-0.63, +0.15] |
+| | model-free (learn in the target) | 11,592 | -0.23 s | [-0.41, -0.02] |
+| hard gap, v2 (`efficiency_C_v2`) | predictive, fixed model (R2 0.77-0.96) | 24 | +0.05 s | [-0.18, +0.38] |
+| severe gap (`efficiency_C_severe`; zero-shot 24.79 s) | nominal fine-tune (control) | 0 | +0.10 s | [-0.37, +0.86] |
+| | oracle parameters | 0 | -0.26 s | [-0.71, +0.34] |
+| | predictive, fixed model | 24 | -0.09 s | [-0.45, +0.32] |
+| | model-free | 11,592 | **-0.40 s** | [-0.68, -0.18] |
+
+What this shows (simulator stand-in only):
+* **Prediction works, adaptation through it does not yet.** From 8-24 target laps the corrected simulator predicts the
+  hidden physics well (lap-time error 0.09 s vs 0.92 s uncorrected; R2 0.75-0.96). Fine-tuning the policy in it for 30
+  generations did not produce a measurable speed gain. Not explained yet; candidates: the fine-tuning budget is small
+  (48 candidates, 10 generations per round), and recipe C's domain randomisation already covers much of the gap (the policy
+  finishes 96% of runs unadapted).
+* **Learning in the target is expensive.** The only significant gain under the severe gap came from 11,592 target laps of
+  model-free fine-tuning: about 120 hours of driving at ~37 s per lap. This is the cost profile of agents that learn
+  inside the game.
+* **Extra training is a confound.** Under the hard gap the control arm (more training in the plain simulator) gained as much
+  as anything else. Any future claim that adaptation helps has to beat that control.
+* Hypothesis kept open (not tested): spend more simulator compute per predictive round, or use the corrected model for
+  planning (MPC) and the bruteforce instead of fine-tuning the network.
 
 ## Optimisation engine
 `velocity bruteforce <policy> <track>`: replays the policy's exact lap, then for each checkpoint segment tries K mutated

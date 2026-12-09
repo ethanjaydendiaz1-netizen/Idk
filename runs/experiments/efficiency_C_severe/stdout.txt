@@ -1,0 +1,8 @@
+[zero_shot] target laps 0: finish 96%, mean of track medians 24.79s
+[predictive] round 0: 8 target laps, 9305 transitions, residual R2 [0.903, 0.828, 0.946]
+[predictive] round 1: 16 target laps, 22382 transitions, residual R2 [0.891, 0.764, 0.94]
+[predictive] round 2: 24 target laps, 35593 transitions, residual R2 [0.883, 0.753, 0.922]
+[predictive] target laps 24: finish 100%, mean of track medians 24.70s
+[nominal_ft] target laps 0: finish 98%, mean of track medians 24.89s
+[oracle_params] target laps 0: finish 100%, mean of track medians 24.53s
+[model_free] target laps 11592: finish 100%, mean of track medians 24.39s
