@@ -176,4 +176,4 @@ Consequences: position loss alone must not select models (the gate exists for th
 
 The end-to-end failure was a race in the test, present since before this session (neither the test nor `src/web/datasets.tsx` had been changed): after "Freeze", the page shows the success message and *then* reloads the dataset, and the form disappears only with the reload. The test counted the form immediately after the message. It now waits for the form to be removed (up to 10 s) before asserting, so a form that never goes away still fails. The suite then passed alone three times and in the full run.
 
-The skipped vitest test is the same one skipped at baseline.
+The skipped vitest test is the same one skipped at baseline: `tests/native.test.ts` "leaves a confined program with no network…", which runs only when `detectConfinement()` finds a confinement method (none in this container). Network confinement of native engines was therefore not exercised here.
