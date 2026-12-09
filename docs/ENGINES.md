@@ -15,7 +15,7 @@ Rules applied (from `docs/SECURITY_MODEL.md`): official upstream release only; n
 | Stockfish 19 Lite (WASM) | browser | GPL-3.0 | alpha-beta + NNUE (small net) | shipped since M2 |
 | ucrn-mini (new) | Node.js, this repository | AGPL-3.0-or-later | alpha-beta, trainable linear or MLP evaluation | `tests/train.test.ts`, training experiments |
 
-Stormphrax caveats: the project publishes no checksum, so its pin is "hash recorded at first download from the official release URL" (trust on first use, the same status as the Reckless pins). It is dynamically linked against glibc, so it needs a glibc-based Linux. It also ships an AVX-512 build, not pinned.
+Stormphrax caveats: the project publishes no checksum, so its pin is "hash recorded at first download from the official release URL" (trust on first use, the same status as the Reckless pins). It is dynamically linked against glibc, so it needs a glibc-based Linux. It also ships an AVX-512 build, not pinned. **Its `go nodes N` limit applies per thread** (measured: wall time unchanged at 1, 2 and 4 threads with 1,000,000 nodes), so fixed-node comparisons with it are only fair at Threads 1, which is what every UCRN match uses.
 
 **Architecture diversity is still limited.** Every strength engine above is alpha-beta + NNUE. Stormphrax differs in where its network came from (its own reinforcement learning rather than Stockfish-derived data), not in search. Comparisons across them measure engine strength under fixed conditions; their centipawn scales differ and are never compared directly (`docs/ARCHITECTURE.md` §8).
 
