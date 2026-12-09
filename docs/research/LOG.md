@@ -22,3 +22,26 @@ Dated entries, newest last. Every number here was measured in this repository on
 **Training capability at baseline:** none. `experiments.kind` allows `selfplay`, but the coordinator refuses to start it ("not built"). Datasets hold FEN lists only, without labels, splits or game provenance.
 
 **Feasibility probe for a CPU training loop:** `chessops` perft on Kiwipete gave the correct counts (2,039 at depth 2, 97,862 at depth 3) at about 740k leaf nodes/s, so a TypeScript alpha-beta searcher should manage on the order of 10^5 nodes/s. Enough for fixed-node gating matches on 4 cores.
+
+## 2026-12-09 — SPRT audit
+
+Reviewed `src/shared/sprt.ts` (generalised SPRT on pentanomial pair counts, as in fishtest) and `src/api/coordinator.ts` (`stopIfDecided` after each committed game).
+- Bounds `ln(β/(1−α))` and `ln((1−β)/α)`, the Elo↔score conversion, and the maximum-likelihood fit under each hypothesis are correct; the existing simulation tests for error rates pass.
+- Added an independent check (`tests/sprt.test.ts`): the LLR agrees with the normal approximation `n(s1−s0)(2·mean−s0−s1)/(2·var)` within 2% on four count vectors. It passes.
+- **Problem found (not a bug in the test, a property of the setup):** with fixed-node, single-thread engines, a game is a deterministic function of the opening and colours, and pairs that are identical move for move are counted once (`stats.ts`). With the 28 built-in openings a match has at most 28 distinct pairs, so an SPRT with realistic bounds (0, 10 Elo) usually cannot decide, however many games are played. **Fix:** optional `randomPlies` (1–8) for match experiments: each pair starts from its opening plus that many seeded legal moves, both colours from the same position (`extendOpening`, `src/shared/openings.ts`). Without the field, jobs, config and config hash are byte-identical to before (tested in `tests/match.test.ts`: 60 games plain → 28 distinct openings; with `randomPlies: 4` → 30 distinct, one per pair).
+
+## 2026-12-09 — Teacher data: Stockfish 17.1 vs Stockfish 19, 1000 pairs
+
+`node dist/ucrn-train.mjs match --a catalog:stockfish-17.1-avx2 --b catalog:stockfish-19 --limit nodes:1500 --pairs 1000 --seed 101 --random-plies 8 --adjudicate --out runs/v1/sf-games.jsonl` (Threads 1, Hash 16, 4 slots, binaries verified against the pinned SHA-256).
+
+| | |
+|---|---|
+| Games | 2000 (1000 complete pairs, 1000 distinct, 0 invalid lines, 0 engine failures) |
+| Score of 17.1 | 744 W / 192 D / 1064 L = 0.420, pair interval [0.406, 0.434] |
+| Elo, 17.1 − 19 | **−56 [−66, −46]** at 1500 nodes per move |
+| Adjudicated | 530 of 2000 (win: ≥1000 cp for 4 moves by both; draw: ≤10 cp for 8 moves after move 80) |
+| Throughput | 332.6 games/min, 360.8 s wall |
+
+This is a fixed-node result: it compares the two networks and searches at equal node counts, not at equal time, and 1500 nodes is far below normal play. It says Stockfish 19 is stronger under these conditions, nothing more. White scored 0.60 for 17.1 and 0.24 as Black: 8 random plies produce unbalanced starts, which pairing cancels but which makes many pairs 1–1 by colour.
+
+Positions extracted (`extract`, skip first 8 plies, |cp| ≤ 2500): 129,227 from 2000 games.
