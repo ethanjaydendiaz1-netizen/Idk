@@ -21,7 +21,7 @@ Each milestone ends with: files changed, tests actually run, failures, limitatio
 **1, 2, 3, 4, 5, 9, 6, 7, 8, 10.** Lc0 (9) comes before the disagreement lab (6) so the lab compares different architectures. Accepted 2026-12-04.
 
 ## Not started and not claimed
-Training backends, GPU workers, desktop worker, release signing, SPRT, position clustering, accounts.
+Server-side training backends, GPU workers, server-side self-play, release signing, position clustering, accounts.
 
 ## Status
 
@@ -35,11 +35,19 @@ Training backends, GPU workers, desktop worker, release signing, SPRT, position 
 
 - M9 note: Leela via zerofish, network supplied by the operator. Exit test met in headless Chromium (`tests/e2e-lc0.mjs`) except production isolation, which needs a real deployment.
 
+## Milestone 11 (in progress): matches, SPRT, local training pipeline
+
+Built and tested, not yet deployed:
+- Server: multi-slot desktop workers and per-experiment threads and hash (started before this milestone's research session); SPRT for match experiments (`src/shared/sprt.ts`); optional `randomPlies` so that every pair of a match starts from its own seeded position (`extendOpening` in `src/shared/openings.ts`), with no database change and an unchanged config hash when absent.
+- Local tools, not part of the website: `dist/ucrn-train.mjs` (match, extract, label, build, train, champion, gate, bench, registry) and the student engine `dist/ucrn-mini.mjs`. Design and threat model in `docs/TRAINING.md`; engines in `docs/ENGINES.md`; every measurement in `docs/research/LOG.md`. Tests: `tests/train.test.ts`.
+
+**Not built in M11:** server-side self-play experiments (the kind still returns `409 not_supported`), uploading local training results to the server, GPU training, NNUE with incremental updates in the student engine, multithreaded search in the student engine.
+
 ## Milestone 10, first slice: desktop worker (done)
 
 The part of M10 chosen to go first, 0.10.0, no database change. `src/cli/native-engine.ts`, `src/cli/worker.ts` (`--native`, `--hash`, `--approve-build`), server rules for native builds in `src/api/registry.ts` and `src/shared/schemas.ts`. Native engines are operator-registered by hash: a native build is exactly one binary, the worker runs a local file only if hash and size match an approved build, from a private copy, with an empty environment, no arguments and fixed `Threads 1`, `Hash 16`. Tested on Linux x86-64 with a real Stockfish 17.1 (`tests/e2e-native.mjs`) and with a stand-in UCI program (`tests/native.test.ts`).
 
-**Still not built in M10:** self-play, SPRT, position clustering, training backends, GPU workers, release signing, accounts, an installable desktop application, native engines with network files (Lc0), macOS and Windows testing. Each needs its own design.
+**Still not built in M10:** self-play, SPRT (built in M11), position clustering, training backends, GPU workers, release signing, accounts, an installable desktop application, native engines with network files (Lc0), macOS and Windows testing. Each needs its own design.
 
 ## Milestone 8 (done)
 
