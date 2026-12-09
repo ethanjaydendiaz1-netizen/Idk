@@ -368,6 +368,40 @@ def cmd_shortcut_lab(a):
     print("wrote", out, "(simulator hypotheses: confirm in the game before trusting any of it)")
 
 
+def cmd_bruteforce(a):
+    """Optimisation engine: segment-by-segment input bruteforce of a policy's lap (deterministic simulator)."""
+    from dataclasses import replace as _rep
+    from .learning.nn2 import load_any_policy
+    from .learning.nn_train2 import rollout_batch, track_for
+    from .learning.evaluate import Scenarios
+    from .sim.vehicle import BatchSim, VehicleParams
+    from .optimise.segment_bruteforce import bruteforce
+    P = load_any_policy(a.policy); th, spec = P["theta"], P["spec"]
+    c = P["meta"].get("config", {})
+    vp = VehicleParams()
+    if c.get("vehicle"):
+        vp = _rep(vp, **{k: v for k, v in c["vehicle"].items() if hasattr(vp, k)})
+    key = int(a.track) if str(a.track).isdigit() else a.track
+    w = track_for(key)[0]
+    dt = float(c.get("dt", 0.02)) * int(c.get("hold", 1))
+    r = rollout_batch(np.atleast_2d(th), key, spec, Scenarios.make(1), None, vp=vp, dt=float(c.get("dt", 0.02)), hold=int(c.get("hold", 1)),
+                      recover=bool(c.get("recover", False)), record=True)
+    if not np.isfinite(r["time"][0][0]):
+        print("the policy does not finish this track: nothing to optimise"); sys.exit(2)
+    A = r["trace"][0][:, 3:5]
+    if int(c.get("hold", 1)) != 1:
+        print("note: inputs are optimised per simulator tick, finer than the policy's decision period")
+    sim = BatchSim(w, vp, 1, float(c.get("dt", 0.02)), 1e9); sim.reset()
+    res = bruteforce(w, vp, sim.snapshot(), A, float(c.get("dt", 0.02)), iters_per_segment=a.iters, K=a.K, digital=spec.action_mode == "digital",
+                     seed=a.seed, log=print)
+    os.makedirs(a.out, exist_ok=True)
+    out = os.path.join(a.out, f"bruteforce_{w.name}.json")
+    d = res.to_dict(); d.update({"policy": a.policy, "track": str(key), "policy_lap": float(r["time"][0][0])})
+    json.dump(d, open(out, "w"), indent=1, default=float)
+    np.save(os.path.join(a.out, f"bruteforce_{w.name}_inputs.npy"), res.actions)
+    print(f"{w.name}: {res.start_time:.3f}s -> {res.best_time:.3f}s ({res.start_time - res.best_time:+.3f}s) after {res.evaluations} replays; wrote {out}")
+
+
 def cmd_edition_export(a):
     from .editions import export
     print("exported", export(a.edition_key, a.dest), "- in that folder: pip install -e . then python -m velocity ... (defaults to", a.edition_key + ")")
@@ -611,6 +645,10 @@ def main(argv=None):
     s.add_argument("--popsize", type=int, default=12); s.add_argument("--seed", type=int, default=0)
     s.add_argument("--S", type=int, default=8, help="confirmation scenarios; below 8 every verdict is 'inconclusive'")
     s.add_argument("--out", default="runs/shortcut_lab"); s.set_defaults(f=cmd_shortcut_lab)
+    s = sub.add_parser("bruteforce", help="optimisation engine: segment-by-segment input bruteforce of a policy lap (deterministic sim; TMNF-style)")
+    s.add_argument("policy"); s.add_argument("track"); s.add_argument("--iters", type=int, default=40, help="mutation rounds per segment")
+    s.add_argument("--K", type=int, default=32, help="candidates per round"); s.add_argument("--seed", type=int, default=0)
+    s.add_argument("--out", default="runs/optimise"); s.set_defaults(f=cmd_bruteforce)
     s = sub.add_parser("edition-export", help="standalone copy of the engine for one game (TMNF or TM2020)")
     s.add_argument("edition_key", choices=["tmnf", "tm2020"]); s.add_argument("dest"); s.set_defaults(f=cmd_edition_export)
     sub.add_parser("editions", help="list the TMNF / TM2020 editions and their defaults").set_defaults(f=cmd_edition_info)

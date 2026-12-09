@@ -8,7 +8,7 @@ correction model. This is model-based reinforcement learning (Dyna-style): colle
 
 Pieces:
   * ReplayBuffer           - transitions (pre-state, applied controls, post-state) with save/load.
-  * ResidualModel          - ridge regression on a quadratic feature basis: d(u, w, r)/dt the nominal simulator misses.
+  * ResidualModel          - ridge regression on a quadratic + grip-saturation basis: d(u, w, r)/dt the nominal simulator misses.
   * CorrectedSim           - BatchSim + the learned residual on the ground.
   * GapSim                 - a TEST STAND-IN for the real game: hidden parameter shifts + effects no VehicleParams value can
                              express (high-speed understeer, an engine torque dip, extra slip loss). It is used to measure
@@ -115,38 +115,50 @@ def nominal_step(world, vp: VehicleParams, pre: np.ndarray, dt: float, chunk=200
 
 
 # ------------------------------------------------------------------------------------------------ residual model
-def _phi(u, w, r, steer, gas, brake):
-    """Quadratic basis on normalised inputs (21 + 1 terms). Cheap, smooth, extrapolates gently."""
+def _phi(u, w, r, steer, gas, brake, mu=None):
+    """Quadratic basis on normalised inputs plus grip-saturation terms (lateral acceleration relative to surface grip),
+    which is where a grip/understeer mismatch shows up. mu = surface grip under the car (1.0 if unknown)."""
+    mu = np.ones_like(u) if mu is None else np.broadcast_to(mu, np.shape(u))
     z = [u / 50.0, w / 5.0, r, steer, gas, brake]
     cols = [np.ones_like(u)] + z
     for i in range(len(z)):
         for j in range(i, len(z)):
             cols.append(z[i] * z[j])
-    cols += [(u / 50.0) ** 3, np.exp(-((u - 45.0) / 10.0) ** 2) * gas, np.abs(w) / 5.0]
+    alat = u * r / 28.0
+    sat = np.abs(alat) / np.maximum(mu, 0.1)
+    cols += [(u / 50.0) ** 3, np.exp(-((u - 45.0) / 10.0) ** 2) * gas, np.abs(w) / 5.0,
+             alat, alat * np.abs(alat), sat, sat ** 2, np.maximum(sat - 0.8, 0), np.sign(r) * np.maximum(sat - 0.8, 0), mu, mu * u / 50.0,
+             (u / 60.0) ** 2 * r, w * np.abs(w) / 25.0, np.sign(u) * np.abs(w)]
     return np.stack(cols, -1)
 
 
 @dataclass
 class ResidualModel:
     coef: np.ndarray | None = None       # (F, 3): residual accelerations (du, dw, dr per second)
-    lam: float = 1e-2
+    lam: float = 1e-4                    # ridge strength per sample (1e-2 shrank the fit to near zero: measured R2 0.07 vs 0.87)
+    trim: float = 50.0                   # drop targets above this (m/s^2 or rad/s^2): rare contact/clamp events
     n_fit: int = 0
     r2: tuple = ()
 
     def fit(self, vp: VehicleParams, rb: ReplayBuffer, val_frac=0.2, seed=0):
         from ..physics.calibration import open_world
         P, Ys = [], []
+        MUs = []
+        from ..sim.world import MU
         for pre, post, world in rb.chunks():
             clean = (pre[:, 6] < 0.5) & (post[:, 6] < 0.5) & (post[:, 10] == pre[:, 10])  # ground, no new wall hit
             pre, post = pre[clean], post[clean]
             if len(pre):
-                pred = nominal_step(world if world is not None else open_world(), vp, pre, rb.dt)
-                P.append(pre); Ys.append((post[:, 3:6] - pred) / rb.dt)
+                wd = world if world is not None else open_world()
+                pred = nominal_step(wd, vp, pre, rb.dt)
+                y = (post[:, 3:6] - pred) / rb.dt
+                keep = np.all(np.abs(y) < self.trim, axis=1)
+                P.append(pre[keep]); Ys.append(y[keep]); MUs.append(MU[wd.surface_at(pre[keep, 0], pre[keep, 1])])
         pre = np.concatenate(P) if P else np.zeros((0, len(COLS)))
         if len(pre) < 200:
             raise ValueError(f"only {len(pre)} clean ground transitions: drive more laps first")
         Y = np.concatenate(Ys)
-        X = _phi(pre[:, 3], pre[:, 4], pre[:, 5], pre[:, 7], pre[:, 8], pre[:, 9])
+        X = _phi(pre[:, 3], pre[:, 4], pre[:, 5], pre[:, 7], pre[:, 8], pre[:, 9], np.concatenate(MUs))
         rng = np.random.default_rng(seed)
         val = rng.random(len(X)) < val_frac
         A = X[~val].T @ X[~val] + self.lam * len(X) * np.eye(X.shape[1])
@@ -157,15 +169,15 @@ class ResidualModel:
         self.n_fit = int((~val).sum())
         return self
 
-    def predict(self, u, w, r, steer, gas, brake):
-        return _phi(u, w, r, steer, gas, brake) @ self.coef
+    def predict(self, u, w, r, steer, gas, brake, mu=None):
+        return _phi(u, w, r, steer, gas, brake, mu) @ self.coef
 
     def to_dict(self):
-        return {"coef": self.coef.tolist(), "lam": self.lam, "n_fit": self.n_fit, "r2": list(self.r2)}
+        return {"coef": self.coef.tolist(), "lam": self.lam, "n_fit": self.n_fit, "r2": list(self.r2), "trim": self.trim}
 
     @classmethod
     def from_dict(cls, d):
-        return cls(np.asarray(d["coef"], float), d.get("lam", 1e-2), d.get("n_fit", 0), tuple(d.get("r2", ())))
+        return cls(np.asarray(d["coef"], float), d.get("lam", 1e-4), d.get("n_fit", 0), tuple(d.get("r2", ())), d.get("trim", 50.0))
 
     def save(self, path):
         json.dump(self.to_dict(), open(path, "w"))
@@ -180,12 +192,14 @@ class CorrectedSim(BatchSim):
 
     def step(self, steer, gas, brake):
         u0, w0, r0 = self.u.copy(), self.w.copy(), self.r.copy()
+        from ..sim.world import MU
+        mu0 = MU[self.world.surface_at(self.x, self.y)] * self.mu_scale
         ground = (~self.air) & self.active
         st, ga, br = np.clip(steer, -1, 1), np.clip(gas, 0, 1), np.clip(brake, 0, 1)
         super().step(steer, gas, brake)
         if self.model is None:
             return
-        d = np.clip(self.model.predict(u0, w0, r0, st * np.ones_like(u0), ga * np.ones_like(u0), br * np.ones_like(u0)), -self.clip, self.clip) * self.dt
+        d = np.clip(self.model.predict(u0, w0, r0, st * np.ones_like(u0), ga * np.ones_like(u0), br * np.ones_like(u0), mu0), -self.clip, self.clip) * self.dt
         g = ground & ~self.air
         self.u = np.where(g, self.u + d[:, 0], self.u)
         self.w = np.where(g, self.w + d[:, 1], self.w)
