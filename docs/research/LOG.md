@@ -64,3 +64,21 @@ Findings:
 - The linear model beats material on held-out test positions by 10% (0.0354 vs 0.0395). That is a loss on positions, not strength; strength is decided by the gate below.
 - **The MLP does not generalise on this data.** Train loss falls to 0.009 while validation rises. Positions come from ~1000 games, so neighbouring positions in a game are near-duplicates; the split is by opening group, so validation measures generalisation to new games, which the MLP does not achieve with 62k samples. Not promoted to gating.
 - **Bug found and fixed:** the hidden `--l2` option added `l2·w` to the gradient before Adam's normalisation. With weights in centipawns (~100) and data gradients ~1e-4, the decay term dominated and drove all weights to zero (val loss 0.18, worse than material). Replaced by decoupled decay (AdamW style: weights multiplied by 1−decay each step). Regression test fails on the old code (0.190 vs bound 0.096) and passes on the new. No earlier result used the option.
+
+## 2026-12-09 — Student self-play data and gate 1
+
+**Self-play** (`match --a mini --b mini --limit nodes:3000 --pairs 300 --seed 202 --random-plies 8 --adjudicate`, material model): 600 games, 0 invalid, 0 failures, 62 games/min, 334 adjudicated. Every pair scored exactly 1–1, and every pair's two games had the same moves hash: a deterministic engine against itself at equal fixed nodes plays the same game with colours swapped. So this checks determinism, not pairing, and half the games were wasted. `match` now prints a warning for that configuration. Extraction kept 34,162 positions (34,572 duplicates, mostly from the repeated games); labelled in 239 s (143 positions/s, 0 failures).
+
+**Does adding the student's own positions help?** Dataset `ds-ab` (Stockfish + self-play labels, seed 1): train 88,421 / val 12,081 / test 11,417. Splits are deterministic by group, so all 7,984 test positions of `ds-sf` are in `ds-ab`'s test split and none in its train split (checked). On that common test set:
+
+| Model | test loss (blended / teacher / result) |
+|---|---|
+| Material (untrained) | 0.03946 / 0.04416 / 0.06824 |
+| Linear, `ds-sf` `m-6f4d6d2f9868` | 0.03540 / 0.03873 / 0.06826 |
+| Linear, `ds-ab` `m-5924469c0889` | 0.03551 / 0.03870 / 0.06878 |
+
+No measurable difference from the extra data on positions; the gate below tests play.
+
+**Gate 1: linear `m-6f4d6d2f9868` vs material champion `m-0e5ef04a56f3`.** `gate --limit nodes:5000 --sprt 0,20 --seed 1000` (random plies 4, no adjudication, equal nodes, 4 slots). SPRT accepted **H1** at 67 pairs (LLR 2.95 ≥ 2.94); games in flight brought the total to 70 pairs / 140 games, 70 distinct. Candidate +85 =25 −30, score 0.696, pair interval [0.632, 0.761], **Elo +144 [+94, +201]**, pentanomial 3/3/24/16/24. 200 s, 42 games/min. **Promoted to champion.**
+
+What this supports: the trained piece-square evaluation is stronger than plain material inside this student engine, at 5,000 nodes per move, by at least 20 Elo with 5% error rates. The Elo point estimate is biased upward because the test stopped at a boundary, and says nothing about strength against other engines or at other budgets.
