@@ -114,3 +114,18 @@ x hold 2 = 50 ms decisions). Paired over tracks, edition minus C, negative = edi
 
 So in the simulator, training at the game's own decision rate and latency pays off. This is not evidence about the real game:
 neither car model is calibrated, and nothing here has run in Trackmania 2020.
+
+**TMNF edition vs recipe C** (`velocity nn-bench ... --reverse 8`, `runs/editions/bench_tmnf_vs_C/`, 21 held-out tracks x 8 scenarios).
+C minus edition, negative = C faster:
+
+| condition | C - edition (s) | 95% CI |
+|---|---|---|
+| nominal | +0.11 | [-0.52, +0.69] |
+| perturbed | +0.28 | [-0.32, +0.95] |
+| strict wall | -0.42 | [-1.97, +1.07] |
+| harsh wall | -1.30 | [-3.55, +0.90] (edition failed 1 track C finished) |
+| latency | +0.16 | [-0.66, +0.91] |
+
+No detectable difference. That is expected, because the TMNF edition uses recipe C's own settings. Recipe C stays the TMNF
+reference policy. Both beat the untuned and the per-track-tuned line followers under nominal, perturbed and latency
+conditions. Both lose to the per-track-tuned follower on harsh walls, which is a known open weakness.
