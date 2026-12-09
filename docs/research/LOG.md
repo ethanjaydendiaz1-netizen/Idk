@@ -125,3 +125,9 @@ The trained evaluation searches about 2 plies shallower at the same nodes (finer
 | One per run (after) | 172.9, 173.7, 175.2 | 173.9 |
 
 +3.6%, and every "after" run was faster than every "before" run. Labels were identical in both modes (4,000 of 4,000 deep results equal), so the change does not affect data. A small gain: most of the time is search, not start-up.
+
+## 2026-12-09 — Engine match: Stormphrax 7.0.0 vs Reckless 0.9.0 at 100 ms per move
+
+`match --a catalog:stormphrax-7.0.0-avx2 --b catalog:reckless-0.9.0-avx2 --limit movetime:100 --pairs 150 --seed 303 --random-plies 8 --adjudicate` (Threads 1, Hash 16, 4 games at once on 4 cores, binaries verified against their pins). Fixed time, not fixed nodes, because the two engines count nodes differently.
+
+300 games, 150 complete and distinct pairs, 0 invalid, 0 engine failures, 217 adjudicated, 28 games/min. Stormphrax +124 =26 −150, score 0.457, pair interval [0.435, 0.478], **Elo −30 [−45, −15]**: Reckless 0.9.0 is stronger under these conditions (one thread, 100 ms per move on this CPU, 8 random opening moves). Only 26 draws: 8 random plies give unbalanced, sharp starts, so most pairs are one win each; pairing cancels the bias, and the interval is over pairs. Strength at longer time controls or more threads was not measured.
