@@ -114,3 +114,14 @@ Student engine (`dist/ucrn-mini.mjs`, TypeScript, single thread), `go nodes 2000
 | MLP 32 `m-c917514a1412` | 109k | 7.0 | 2.60 | 119 |
 
 The trained evaluation searches about 2 plies shallower at the same nodes (finer distinctions mean fewer cut-offs and fewer transposition hits) and still won gate 1. The MLP costs 15% NPS, not an obstacle: it was not gated because it did not beat the linear model on validation data. The student engine is about 5× slower per node than the native engines and has no NNUE incremental update; it is a research instrument, not a competitive engine.
+
+## 2026-12-09 — Labelling: one engine factory per run instead of per chunk
+
+`label` used to create a new `EngineFactory` for every chunk of 2,000 positions, which re-read, re-hashed and re-copied the binary and restarted the engines. Now one factory serves the run (hidden flag `--fresh-factory-per-chunk` keeps the old behaviour for this measurement). Same 4,000 positions (`--max 4000 --seed 9`), Stockfish 17.1 teacher, deep 10,000 / shallow 1,250 nodes, 4 slots, runs alternated:
+
+| Mode | positions/s (3 runs) | mean |
+|---|---|---|
+| Per chunk (before) | 164.2, 169.2, 170.2 | 167.9 |
+| One per run (after) | 172.9, 173.7, 175.2 | 173.9 |
+
++3.6%, and every "after" run was faster than every "before" run. Labels were identical in both modes (4,000 of 4,000 deep results equal), so the change does not affect data. A small gain: most of the time is search, not start-up.
