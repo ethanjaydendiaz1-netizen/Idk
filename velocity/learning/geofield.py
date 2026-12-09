@@ -25,12 +25,17 @@ from ..sim.world import World, VOID
 
 
 class GeoField:
-    def __init__(self, world: World, clearance: float = 1.3, corridor_only: bool = False):
+    def __init__(self, world: World, clearance: float = 1.3, corridor_only: bool = False, block=None):
+        """block: optional bool grid (world.free.shape); True cells are removed from the field, e.g. ShortcutLab.blocked_mask()
+        so a policy is not drawn towards shortcuts the lab found slower or could not drive."""
         from ..discovery.audit import TrackAuditor
         self.w = w = world
         aud = TrackAuditor(world, clearance=clearance, clear_pen=0.5)
-        if corridor_only:                                         # reference: the intended road only (no shortcuts)
-            aud.passable &= world.corridor
+        if corridor_only or block is not None:
+            if corridor_only:                                     # reference: the intended road only (no shortcuts)
+                aud.passable &= world.corridor
+            if block is not None:
+                aud.passable &= ~np.asarray(block, bool)
             aud.nid[:] = -1
             aud.nid[aud.passable] = np.arange(aud.passable.sum())
             aud.Nn = int(aud.passable.sum())

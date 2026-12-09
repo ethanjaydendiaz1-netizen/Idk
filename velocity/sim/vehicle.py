@@ -39,6 +39,9 @@ class VehicleParams:
     understeer: float = 1.15     # front tyres saturate: commanded yaw rate is capped at understeer*mu*lat_g/u (no instant spin-outs)
     reverse_a: float = 0.0       # brake held at (near) standstill drives backwards, as the brake key does in TMNF. 0 = off (the
     reverse_vmax: float = 12.0   # historical behaviour: braking stops the car at 0). Values are a HYPOTHESIS, not measured in-game.
+    exact_rotation: bool = False # rotate the body-frame velocity exactly by r*dt. The historical explicit-Euler update inflates speed
+                                 # by a factor sqrt(1 + (r dt)^2) every step the car yaws: a free, unphysical speed gain in corners
+                                 # that a learner can exploit. False keeps old results reproducible; new training should use True.
 
     CALIBRATABLE = ("a0", "vmax", "kdrag", "brake", "lat_g", "tire_c", "steer_max", "u_ref", "tau_r")
 
@@ -128,13 +131,18 @@ class BatchSim:
         lat_max = P.lat_g * mu
         a_w = np.where(air, 0.0, -np.clip(P.tire_c * w, -lat_max, lat_max))
 
-        u_new = u + (a_x + r_new * w) * dt
+        if np.any(P.exact_rotation):
+            ca, sa = np.cos(r_new * dt), np.sin(r_new * dt)
+            u_rot, w_rot = u * ca + w * sa, -u * sa + w * ca
+            u_new = u_rot + a_x * dt
+        else:
+            u_new = u + (a_x + r_new * w) * dt
         stop = (~air) & (u >= 0) & (u_new < 0)
         if rev is not None:
             stop = stop & ~rev
             stop = stop | ((~air) & (u < 0) & (u_new > 0) & ~rev)    # braking/coasting out of reverse also stops at 0
         u_new = np.where(stop, 0.0, u_new)
-        w_new = w + (a_w - r_new * u) * dt
+        w_new = (w_rot + a_w * dt) if np.any(P.exact_rotation) else (w + (a_w - r_new * u) * dt)
 
         psi_mid = self.psi + 0.5 * r_new * dt
         psi_new = self.psi + r_new * dt

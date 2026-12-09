@@ -88,6 +88,7 @@ class TrainConfig:
         d = asdict(self); d["spec"] = self.spec.to_dict()
         if self.vehicle is not None:
             d["vehicle"] = {k: float(getattr(self.vehicle, k)) for k in VehicleParams.CALIBRATABLE + ("reverse_a", "reverse_vmax")}
+            d["vehicle"]["exact_rotation"] = bool(getattr(self.vehicle, "exact_rotation", False))
         return d
 
 

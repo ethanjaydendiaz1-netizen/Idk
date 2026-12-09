@@ -328,6 +328,11 @@ def cmd_learn2(a):
         from .sim.vehicle import VehicleParams
         cfg.vehicle = _rep(cfg.vehicle or VehicleParams(), reverse_a=a.reverse)
         log(f"reverse gear on: reverse_a={a.reverse} (brake at standstill reverses, as in TMNF; value is a hypothesis)")
+    if a.exact_rotation:
+        from dataclasses import replace as _rep2
+        from .sim.vehicle import VehicleParams
+        cfg.vehicle = _rep2(cfg.vehicle or VehicleParams(), exact_rotation=True)
+        log("exact rotation on: no Euler speed gain while yawing (recommended for new training)")
     cfg.recover = a.recover
     cfg.track_gen = a.tracks or ("v3" if a.features == "v3" else "v2")
     if a.recover:
@@ -337,6 +342,26 @@ def cmd_learn2(a):
     save_policy2(os.path.join(a.out, "policy.json"), theta, spec, {"config": cfg.to_dict(), "selected_by": "validation tracks (seeds 600000+)",
                                                                    "environment": "sim", "history": hist})
     log("saved " + os.path.join(a.out, "policy.json"))
+
+
+def cmd_shortcut_lab(a):
+    """Find, prune, drive and rank shortcuts per checkpoint segment on a simulator track (glitchless: map geometry only)."""
+    from .learning.nn_train2 import track_for
+    from .discovery.shortcut_lab import ShortcutLab
+    w, _, _ = track_for(a.track)
+    lab = ShortcutLab(w, log=print)
+    lab.find()
+    rep = lab.run(generations=a.generations, popsize=a.popsize, seed=a.seed, S_confirm=a.S)
+    print(f"\n{rep['world']}  [{rep['category']}]  reference lap {rep['reference_lap_median']:.2f}s (simulator)")
+    for c in rep["candidates"]:
+        print(f"  {c['id']:<14} {c['status']:<34} {c['reason']}")
+    if rep.get("combined"):
+        cb = rep["combined"]
+        print(f"  combined {'+'.join(cb['uses'])}: median {cb['median']:.2f}s, finish {cb['finish_rate']:.0%}, {cb['verdict_vs_reference']}")
+    os.makedirs(a.out, exist_ok=True)
+    out = os.path.join(a.out, f"shortcut_lab_{rep['world']}.json")
+    json.dump(rep, open(out, "w"), indent=1, default=float)
+    print("wrote", out, "(simulator hypotheses: confirm in the game before trusting any of it)")
 
 
 def cmd_speed_anomalies(a):
@@ -511,8 +536,14 @@ def main(argv=None):
     s.add_argument("--reverse", type=float, default=0.0, help="reverse-gear acceleration (m/s^2); 0 = off (recipe C: 8)")
     s.add_argument("--recover", action="store_true", help="train with the hand-written stuck recovery in the loop")
     s.add_argument("--features", choices=["v2", "v3"], default="v2", help="v3 = sees the map (wall rays + shortest-path field): can learn shortcuts; SIMULATOR-ONLY until map import exists")
+    s.add_argument("--exact-rotation", action="store_true", help="remove the simulator's integration speed gain while turning (recommended)")
     s.add_argument("--symmetric", action="store_true", help="mirror-equivariant network: left and right corners share everything learned")
     s.add_argument("--tracks", choices=["v2", "v3"], default=None, help="procedural generator (default: v3 when --features v3)"); s.set_defaults(f=cmd_learn2)
+    s = sub.add_parser("shortcut-lab", help="find/prune/drive/rank shortcuts per checkpoint segment (simulator, glitchless)")
+    s.add_argument("track", help="sim track key, e.g. cut, jump, v3:12"); s.add_argument("--generations", type=int, default=14)
+    s.add_argument("--popsize", type=int, default=12); s.add_argument("--seed", type=int, default=0)
+    s.add_argument("--S", type=int, default=8, help="confirmation scenarios; below 8 every verdict is 'inconclusive'")
+    s.add_argument("--out", default="runs/shortcut_lab"); s.set_defaults(f=cmd_shortcut_lab)
     s = sub.add_parser("speed-anomalies", help="find map spots with unexplained speed gains in logged real laps (hypotheses)")
     s.add_argument("run_dir"); s.add_argument("--route", required=True); s.add_argument("--vehicle", default=None, help="calibration.json")
     s.add_argument("--min-laps", type=int, default=2); s.set_defaults(f=cmd_speed_anomalies)
