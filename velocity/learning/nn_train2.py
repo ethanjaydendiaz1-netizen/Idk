@@ -83,6 +83,7 @@ class TrainConfig:
     vehicle: VehicleParams | None = None     # nominal vehicle (e.g. fitted by real-calibrate); domain randomisation scales around it
     recover: bool = False                    # train WITH the hand-written stuck recovery (velocity.learning.recovery) in the loop
     track_gen: str = "v2"                    # "v2" | "v3" (shortcut-rich maps; use with spec.features="v3")
+    sim_mod: dict | None = None              # predictive engine: {"kind": "residual", "model": ...} trains in the corrected simulator
 
     def to_dict(self):
         d = asdict(self); d["spec"] = self.spec.to_dict()
@@ -134,7 +135,7 @@ def keys_for(seeds, gen="v2"):
 
 
 def rollout_batch(theta, key, spec: PolicySpec, scen: Scenarios, dr: dict | None = None, vp: VehicleParams | None = None, dt=0.02, hold=1,
-                  t_max=90.0, stall_s=4.0, contact_w=2.0, noise_seed=0, record=False, recover=False):
+                  t_max=90.0, stall_s=4.0, contact_w=2.0, noise_seed=0, record=False, recover=False, sim_mod=None):
     """theta (N, P) on one track, S scenarios each. dr: output of DRConfig.sample (or None = nominal).
     Returns dict of (N, S) arrays: finished, time, progress, hits, wall_loss, fell, air, fitness (+ optional trace)."""
     v3 = spec.features == "v3"
@@ -150,7 +151,11 @@ def rollout_batch(theta, key, spec: PolicySpec, scen: Scenarios, dr: dict | None
         overrides["wall_fric"] = tile(dr["wall_fric"])
     if dr.get("wall_e") is not None:
         overrides["wall_e"] = tile(dr["wall_e"])
-    sim = BatchSim(world, replace(vp, **overrides), B, dt, t_max)
+    if sim_mod:                                       # predictive engine: corrected sim, or the hidden-gap test stand-in
+        from .predictive import make_sim
+        sim = make_sim(world, replace(vp, **overrides), B, dt, t_max, sim_mod)
+    else:
+        sim = BatchSim(world, replace(vp, **overrides), B, dt, t_max)
     sim.mu_scale = tile(dr["mu_scale"]) if dr["mu_scale"] is not None and not np.all(np.asarray(dr["mu_scale"]) == 1.0) else 1.0
     x0, y0, h0 = world.start
     dp, dpsi, du = tile(scen.dpos), tile(scen.dpsi), tile(scen.du)
@@ -188,9 +193,13 @@ def rollout_batch(theta, key, spec: PolicySpec, scen: Scenarios, dr: dict | None
             st["prev"] = applied.copy()
         idx = st["idx"]                               # always current: located after every physics step below
         st["idx"] = idx
-        if record:
+        ctl = to_controls2(applied)
+        if record == "transitions":                   # replay-buffer rows (predictive.COLS), recorded BEFORE the step
+            trace.append(np.stack([sim.x, sim.y, sim.psi, sim.u, sim.w, sim.r, sim.air.astype(float), *(np.broadcast_to(c, sim.x.shape) for c in ctl),
+                                   sim.hits.astype(float)], 1).copy())
+        elif record:
             trace.append(np.stack([sim.x, sim.y, sim.u, applied[:, 0], applied[:, 1]], 1).copy())
-        sim.step(*to_controls2(applied))
+        sim.step(*ctl)
         k += 1
         idx = feat.locate(sim.x, sim.y, idx)
         st["idx"], st["fresh"] = idx, True
@@ -222,7 +231,8 @@ def _task(args):
     return rollout_batch(theta, key, PolicySpec.from_dict(spec_d), scen, dr, **kw)
 
 
-def evaluate_policy(theta, spec: PolicySpec, keys, S=8, seed=31337, dr: DRConfig | None = None, dt=0.02, hold=1, vp=None, contact_w=2.0, recover=False):
+def evaluate_policy(theta, spec: PolicySpec, keys, S=8, seed=31337, dr: DRConfig | None = None, dt=0.02, hold=1, vp=None, contact_w=2.0, recover=False,
+                    sim_mod=None):
     """Completion-time summary per track (the real metric) for ONE parameter vector, nominal unless dr is given."""
     out = []
     for i, key in enumerate(keys):
@@ -230,7 +240,7 @@ def evaluate_policy(theta, spec: PolicySpec, keys, S=8, seed=31337, dr: DRConfig
         w, r, _ = track_for(key)
         d = dr.sample(S, np.random.default_rng(seed + 7919 * i), float(np.mean(r.halfw))) if dr is not None else None
         res = rollout_batch(np.atleast_2d(theta), key, spec, scen, d, vp=vp, dt=dt, hold=hold, contact_w=contact_w, noise_seed=seed + i,
-                            recover=recover)
+                            recover=recover, sim_mod=sim_mod)
         fin = res["finished"][0]
         out.append({"track": w.name, "key": key, "finish_rate": float(fin.mean()), "times": res["time"][0].tolist(),
                     "median": float(np.median(res["time"][0])) if fin.mean() >= 0.5 else float("inf"),
@@ -269,6 +279,8 @@ def train_es2(cfg: TrainConfig, theta0=None, checkpoint=None, log=print):
     kw = dict(dt=cfg.dt, hold=cfg.hold, t_max=cfg.t_max, stall_s=cfg.stall_s, contact_w=cfg.contact_w, vp=cfg.vehicle)
     if cfg.recover:
         kw["recover"] = True
+    if cfg.sim_mod:
+        kw["sim_mod"] = cfg.sim_mod
     t0 = time.time()
     try:
         for g in range(g0, cfg.generations):
@@ -298,7 +310,7 @@ def train_es2(cfg: TrainConfig, theta0=None, checkpoint=None, log=print):
             fin = float(np.mean([r["finished"].mean() for r in results]))
             if (g + 1) % cfg.val_every == 0 or g == cfg.generations - 1:
                 v = evaluate_policy(theta, spec, keys_for(cfg.val_seeds, cfg.track_gen), S=4, seed=9001, dt=cfg.dt, hold=cfg.hold, contact_w=cfg.contact_w, vp=cfg.vehicle,
-                                    recover=cfg.recover)
+                                    recover=cfg.recover, sim_mod=cfg.sim_mod)
                 score = val_score(v)
                 hist.append({"gen": g + 1, "train_finish": fin, "val": v, "val_score": score, "wall_s": time.time() - t0})
                 if score > best_score:

@@ -99,6 +99,14 @@ mechanism works; held-out results are in `runs/nn2/bench_S` once training finish
 **Limit:** v3 needs map geometry. Real TMNF maps cannot be imported yet, so v3 policies refuse real-game deployment.
 Jumps/air shortcuts, wall rides and real block physics are not in the field or the simulator.
 
+### Recipe S vs recipe C on shortcut-rich test maps (`runs/nn2/bench_S`, simulator only)
+S (`--features v3 --symmetric`, 150 generations) vs C (v2 features, 300 generations), 13 held-out v3 maps x 8 scenarios,
+reverse gear for every method: **no clear difference**. S - C = +1.00 s nominal, 95% CI [-1.41, +4.28] (S faster on 7 of
+10 tracks both finished, but much slower on a few); S finished 12/13 tracks, C 11/13. Under every condition the CI contains
+zero. **Failed hypothesis (kept):** "seeing the map" did not turn into faster laps within 150 generations. Likely reasons,
+untested: half the training budget of C; 47 inputs instead of 33; the shortcuts on random v3 maps are rarely worth taking.
+The shortcut LAB (map geometry + line search) does find the large cuts; the policy does not learn them reliably yet.
+
 ## Map imperfections - `discovery/speed_anomaly.py`, `velocity speed-anomalies`
 Scans logged real laps for spots where the car gains speed the calibrated model cannot explain, on several laps at the same
 place. Every result is a hypothesis with a trial plan (>= 8 runs over the spot vs >= 8 avoiding it). Sim test: an injected
