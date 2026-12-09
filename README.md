@@ -1,12 +1,13 @@
 # UCRN: Universal Chess Research Network
 
-Release 0.10.0 (Milestone 10, desktop worker). Licence: AGPL-3.0-or-later (see LICENSE).
+Release 0.10.0 (Milestone 10, desktop worker) with milestone 11 work in progress: multi-slot desktop workers, per-experiment threads and hash, SPRT for matches, random opening moves per pair, and a local CPU training pipeline (`docs/TRAINING.md`). Licence: AGPL-3.0-or-later (see LICENSE).
 
 **Works:** engine registry (versions, builds, file hashes), experiment plans with legal-position checks and a configuration hash, administrator sign-in, health check, position analysis with Stockfish 19 Lite in the visitor's browser, and position-analysis experiments computed by visitors who opt in from their browser or by a command-line worker (jobs, leases, retries, validation, stored results). Engine matches from paired openings, with every move checked on the server, win/draw/loss by colour and opening, a pair-based interval and Elo when there are enough games, and PGN download. A disagreement lab: two engines analyse the same positions and a ranked list shows where they differ, with every score component shown.
 Datasets: lists of positions stored once each, with a licence, freezing with a checksum, and paged export; the lab's top positions can be saved as one.
 A research library: a catalogue of engines, networks, datasets, papers and tools with licences, hashes and links, which refuses to serve anything marked as not redistributable.
 A desktop worker: the command-line worker can run native engine programs (for example Stockfish) that you have on your own computer, but only a file whose exact hash the administrator registered and approved.
-**Not built:** self-play, SPRT, position clustering, importing positions from game files (only FEN lists), hosting of files, training backends and GPU workers, native engines that need extra files (Lc0 and its network). See `docs/DEVELOPMENT_ROADMAP.md`.
+**Milestone 11 (local tools, `dist/ucrn-train.mjs`):** seeded, colour-paired self-play between pinned engines; position extraction; teacher labelling at two budgets; versioned datasets split by opening with no leakage between train, validation and test; CPU training of a student engine's evaluation (`dist/ucrn-mini.mjs`); a model registry where a candidate replaces the champion only by winning an SPRT in real games; a search benchmark. See `docs/TRAINING.md`, `docs/ENGINES.md` and `docs/research/LOG.md` for measured results.
+**Not built:** self-play experiments on the server (the `selfplay` kind still refuses to start; self-play runs locally), position clustering, importing positions from game files into server datasets, hosting of files, GPU training and GPU workers, native engines that need extra files (Lc0 and its network). See `docs/DEVELOPMENT_ROADMAP.md`.
 
 ## Deploy
 
@@ -116,7 +117,9 @@ Without `--drain` it waits for more work. `--max-jobs N` limits it and `Ctrl+C` 
 2. Leave the openings empty to use the 28 built-in ones, or give one FEN per line. The seed fixes their order. Each opening is played twice with colours swapped.
 3. Start it. Workers take one game each and play both sides. The experiment page shows the score, the games and a PGN download.
 
-Fixed-node, single-thread games usually repeat move for move, so playing more games than twice the number of openings adds repeats, which are counted once. A 95% interval needs 10 different pairs and an Elo figure needs 20.
+Fixed-node, single-thread games usually repeat move for move, so playing more games than twice the number of openings adds repeats, which are counted once. To avoid that, set **Random moves after each opening** (1 to 8): each pair then starts from its own position (fixed by the seed, both colours from the same position), so every pair adds information. A 95% interval needs 10 different pairs and an Elo figure needs 20.
+
+**Sequential test (SPRT).** Tick it to let the match stop as soon as the evidence settles "A is better by at least H1 Elo" or "A is not better than H0 Elo", with error rates alpha and beta. The test is the generalised SPRT on pairs (pentanomial), as used by fishtest; its error rates were checked by simulation and its likelihood ratio against an independent normal approximation (`tests/sprt.test.ts`). Without random opening moves a fixed-node match has at most as many distinct pairs as openings (28 built in), which is usually too few for a decision.
 
 ## Compare two engines (disagreement lab)
 
@@ -144,6 +147,24 @@ Export is newline-delimited JSON (`seq`, `fen`, `key`, `note`), 500 lines a page
 4. If a version should not have been offered, **Withdraw** it. The link disappears and the download answers `410`. The record stays. Records cannot otherwise be edited or deleted: record a new version.
 5. When a version's SHA-256 equals a file registered for an engine build on this site, the page says so. That is all the checking UCRN does; it never fetches the file at the link.
 
+## Train and benchmark (local tools, milestone 11)
+
+On a computer you control, after `npm run build` and `node scripts/fetch-engines.mjs`:
+
+```sh
+T=dist/ucrn-train.mjs
+node $T match --a catalog:stockfish-17.1-avx2 --b catalog:stockfish-19 --limit nodes:1500 --pairs 500 --seed 1 --random-plies 8 --adjudicate --out runs/games.jsonl
+node $T extract --games runs/games.jsonl --out runs/positions.jsonl
+node $T label --positions runs/positions.jsonl --teacher catalog:stockfish-17.1-avx2 --deep nodes:10000 --shallow nodes:1250 --out runs/labelled.jsonl
+node $T build --labelled runs/labelled.jsonl --out runs/ds1 --seed 1
+node $T champion --registry runs/reg --material
+node $T train --data runs/ds1 --registry runs/reg --model linear
+node $T gate --registry runs/reg --candidate m-xxxxxxxxxxxx
+node $T bench --engines catalog:stockfish-19,mini --limit nodes:200000
+```
+
+`match` with `--sprt 0,10` stops on a decision. Every output records its seed, engine hashes and limits; runs resume after an interruption. Details, design choices and the threat model: `docs/TRAINING.md`. Engines that can be used and why: `docs/ENGINES.md`. Measured results: `docs/research/LOG.md`.
+
 ## Run locally
 
 ```sh
@@ -166,7 +187,7 @@ npm run test:e2e     # eight end-to-end tests (the Leela parts are skipped witho
 - **The desktop worker is the command-line worker, not an installed application**, and only Linux x86-64 was tested (the real native engine was Stockfish 17.1). macOS and Windows paths are written but untried. A native engine cannot be confined by this program, and it is run with a minimal environment, so an engine that needs libraries found through environment variables will not start.
 - A native build is one program. Lc0 needs a network file, so native Lc0 is not supported yet. The Lc0 macOS program you attached cannot be used.
 - The native test needs an engine binary (`native/stockfish`, not shipped). Without it the test is skipped, and the stand-in engine used in `tests/native.test.ts` is not a chess engine.
-- Training backends, GPU workers, self-play, SPRT and position clustering are still not built, and nothing about them is designed beyond the roadmap.
+- Training runs locally on CPU only (`docs/TRAINING.md`); there are no GPU workers, no server-side self-play and no position clustering. The student engine is a research instrument, far weaker than the engines it learns from.
 - **The library is a catalogue, not storage.** UCRN does not hold, fetch, scan or check the files behind a link, so a link can break or be changed by its owner. The hash is the administrator's entry; only a match with a registered engine file is confirmed.
 - **Redistribution answers are the administrator's statement**, as with datasets. If one is wrong, withdraw the version; the record of it stays and withdrawn links are hidden from the page and the API, but not erased from the database.
 - No editing or deleting of resources, search is a plain text match, and there are no accounts, ratings or comments.
@@ -181,7 +202,7 @@ npm run test:e2e     # eight end-to-end tests (the Leela parts are skipped witho
 - **A match rests on whoever played it.** Each game is played once by one worker and is not replayed independently. The server checks that moves are legal and works out the result, but a modified worker could choose the moves for both sides.
 - A game is one job. Pausing, stopping, closing or hiding the tab discards a game in progress, and a game must finish within 30 minutes.
 - Draws by repetition and the fifty-move rule are applied automatically. Games reaching 400 half-moves are drawn. There is no adjudication by score and no resignation.
-- The statistics are a normal approximation over pairs. There is no SPRT or other stopping test, and looking repeatedly while games arrive weakens the interval.
+- The interval and Elo are a normal approximation over pairs; looking repeatedly while games arrive weakens them. The SPRT is designed for repeated looks, but the Elo shown after an early stop is not corrected for stopping.
 - Without the optional Leela network, only one engine ships, so a match compares limits.
 - Leela was tested in headless Chromium on one Linux machine only. Whether it runs in Safari, Firefox or on phones, and whether real Cloudflare delivers the page as cross-origin isolated, is untested.
 - A match allows at most 500 games. A game worker holds two engine copies in memory.
