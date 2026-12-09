@@ -6,7 +6,7 @@ The surrogate is not Trackmania physics; anything found in it is stored with `en
 
 ```
 pip install -e .[dev]      # numpy + scipy (+pytest)
-python -m pytest -q        # 117 tests (90 original + 27 new), ~6 min on 1 core; `-n 4` with pytest-xdist
+python -m pytest -q        # 120 tests (90 original + 30 new), ~6 min on 1 core; `-n 4` with pytest-xdist
 python -m velocity report  # integration limits (phase 1.1)
 python -m velocity tricks  # technique research catalogue
 python -m velocity audit cut|jump|tech

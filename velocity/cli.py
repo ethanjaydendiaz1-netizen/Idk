@@ -319,11 +319,19 @@ def cmd_learn2(a):
     logf = open(os.path.join(a.out, "train.log"), "a")
     def log(s):
         print(s, flush=True); logf.write(s + "\n"); logf.flush()
-    log(f"learn2: {json.dumps(cfg.to_dict())}")
     if a.vehicle:
         from .sim.vehicle import VehicleParams
         cfg.vehicle = VehicleParams().with_vector(list(json.load(open(a.vehicle))["params"].values()), list(json.load(open(a.vehicle))["params"].keys()))
         log(f"nominal vehicle from {a.vehicle}: {cfg.vehicle}")
+    if a.reverse > 0:
+        from dataclasses import replace as _rep
+        from .sim.vehicle import VehicleParams
+        cfg.vehicle = _rep(cfg.vehicle or VehicleParams(), reverse_a=a.reverse)
+        log(f"reverse gear on: reverse_a={a.reverse} (brake at standstill reverses, as in TMNF; value is a hypothesis)")
+    cfg.recover = a.recover
+    if a.recover:
+        log("stuck recovery (velocity.learning.recovery) is in the training loop")
+    log(f"learn2: {json.dumps(cfg.to_dict())}")
     theta, hist = train_es2(cfg, checkpoint=os.path.join(a.out, "checkpoint.json"), log=log)
     save_policy2(os.path.join(a.out, "policy.json"), theta, spec, {"config": cfg.to_dict(), "selected_by": "validation tracks (seeds 600000+)",
                                                                    "environment": "sim", "history": hist})
@@ -342,7 +350,9 @@ def cmd_nn_bench(a):
         (pols if d["kind"] == "v2" else v1)[name if d["kind"] == "v2" else f"v1:{name}"] = d if d["kind"] == "v2" else d["theta"]
     lo = SEED_RANGES["test"][0]
     keys = [lo + i for i in range(a.tracks)] + [k for k in a.extra.split(",") if k]
-    res = run_bench(pols, keys, S=a.S, tune_generations=a.tune_generations, v1_policies=v1)
+    from dataclasses import replace as _rep
+    from .sim.vehicle import VehicleParams
+    res = run_bench(pols, keys, S=a.S, tune_generations=a.tune_generations, v1_policies=v1, vp=_rep(VehicleParams(), reverse_a=a.reverse))
     os.makedirs(a.out, exist_ok=True)
     json.dump(res, open(os.path.join(a.out, "bench.json"), "w"), indent=1, default=float)
     md = render_markdown(res); open(os.path.join(a.out, "BENCH.md"), "w").write(md); print(md)
@@ -474,10 +484,13 @@ def main(argv=None):
     s.add_argument("--seed", type=int, default=0); s.add_argument("--hidden", default="64,64"); s.add_argument("--no-dr", action="store_true")
     s.add_argument("--sigma", type=float, default=0.05); s.add_argument("--lr", type=float, default=0.02)
     s.add_argument("--wall-fric", default="0.1,0.5", help="training wall-friction range (recipe B: 0.3,0.9)"); s.add_argument("--wall-e", default="0,0", help="wall bounce range (recipe B: 0,0.3)")
-    s.add_argument("--vehicle", default=None, help="calibration.json from real-calibrate: train around the FITTED vehicle"); s.add_argument("--contact-w", type=float, default=2.0); s.add_argument("--schedule", choices=["constant", "cosine"], default="constant"); s.set_defaults(f=cmd_learn2)
+    s.add_argument("--vehicle", default=None, help="calibration.json from real-calibrate: train around the FITTED vehicle"); s.add_argument("--contact-w", type=float, default=2.0); s.add_argument("--schedule", choices=["constant", "cosine"], default="constant")
+    s.add_argument("--reverse", type=float, default=0.0, help="reverse-gear acceleration (m/s^2); 0 = off (recipe C: 8)")
+    s.add_argument("--recover", action="store_true", help="train with the hand-written stuck recovery in the loop"); s.set_defaults(f=cmd_learn2)
     s = sub.add_parser("nn-bench", help="held-out multi-condition benchmark of learned policies"); s.add_argument("policies", help="comma-separated policy.json paths")
     s.add_argument("--tracks", type=int, default=20); s.add_argument("--extra", default="tech"); s.add_argument("--S", type=int, default=8)
-    s.add_argument("--tune-generations", type=int, default=40); s.add_argument("--out", default="runs/nn2/bench"); s.set_defaults(f=cmd_nn_bench)
+    s.add_argument("--tune-generations", type=int, default=40); s.add_argument("--out", default="runs/nn2/bench")
+    s.add_argument("--reverse", type=float, default=0.0, help="drive EVERY method with this reverse-gear acceleration (TMNF reverses on brake)"); s.set_defaults(f=cmd_nn_bench)
     def _real(name, help_):
         s = sub.add_parser(name, help=help_)
         s.add_argument("--host", default="127.0.0.1"); s.add_argument("--port", type=int, default=8478, help="TMInterface `custom_port`")

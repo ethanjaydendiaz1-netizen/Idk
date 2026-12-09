@@ -81,11 +81,12 @@ class TrainConfig:
     schedule: str = "constant"               # "constant" | "cosine": lr and sigma decay to `final_frac` of their start values
     final_frac: float = 0.2
     vehicle: VehicleParams | None = None     # nominal vehicle (e.g. fitted by real-calibrate); domain randomisation scales around it
+    recover: bool = False                    # train WITH the hand-written stuck recovery (velocity.learning.recovery) in the loop
 
     def to_dict(self):
         d = asdict(self); d["spec"] = self.spec.to_dict()
         if self.vehicle is not None:
-            d["vehicle"] = {k: float(getattr(self.vehicle, k)) for k in VehicleParams.CALIBRATABLE}
+            d["vehicle"] = {k: float(getattr(self.vehicle, k)) for k in VehicleParams.CALIBRATABLE + ("reverse_a", "reverse_vmax")}
         return d
 
 
@@ -109,7 +110,7 @@ def track_for(key):
 
 
 def rollout_batch(theta, key, spec: PolicySpec, scen: Scenarios, dr: dict | None = None, vp: VehicleParams | None = None, dt=0.02, hold=1,
-                  t_max=90.0, stall_s=4.0, contact_w=2.0, noise_seed=0, record=False):
+                  t_max=90.0, stall_s=4.0, contact_w=2.0, noise_seed=0, record=False, recover=False):
     """theta (N, P) on one track, S scenarios each. dr: output of DRConfig.sample (or None = nominal).
     Returns dict of (N, S) arrays: finished, time, progress, hits, wall_loss, fell, air, fitness (+ optional trace)."""
     world, route, feat = track_for(key)
@@ -141,12 +142,20 @@ def rollout_batch(theta, key, spec: PolicySpec, scen: Scenarios, dr: dict | None
     cmd_now, cmd_prev = np.zeros((B, 2)), np.zeros((B, 2))
     applied = np.zeros((B, 2))
     k, trace = 0, []
+    rec = None
+    if recover:
+        from .recovery import Recovery
+        rec = Recovery(B, dt * hold)
     while sim.active.any():
         if k % hold == 0:
             obs = feat.features(sim.x, sim.y, sim.psi, sim.u, sim.w, sim.r, sim.air, st, spec, fdr)
             out = forward2(theta, obs.reshape(N, S, -1), spec).reshape(B, 2)
             cmd_prev, cmd_now = cmd_now, quantise(out, spec.action_mode)
             applied = np.where(delay[:, None], cmd_prev, cmd_now)
+            if rec is not None:
+                herr = route.heading[st["idx"]] - sim.psi
+                applied, rec_on = rec.apply(applied, sim.u, herr)
+                last_gain = np.where(rec_on & (rec.count <= 6), sim.t, last_gain)   # a recovery manoeuvre is not a stall (bounded)
             st["prev"] = applied.copy()
         idx = st["idx"] if k % hold == 0 else feat.locate(sim.x, sim.y, st["idx"])
         st["idx"] = idx
@@ -166,6 +175,8 @@ def rollout_batch(theta, key, spec: PolicySpec, scen: Scenarios, dr: dict | None
     pen = contact_w * (np.minimum(hits, 400) + np.minimum(wl, 400))
     fit = np.where(fin, 10000.0 + 30.0 * (t_max - np.where(fin, t, 0.0)) - pen, rs(s_max) - 0.05 * pen)
     out = {"finished": fin, "time": t, "progress": rs(s_max), "hits": hits, "wall_loss": wl, "fell": rs(sim.fell), "air": rs(sim.airtime), "fitness": fit}
+    if rec is not None:
+        out["recoveries"] = rs(rec.count)
     if record:
         out["trace"] = np.stack(trace, 1)            # (B, T, 5)
     return out
@@ -176,14 +187,15 @@ def _task(args):
     return rollout_batch(theta, key, PolicySpec.from_dict(spec_d), scen, dr, **kw)
 
 
-def evaluate_policy(theta, spec: PolicySpec, keys, S=8, seed=31337, dr: DRConfig | None = None, dt=0.02, hold=1, vp=None, contact_w=2.0):
+def evaluate_policy(theta, spec: PolicySpec, keys, S=8, seed=31337, dr: DRConfig | None = None, dt=0.02, hold=1, vp=None, contact_w=2.0, recover=False):
     """Completion-time summary per track (the real metric) for ONE parameter vector, nominal unless dr is given."""
     out = []
     for i, key in enumerate(keys):
         scen = Scenarios.make(S, seed=seed)
         w, r, _ = track_for(key)
         d = dr.sample(S, np.random.default_rng(seed + 7919 * i), float(np.mean(r.halfw))) if dr is not None else None
-        res = rollout_batch(np.atleast_2d(theta), key, spec, scen, d, vp=vp, dt=dt, hold=hold, contact_w=contact_w, noise_seed=seed + i)
+        res = rollout_batch(np.atleast_2d(theta), key, spec, scen, d, vp=vp, dt=dt, hold=hold, contact_w=contact_w, noise_seed=seed + i,
+                            recover=recover)
         fin = res["finished"][0]
         out.append({"track": w.name, "key": key, "finish_rate": float(fin.mean()), "times": res["time"][0].tolist(),
                     "median": float(np.median(res["time"][0])) if fin.mean() >= 0.5 else float("inf"),
@@ -220,6 +232,8 @@ def train_es2(cfg: TrainConfig, theta0=None, checkpoint=None, log=print):
         from concurrent.futures import ProcessPoolExecutor
         pool = ProcessPoolExecutor(cfg.workers, mp_context=mp.get_context("spawn"))
     kw = dict(dt=cfg.dt, hold=cfg.hold, t_max=cfg.t_max, stall_s=cfg.stall_s, contact_w=cfg.contact_w, vp=cfg.vehicle)
+    if cfg.recover:
+        kw["recover"] = True
     t0 = time.time()
     try:
         for g in range(g0, cfg.generations):
@@ -248,7 +262,8 @@ def train_es2(cfg: TrainConfig, theta0=None, checkpoint=None, log=print):
             theta = theta * (1 - cfg.weight_decay) + _adam(adam, grad, lr)
             fin = float(np.mean([r["finished"].mean() for r in results]))
             if (g + 1) % cfg.val_every == 0 or g == cfg.generations - 1:
-                v = evaluate_policy(theta, spec, list(cfg.val_seeds), S=4, seed=9001, dt=cfg.dt, hold=cfg.hold, contact_w=cfg.contact_w, vp=cfg.vehicle)
+                v = evaluate_policy(theta, spec, list(cfg.val_seeds), S=4, seed=9001, dt=cfg.dt, hold=cfg.hold, contact_w=cfg.contact_w, vp=cfg.vehicle,
+                                    recover=cfg.recover)
                 score = val_score(v)
                 hist.append({"gen": g + 1, "train_finish": fin, "val": v, "val_score": score, "wall_s": time.time() - t0})
                 if score > best_score:

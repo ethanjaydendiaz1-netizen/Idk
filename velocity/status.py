@@ -30,6 +30,7 @@ FEATURES = [
     ("Domain randomisation: vehicle params, grip, wall friction/bounce, 1-decision latency, observation noise, reference-line and width error", "tested_sim", "tests/test_nn2.py"),
     ("Procedural tracks v2 + disjoint train/validation/test seed ranges; fresh tracks every generation", "tested_sim", "tests/test_nn2.py"),
     ("Held-out multi-condition NN benchmark (bootstrap CIs, per-test-track-tuned baselines)", "tested_sim", "tests/test_nn_bench.py"),
+    ("Optional reverse gear in the simulator (brake at standstill reverses, as in TMNF; constants are a hypothesis) + hand-written stuck recovery", "tested_sim", "tests/test_reverse_recovery.py; reverse speed/accel never measured in-game"),
     ("TMNF backend: TMInterface 2.x + Linesight Python_Link.as protocol (client side)", "tested_sim", "tests/test_tmnf_backend.py against a MOCK plugin written from the plugin source; never run against TMInterface"),
     ("Real-game tooling: frame probe, reference-lap recorder, logged lap runner, real-vs-sim prediction report, TCP relay", "tested_sim", "tests/test_tmnf_backend.py, tests/test_policy_api_and_real_cli.py (mock dry runs only)"),
     ("Common policy interface (NN v1/v2 + line follower) -> evaluation, ranking, ChampionVault", "tested_sim", "tests/test_policy_api_and_real_cli.py"),

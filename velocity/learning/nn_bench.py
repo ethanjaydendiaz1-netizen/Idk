@@ -104,11 +104,14 @@ def paired_ci(a, b, boot=4000, seed=0):
             "a_dnf_only": int((~np.isfinite(a) & np.isfinite(b)).sum()), "b_dnf_only": int((np.isfinite(a) & ~np.isfinite(b)).sum())}
 
 
-def run_bench(policies: dict, keys, S=8, scen_seed=31337, tune_generations=40, conditions=CONDITIONS, v1_policies=None, log=print):
-    """policies: name -> loaded v2 policy dict (load_any_policy). Returns a JSON-able result."""
+def run_bench(policies: dict, keys, S=8, scen_seed=31337, tune_generations=40, conditions=CONDITIONS, v1_policies=None, log=print, vp=None):
+    """policies: name -> loaded v2 policy dict (load_any_policy). Returns a JSON-able result.
+    vp: the vehicle EVERY method is driven with (default VehicleParams(); e.g. reverse_a > 0 to model TMNF's brake-to-reverse).
+    A policy trained with the stuck recovery in the loop (meta config 'recover') is benchmarked with it."""
+    vp = vp or VehicleParams()
     scen = Scenarios.make(S, seed=scen_seed)
     res = {"tracks": [str(k) for k in keys], "S": S, "scen_seed": scen_seed, "conditions": list(conditions), "rows": {}, "baseline_info": {},
-           "created": time.strftime("%Y-%m-%d %H:%M:%S"), "environment": "sim"}
+           "created": time.strftime("%Y-%m-%d %H:%M:%S"), "environment": "sim", "reverse_a": float(vp.reverse_a)}
     rows = res["rows"]
     t0 = time.time()
     for ki, key in enumerate(keys):
@@ -123,15 +126,16 @@ def run_bench(policies: dict, keys, S=8, scen_seed=31337, tune_generations=40, c
                 d = rows[name][cname]
                 d["median"].append(_median(times)); d["finish"].append(float(np.isfinite(times).mean())); d["hits"].append(float(np.mean(hits)))
             for pname, pol in policies.items():
-                out = rollout_batch(pol["theta"][None], key, pol["spec"], scen, cond)
+                rc = bool(pol.get("meta", {}).get("config", {}).get("recover", False))
+                out = rollout_batch(pol["theta"][None], key, pol["spec"], scen, cond, vp=vp, recover=rc)
                 put(pname, out["time"][0], out["hits"][0])
             for lname, z in (("line_untuned", z0), ("line_tuned_on_test_track", zt)):
-                put(lname, *line_rollout(key, z, scen, cond))
-            put("line_tuned_on_test_track_keys", *line_rollout(key, zt, scen, cond, digital=True))
+                put(lname, *line_rollout(key, z, scen, cond, vp=vp))
+            put("line_tuned_on_test_track_keys", *line_rollout(key, zt, scen, cond, vp=vp, digital=True))
             if v1_policies and cname == "nominal":
                 from .nn_train import NNEvaluator
                 for vname, th in v1_policies.items():
-                    o = NNEvaluator(w, r, VehicleParams(), scen).run(th)
+                    o = NNEvaluator(w, r, vp, scen).run(th)
                     put(vname, o["time"][0], o["hits"][0])
         log(f"[{ki+1}/{len(keys)}] {w.name} done ({time.time()-t0:.0f}s)")
     summ = {}
@@ -143,8 +147,10 @@ def run_bench(policies: dict, keys, S=8, scen_seed=31337, tune_generations=40, c
                                                 "mean_hits": float(np.mean(d["hits"]))}
     res["summary"] = summ
     comps = {}
-    for pname in list(policies) + ["line_untuned"]:
-        for base in ("line_untuned", "line_tuned_on_test_track", "line_tuned_on_test_track_keys") + tuple(v1_policies or ()):
+    names = list(policies)
+    for i, pname in enumerate(names + ["line_untuned"]):
+        later = tuple(names[i + 1:]) if i < len(names) else ()        # each pair of learned policies once
+        for base in later + ("line_untuned", "line_tuned_on_test_track", "line_tuned_on_test_track_keys") + tuple(v1_policies or ()):
             if base == pname:
                 continue
             for cname in conditions:
@@ -156,7 +162,7 @@ def run_bench(policies: dict, keys, S=8, scen_seed=31337, tune_generations=40, c
 
 def render_markdown(res):
     out = ["# Neural-network benchmark (SURROGATE SIMULATOR ONLY: not Trackmania)", "",
-           f"{len(res['tracks'])} held-out test tracks x {res['S']} scenarios; created {res['created']}. Per-track median completion time; "
+           f"{len(res['tracks'])} held-out test tracks x {res['S']} scenarios; created {res['created']}; reverse gear (reverse_a) {res.get('reverse_a', 0.0)}. Per-track median completion time; "
            "'mean median' averages over tracks the method finished (>= 50% of runs). Lower is better.", ""]
     for cname in res["conditions"]:
         out += [f"## Condition: {cname}", "", "| method | tracks finished | mean finish rate | mean median (s) | mean wall-contact ticks |", "|---|---|---|---|---|"]

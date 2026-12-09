@@ -37,6 +37,8 @@ class VehicleParams:
     wall_fric: float = 0.10
     radius: float = 1.2
     understeer: float = 1.15     # front tyres saturate: commanded yaw rate is capped at understeer*mu*lat_g/u (no instant spin-outs)
+    reverse_a: float = 0.0       # brake held at (near) standstill drives backwards, as the brake key does in TMNF. 0 = off (the
+    reverse_vmax: float = 12.0   # historical behaviour: braking stops the car at 0). Values are a HYPOTHESIS, not measured in-game.
 
     CALIBRATABLE = ("a0", "vmax", "kdrag", "brake", "lat_g", "tire_c", "steer_max", "u_ref", "tau_r")
 
@@ -117,11 +119,21 @@ class BatchSim:
         a_eng = gas * P.a0 * eng * np.clip(1 - (np.abs(u) / P.vmax) ** 1.5, 0, 1)
         a_brk = brake * P.brake * np.minimum(1.0, mu * 1.1)
         a_x = np.where(air, -drag, a_eng - np.sign(u) * (a_brk + roll) - drag)
+        rev = None
+        if np.any(np.asarray(P.reverse_a) > 0):
+            # reverse gear: brake without gas at (or below) standstill accelerates backwards up to reverse_vmax
+            rev = (~air) & (brake > 0) & (gas <= 0) & (u <= 0.3)
+            a_rev = -brake * P.reverse_a * eng * np.clip(1 - np.abs(np.minimum(u, 0)) / P.reverse_vmax, 0, 1) - drag + np.where(u < 0, roll, 0.0)
+            a_x = np.where(rev, a_rev, a_x)
         lat_max = P.lat_g * mu
         a_w = np.where(air, 0.0, -np.clip(P.tire_c * w, -lat_max, lat_max))
 
         u_new = u + (a_x + r_new * w) * dt
-        u_new = np.where((~air) & (u >= 0) & (u_new < 0), 0.0, u_new)
+        stop = (~air) & (u >= 0) & (u_new < 0)
+        if rev is not None:
+            stop = stop & ~rev
+            stop = stop | ((~air) & (u < 0) & (u_new > 0) & ~rev)    # braking/coasting out of reverse also stops at 0
+        u_new = np.where(stop, 0.0, u_new)
         w_new = w + (a_w - r_new * u) * dt
 
         psi_mid = self.psi + 0.5 * r_new * dt

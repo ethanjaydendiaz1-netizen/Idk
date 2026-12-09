@@ -185,17 +185,25 @@ class NNControllerV2:
     """Single-car deployment through ANY GameInterface (via nn_policy.rollout_on_game). `hold` = game ticks per decision,
     so hold * game_tick must equal spec.decision_dt (e.g. 0.02 s: hold=2 on a 100 Hz game, hold=1 in the 50 Hz simulator)."""
 
-    def __init__(self, route: Route, theta, spec: PolicySpec, mu=None, hold=1):
+    def __init__(self, route: Route, theta, spec: PolicySpec, mu=None, hold=1, recover=False):
         self.feat, self.theta, self.spec, self.hold = RouteFeaturesV2(route, mu), np.asarray(theta, float)[None], spec, hold
+        self.recover = recover
         self.reset()
 
     def reset(self):
         self.st, self._k, self._last, self.last_cmd = RouteFeaturesV2.new_state(1), 0, Controls(), np.zeros(2)
+        self.rec = None
+        if self.recover:
+            from .recovery import Recovery
+            self.rec = Recovery(1, self.spec.decision_dt)
 
     def decide(self, st: VehicleState):
         a1 = lambda v: np.array([v], float)
         obs = self.feat.features(a1(st.x), a1(st.y), a1(st.psi), a1(st.u), a1(st.w), a1(st.r), a1(float(st.air)), self.st, self.spec)
         cmd = quantise(forward2(self.theta, obs[None], self.spec)[0], self.spec.action_mode)     # (1, 2)
+        if self.rec is not None:
+            herr = self.feat.route.heading[self.st["idx"]] - st.psi
+            cmd, _ = self.rec.apply(cmd, np.array([st.u], float), np.asarray(herr, float))
         self.st["prev"] = cmd.copy()
         self.last_cmd = cmd[0]
         return cmd[0]
@@ -236,6 +244,7 @@ def load_any_policy(path):
 def make_controller(policy: dict, route: Route, mu=None, hold=1):
     """Deployment controller for either policy format."""
     if policy["kind"] == "v2":
-        return NNControllerV2(route, policy["theta"], policy["spec"], mu=mu, hold=hold)
+        rc = bool(policy.get("meta", {}).get("config", {}).get("recover", False))
+        return NNControllerV2(route, policy["theta"], policy["spec"], mu=mu, hold=hold, recover=rc)
     from .nn_policy import NNController
     return NNController(route, policy["theta"], mu=mu, hold=hold)
