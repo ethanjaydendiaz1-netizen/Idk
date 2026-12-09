@@ -153,3 +153,13 @@ Differences are within a few parts in a thousand; every run's best epoch was 1. 
 | Linear `m-8c66b862bc25` (101k train) | 0.03503 | 0.03726 | 0.07163 |
 
 Better on the teacher, slightly worse on results. Sent to gate 3.
+
+**Gate 3: `m-8c66b862bc25` (101k train) vs champion `m-6f4d6d2f9868`.** `gate --limit nodes:5000 --sprt 0,20 --seed 3000`. SPRT accepted **H0** at 61 pairs (LLR −2.99). **Rejected.** With games in flight: 64 distinct pairs / 128 games, +36 =21 −71, score 0.363, pair interval [0.305, 0.422], Elo −97 [−143, −55], pentanomial 13/15/32/2/2.
+
+This is the most informative result of the session: **a model that fits the teacher better on held-out positions (teacher loss 0.0373 vs 0.0389) plays clearly worse.** Checked before believing it:
+- Not a sign or encoding fault: teacher loss is better, and the average piece values are sensible in order (P 160, N 349, B 413, R 586, Q 1071).
+- What changed: the champion's best validation epoch was 1, so it stayed close to material (P 117, N 315, B 337, R 506, Q 909); the new model trained 20 epochs on more data and moved far from it, with a pawn worth almost half a knight, and its result loss got worse (0.0716 vs 0.0690) while its teacher loss got better.
+- Likely cause (hypothesis, not tested): the teacher's 10,000-node score includes tactics a static piece-square evaluation cannot represent; chasing it inflates some values, which helps on the loss and hurts in search. The result-only loss moved in the same direction as playing strength in both gates 2 and 3; teacher loss did not.
+- Checked in passing: the student engine's Zobrist layout (castling keys 769–784, en passant 785–792, table 800) has no overlap or out-of-range index; one comment there is misleading and was left alone to keep the engine's hash stable across gates.
+
+Consequences: position loss alone must not select models (the gate exists for this reason and did its job); next candidates should regularise toward the champion or material (weight decay toward the start values) and track result loss.
