@@ -131,3 +131,25 @@ The trained evaluation searches about 2 plies shallower at the same nodes (finer
 `match --a catalog:stormphrax-7.0.0-avx2 --b catalog:reckless-0.9.0-avx2 --limit movetime:100 --pairs 150 --seed 303 --random-plies 8 --adjudicate` (Threads 1, Hash 16, 4 games at once on 4 cores, binaries verified against their pins). Fixed time, not fixed nodes, because the two engines count nodes differently.
 
 300 games, 150 complete and distinct pairs, 0 invalid, 0 engine failures, 217 adjudicated, 28 games/min. Stormphrax +124 =26 −150, score 0.457, pair interval [0.435, 0.478], **Elo −30 [−45, −15]**: Reckless 0.9.0 is stronger under these conditions (one thread, 100 ms per move on this CPU, 8 random opening moves). Only 26 draws: 8 random plies give unbalanced, sharp starts, so most pairs are one win each; pairing cancels the bias, and the interval is over pairs. Strength at longer time controls or more threads was not measured.
+
+## 2026-12-09 — Training round 2: λ ablation and more teacher data
+
+**λ (weight of teacher score vs game result in the target)**, linear, `ds-sf`, lr-cp 1. Blended losses are not comparable across λ (different targets), so teacher-only and result-only losses are shown:
+
+| λ | val teacher / result | test teacher / result |
+|---|---|---|
+| 0.5 | 0.03475 / 0.05937 | 0.03893 / 0.06785 |
+| 0.75 (champion) | 0.03434 / 0.05927 | 0.03873 / 0.06826 |
+| 1.0 | 0.03428 / 0.05932 | 0.03888 / 0.06875 |
+
+Differences are within a few parts in a thousand; every run's best epoch was 1. λ is not a lever at this data size; none was gated.
+
+**More data.** Labelled the remaining 49,227 Stockfish-game positions (273 s, 180 positions/s, 0 failures; one shared factory). Dataset `ds-sf-all` `5edf53f286b0`: train 100,687 / val 12,153 (96 groups) / test 13,066 (104 groups). MLPs again did not beat the linear model on validation (MLP 8: val 0.0328, MLP 32: 0.0395, linear 0.0306). On the common test split (13,066 positions; neither model trained on them):
+
+| Model | blended | teacher | result |
+|---|---|---|---|
+| Material | 0.03957 | 0.04416 | 0.06912 |
+| Champion `m-6f4d6d2f9868` (62k train) | 0.03556 | 0.03885 | 0.06897 |
+| Linear `m-8c66b862bc25` (101k train) | 0.03503 | 0.03726 | 0.07163 |
+
+Better on the teacher, slightly worse on results. Sent to gate 3.
