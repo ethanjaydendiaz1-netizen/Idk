@@ -68,3 +68,29 @@ but the suite contains 90), then made additive changes only. No existing identif
   (strict-wall condition: DNF on 1 of 2 smoke-test tracks). Only seed 1's config line had been logged; that empty folder was removed.
 * Small (16x16) nets trained from scratch on fresh random tracks barely move in 8-16 generations (digital quantisation makes
   nearby candidates drive identically); the learning unit test therefore trains a 32x32 analog net on one fixed track.
+
+## 2026-12-09 (later): robustness, shortcuts, map imperfections, Mac guide
+### Changes and why
+| where | change | why |
+|---|---|---|
+| `sim/vehicle.py` | `reverse_a`, `reverse_vmax` (default 0 = unchanged): brake at standstill reverses | TMNF's brake key reverses; recipe A's DNFs were cars stuck nose-first in walls |
+| `learning/recovery.py` (new) | hand-written stuck recovery (reverse 1 s toward the route) | gets cars out of walls; trained-with in recipe C |
+| `learning/nn_train2.py` | `recover`, `track_gen`, v3 rollout with geodesic progress, `keys_for`, `track_for3` | robustness + shortcut learning |
+| `learning/nn2.py` | features v3 (`RouteFeaturesV3`), `PolicySpec.symmetric`, matmul forward, no duplicate locate | see the map; share left/right learning; ~20% faster |
+| `learning/geofield.py` (new) | geodesic distance-to-finish through checkpoints, rays, preview | reward and perceive cuts |
+| `sim/procedural.py` | appended `random_track_v3` | training maps with gaps/infields |
+| `discovery/speed_anomaly.py` (new), CLI `speed-anomalies` | find spots with unexplained speed gains in real logs | user request: map imperfections that give speed |
+| `integration/real_run.py` | lap CSVs gain `z`, `vz` columns | classify vertical bumps |
+| `learning/nn_bench.py` | policy-vs-policy pairs, `vp` for all methods, `--reverse`, `--gen` | fair comparisons |
+| `tricks/catalog.py` | noseboost, surface imperfection, LIS entries with sources | research |
+| CLI `learn2` | `--reverse --recover --features --tracks --symmetric`, popsize default 96 -> 192 | user request: bigger population |
+| docs | `START_HERE_MAC.md`, `TM_RESEARCH.md`, LEARNING v2/v3 sections | user questions |
+
+### Results (surrogate simulator only)
+* Recipe B (harsher walls, contact_w 4): more tracks finished, but NOT less wall reliance - failed hypothesis, kept.
+* Recipe C (B + reverse + recovery): 21/21 held-out tracks finished under all five conditions (A: 13/21 under harsh walls).
+* Cut map demo: v3 takes the opening, 16.9 s vs 21.1 s for v2.
+
+### Stopped runs (recorded, not hidden)
+* Shortcut recipe S seed 0 was first started with 300 generations on 3 workers; at ~60 s/generation (5 h) it was stopped at
+  generation ~10 and restarted with 150 generations on 4 workers. No result was taken from the stopped run.

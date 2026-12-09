@@ -72,8 +72,38 @@ gear nothing in the action space gets it out. TMNF reverses when brake is held a
   recipe C trains with reverse on and the recovery in the loop. A policy's file records `recover`; deployment
   (`make_controller`, `real-run`) re-enables it automatically.
 
+**Recipe C results** (`runs/nn2/bench_C`, every method driven WITH reverse gear 8 m/s^2): C finishes **21/21** held-out tracks under
+every condition (nominal, perturbed vehicle, strict walls, harsh walls, latency); A finished 13/21 and B 12/21 under harsh walls.
+Speed on tracks all finish is unchanged (C vs A nominal +0.02 s [-0.38, +0.41]). vs the line follower tuned on each test
+track: nominal -1.12 s [-1.85, -0.29] (C faster), strict walls +1.41 s [-0.25, +3.61], harsh walls +3.76 s [+1.35, +6.70]
+(C slower: it survives harsh walls but still leans on them). Training finish rate rose from ~60-70% (B) to ~90-100% (C).
+Recipe C is the current best for real-game runs (`runs/nn2/digitalC_s0/policy.json`).
+
 Still single-seed: the differences above are between single training runs; seed-to-seed spread is not yet measured.
 
+## v3: shortcuts (simulator only) - `learning/geofield.py`, `features="v3"`, `random_track_v3`
+World records routinely leave the intended road while still crossing every checkpoint (see docs/TM_RESEARCH.md). v2 cannot:
+it is rewarded for route arclength and only sees the route. v3 changes both:
+* **Progress = geodesic**: shortest drivable ground distance to the finish through the remaining checkpoints, precomputed per
+  map (one Dijkstra per checkpoint stage, 0.04-0.4 s per map). A cut that saves 300 m is rewarded as 300 m of progress.
+* **Inputs (47)**: v2's 33 + 9 wall/void rays (-90..+90 deg, 120 m) + direction of the shortest way at the car and 8/16/32/48 m
+  along it + remaining geodesic distance, "shortcut gain" vs the route, off-route flag.
+* **Training maps** `random_track_v3`: v2 layouts + unintended connectors (road or grass/dirt) between parts of the track that are
+  close in space, and grass infields inside tight corners. ~25-40% of maps have a useful cut; some connectors skip a checkpoint
+  and are useless (the policy must learn which).
+* **Mirror-symmetric network** (`--symmetric`): exact left/right equivariance; every corner teaches its mirror image.
+
+Demo (`runs/nn2/cut_demo`, one hand-built map with a mapper mistake, trained on that map only, 60 generations): v2 finishes
+in 21.1 s along the road; **v3 finds the opening and finishes in 16.9 s** (trace passes through the gap). That shows the
+mechanism works; held-out results are in `runs/nn2/bench_S` once training finishes.
+**Limit:** v3 needs map geometry. Real TMNF maps cannot be imported yet, so v3 policies refuse real-game deployment.
+Jumps/air shortcuts, wall rides and real block physics are not in the field or the simulator.
+
+## Map imperfections - `discovery/speed_anomaly.py`, `velocity speed-anomalies`
+Scans logged real laps for spots where the car gains speed the calibrated model cannot explain, on several laps at the same
+place. Every result is a hypothesis with a trial plan (>= 8 runs over the spot vs >= 8 avoiding it). Sim test: an injected
+0.2 m/s boost is found from 6 laps without false alarms; 0.05 m/s is not. Never run on real logs yet.
+
 ## Not done
-PPO/SAC/IQN (no PyTorch code), image/lidar inputs, learned dynamics model, distillation, residual learning on a line follower,
-NN policies inside the research engine's generator/transfer, training against the real game.
+PPO/SAC/IQN (no PyTorch code), image inputs, learned dynamics model, distillation, residual learning on a line follower,
+NN policies inside the research engine's generator/transfer, map geometry import (needed for v3 in-game), training against the real game.

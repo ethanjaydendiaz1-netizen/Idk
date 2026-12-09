@@ -4,6 +4,9 @@ Autonomous racing + record-research engine for Trackmania, built as independent 
 **Honest status:** everything is implemented and tested against a *surrogate simulator*. No part has been run against the real game yet.
 The surrogate is not Trackmania physics; anything found in it is stored with `environment="sim"` and can never become a real-game fact.
 
+**New here / on a Mac?** Read `docs/START_HERE_MAC.md` (what this is - a Python program, not a web page -, how to find your Mac's
+chip, getting a Windows VM, installing TMNF + TMInterface, and the exact commands for a first real-game run).
+
 ```
 pip install -e .[dev]      # numpy + scipy (+pytest)
 python -m pytest -q        # 128 tests (90 original + 38 new), ~6 min on 1 core; `-n 4` with pytest-xdist
@@ -26,6 +29,8 @@ python -m velocity status | bench | switch
 * `python -m velocity learn2 --mode digital ...` trains a network that drives with TMNF's four keys, under domain randomisation, on fresh tracks every generation (`docs/LEARNING.md`).
 * `python -m velocity nn-bench POLICY.json` benchmarks it on held-out tracks vs per-track-tuned baselines under nominal / perturbed / strict-wall / harsh-wall / latency conditions.
 * `python -m velocity real-probe | real-calibrate | real-record | real-run | real-compare | relay`: TMNF + TMInterface + Linesight's `Python_Link.as`. **Never run against the game yet**; runbook in `docs/REAL_GAME.md` (each command has `--mock` for a dry run).
+* `python -m velocity speed-anomalies <run_dir> --route route.json`: map spots with unexplained speed gains in logged laps (hypotheses + trial plan).
+* `python -m velocity learn2 --features v3 --symmetric ...`: shortcut-capable policy (sees the map; simulator only). Research notes: `docs/TM_RESEARCH.md`.
 
 ## NEW: learned neural-network driver + Mac support
 * `python -m velocity learn` trains an MLP policy **from scratch** by evolution strategies on procedural tracks; it then drives tracks it never saw. See `docs/LEARNING.md` (results **and caveats**).

@@ -17,6 +17,19 @@
 | Learned neural-network policy (MLP trained from scratch by evolution strategies) | **tested_sim** | tests/test_learned_policy.py |
 | Procedural training tracks (corner mix, hairpins, dirt patches) | **tested_sim** | tests/test_learned_policy.py |
 | Learned policy deployed through GameInterface (same features as training) | **tested_sim** | tests/test_learned_policy.py |
+| Learned policy v2: 33 features (accel unmasked, previous action, 260 m lookahead, heading-ahead), configurable MLP | **tested_sim** | tests/test_nn2.py |
+| Digital action mode = TMNF key space (left/right/accelerate/brake), trained end to end | **tested_sim** | tests/test_nn2.py |
+| Domain randomisation: vehicle params, grip, wall friction/bounce, 1-decision latency, observation noise, reference-line and width error | **tested_sim** | tests/test_nn2.py |
+| Procedural tracks v2 + disjoint train/validation/test seed ranges; fresh tracks every generation | **tested_sim** | tests/test_nn2.py |
+| Held-out multi-condition NN benchmark (bootstrap CIs, per-test-track-tuned baselines) | **tested_sim** | tests/test_nn_bench.py |
+| Shortcut-capable learning (sim only): geodesic progress through checkpoints, wall/void rays + shortest-path features (v3), shortcut-rich procedural maps | **tested_sim** | tests/test_shortcuts_v3.py; v3 cannot run on real maps until geometry import exists |
+| Mirror-equivariant policy option (left/right corners share learning) | **tested_sim** | tests/test_shortcuts_v3.py |
+| Map-imperfection detector: spots with unexplained speed gains in logged laps (hypotheses + trial plan) | **tested_sim** | tests/test_speed_anomaly.py on simulated laps with an injected boost; never run on real logs |
+| Optional reverse gear in the simulator (brake at standstill reverses, as in TMNF; constants are a hypothesis) + hand-written stuck recovery | **tested_sim** | tests/test_reverse_recovery.py; reverse speed/accel never measured in-game |
+| TMNF backend: TMInterface 2.x + Linesight Python_Link.as protocol (client side) | **tested_sim** | tests/test_tmnf_backend.py against a MOCK plugin written from the plugin source; never run against TMInterface |
+| Real-game tooling: frame probe, reference-lap recorder, logged lap runner, real-vs-sim prediction report, TCP relay | **tested_sim** | tests/test_tmnf_backend.py, tests/test_policy_api_and_real_cli.py (mock dry runs only) |
+| Common policy interface (NN v1/v2 + line follower) -> evaluation, ranking, ChampionVault | **tested_sim** | tests/test_policy_api_and_real_cli.py |
+| NN policies inside the autonomous research engine (generated experiments, transfer) | **planned** | engine/generator/transfer still operate on line-follower vectors only |
 | Gradient-based RL (PPO / SAC / IQN) with PyTorch (incl. Apple MPS) | **planned** | VelocityEnv + reward exist; no torch code |
 | Engine runs on macOS (spawn start method, rss units, __main__ guard) | **implemented** | tests/test_learned_policy.py covers the spawn/__main__ path on LINUX only; never run on a Mac |
 | Track audit: cuts, unguarded stretches, jumps | **tested_sim** | tests/test_discovery.py |
@@ -39,4 +52,4 @@
 | GPU acceleration | **planned** | NumPy CPU only; measured by `velocity bench` |
 | ANY feature against the real Trackmania game | **planned** | no real backend has been run |
 
-Counts: implemented=2, planned=6, tested_sim=28
+Counts: implemented=2, planned=7, tested_sim=40

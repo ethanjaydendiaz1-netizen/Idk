@@ -30,3 +30,5 @@ gen  260 | train finish 100% | val finish 100% mean median  25.25s hits  39.8 | 
 gen  270 | train finish  99% | val finish 100% mean median  25.11s hits  34.0 | score   9178.8 best   9178.8 |   2284s
 gen  280 | train finish  98% | val finish 100% mean median  24.92s hits  37.9 | score   9176.5 best   9178.8 |   2353s
 gen  290 | train finish  97% | val finish 100% mean median  25.03s hits  30.1 | score   9189.0 best   9189.0 |   2420s
+gen  300 | train finish  90% | val finish 100% mean median  24.97s hits  31.2 | score   9188.6 best   9189.0 |   2485s
+saved runs/nn2/digitalC_s0/policy.json
