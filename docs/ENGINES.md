@@ -66,7 +66,7 @@ What this shows (simulator stand-in only):
   (48 candidates, 10 generations per round), and recipe C's domain randomisation already covers much of the gap (the policy
   finishes 96% of runs unadapted).
 * **Learning in the target is expensive.** The only significant gain under the severe gap came from 11,592 target laps of
-  model-free fine-tuning: about 120 hours of driving at ~37 s per lap. This is the cost profile of agents that learn
+  model-free fine-tuning: about 80 hours of driving at ~25 s per lap (more, counting restarts). This is the cost profile of agents that learn
   inside the game.
 * **Extra training is a confound.** Under the hard gap the control arm (more training in the plain simulator) gained as much
   as anything else. Any future claim that adaptation helps has to beat that control.
