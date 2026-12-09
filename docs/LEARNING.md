@@ -115,3 +115,8 @@ place. Every result is a hypothesis with a trial plan (>= 8 runs over the spot v
 ## Not done
 PPO/SAC/IQN (no PyTorch code), image inputs, learned dynamics model, distillation, residual learning on a line follower,
 NN policies inside the research engine's generator/transfer, map geometry import (needed for v3 in-game), training against the real game.
+
+## Failed hypothesis: hard-track replay (adaptive exploration)
+Replacing 1 of 4 training tracks per generation with a recently failed one did not help: nominal +0.47 s [-0.20, +1.61]
+(slower trend), harsh walls +0.97 s [-1.04, +3.30], 2 seeds per arm, with the seeds disagreeing. Details in `docs/ENGINES.md`.
+Off by default.

@@ -1,0 +1,4 @@
+baseline 0 {'nominal': (np.float64(1.0), np.float64(21.932567122630214)), 'harsh_wall': (np.float64(0.9166666666666666), np.float64(28.527488235461405))}
+baseline 1 {'nominal': (np.float64(0.9895833333333334), np.float64(21.894648480920406)), 'harsh_wall': (np.float64(0.8958333333333334), np.float64(29.094576770227608))}
+hard_replay 0 {'nominal': (np.float64(1.0), np.float64(22.521204254912462)), 'harsh_wall': (np.float64(1.0), np.float64(30.942847066576494))}
+hard_replay 1 {'nominal': (np.float64(1.0), np.float64(22.25568640979353)), 'harsh_wall': (np.float64(0.84375), np.float64(27.231301888394505))}

@@ -1,2 +1,10 @@
 gen   10 | train finish  41% | val finish  83% mean median  50.25s hits 894.6 | score   6329.7 best   6329.7 |    335s | fails: fell 0 wall 2982 stall 217 pool 24
 gen   20 | train finish  92% | val finish 100% mean median  26.53s hits  40.4 | score   9123.3 best   9123.3 |    622s | fails: fell 0 wall 1084 stall 47 pool 22
+gen   30 | train finish  99% | val finish 100% mean median  25.74s hits  39.1 | score   9149.6 best   9149.6 |    815s | fails: fell 0 wall 215 stall 40 pool 15
+gen   40 | train finish  99% | val finish 100% mean median  25.52s hits  33.5 | score   9167.4 best   9167.4 |    920s | fails: fell 0 wall 53 stall 22 pool 6
+gen   50 | train finish 100% | val finish 100% mean median  25.73s hits  40.0 | score   9148.2 best   9167.4 |   1019s | fails: fell 0 wall 219 stall 43 pool 1
+gen   60 | train finish 100% | val finish 100% mean median  25.19s hits  36.7 | score   9170.8 best   9170.8 |   1111s | fails: fell 0 wall 278 stall 16 pool 0
+gen   70 | train finish 100% | val finish 100% mean median  25.29s hits  34.8 | score   9171.6 best   9171.6 |   1190s | fails: fell 0 wall 17 stall 6 pool 0
+gen   80 | train finish 100% | val finish 100% mean median  25.72s hits  32.7 | score   9163.0 best   9171.6 |   1258s | fails: fell 0 wall 51 stall 0 pool 0
+gen   90 | train finish  81% | val finish 100% mean median  25.05s hits  34.0 | score   9180.5 best   9180.5 |   1337s | fails: fell 0 wall 261 stall 23 pool 1
+gen  100 | train finish 100% | val finish 100% mean median  25.45s hits  35.7 | score   9165.1 best   9180.5 |   1426s | fails: fell 0 wall 207 stall 72 pool 0

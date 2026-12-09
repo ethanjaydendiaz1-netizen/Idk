@@ -24,7 +24,7 @@ real game". Nothing here has run in TMNF or TM2020. Where a number is given, the
 | Segmented optimisation of track sections | yes | bruteforce works per segment; `control/sectioned.py` runs per-section controllers | see below |
 | Trajectory optimiser | yes (map-specific) | line/speed search (`optimize_route`), MPC (`control/mpc.py`), bruteforce | line follower tuned per track: 27.0 s vs untuned 29.8 s on v3 maps |
 | Experience replay | yes, as a data source for the model, and as hard-track replay | `ReplayBuffer`; `--hard-replay` in training | A/B test below |
-| Adaptive exploration | maybe | `--hard-replay N`: fresh tracks are partly replaced by recently failed ones | A/B test below |
+| Adaptive exploration | not shown (A/B: no gain) | `--hard-replay N`: fresh tracks are partly replaced by recently failed ones | A/B test below |
 | Failure analyzer | yes (cheap, informative) | per-generation counts: fell / stuck on wall / stalled (`hist[...]["failures"]`); `research/mistakes.py` for time loss by section | logged in every training run since this change |
 | Track understanding | yes | geodesic field + rays (`geofield.py`), shortcut lab, audit | recipe S did not beat C yet (failed hypothesis, LEARNING.md) |
 | Specialised driving improvements (drift, etc.) | not in this simulator | `tricks/catalog.py` lists them; the 2.5D simulator cannot represent them | speed drifting: proven unlearnable here (LEARNING.md) |
@@ -129,3 +129,19 @@ C minus edition, negative = C faster:
 No detectable difference. That is expected, because the TMNF edition uses recipe C's own settings. Recipe C stays the TMNF
 reference policy. Both beat the untuned and the per-track-tuned line followers under nominal, perturbed and latency
 conditions. Both lose to the per-track-tuned follower on harsh walls, which is a known open weakness.
+
+## Adaptive exploration A/B: hard-track replay (`runs/experiments/hard_replay/`)
+Recipe-C settings, 100 generations, population 48, 4 tracks per generation, 2 seeds per arm, equal budget. In the
+`hard_replay` arm, 1 of the 4 tracks each generation is drawn from a pool of recently failed training tracks. Evaluation:
+12 held-out tracks x 8 scenarios. Paired over tracks, hard_replay minus baseline, negative = hard_replay faster:
+
+| condition | seed 0 | seed 1 | both seeds averaged | finish rate baseline (s0/s1) / hard_replay (s0/s1) |
+|---|---|---|---|---|
+| nominal | +0.59 [-0.19, +1.86] | +0.36 [-0.38, +1.42] | +0.47 [-0.20, +1.61] | 100/99% / 100/100% |
+| harsh walls (friction 0.9) | +3.06 [+0.28, +6.15] | -0.72 [-3.59, +1.99] | +0.97 [-1.04, +3.30] | 92/90% / 100/84% |
+
+**Verdict: failed hypothesis.** No gain was shown, the nominal trend is slightly slower, and the two seeds disagree on harsh
+walls. One seed finished every harsh-wall run, but the other got worse, so the finish rate does not reliably improve either.
+`--hard-replay` stays off by default and is kept for later experiments. The failure analyzer works: it counts wall hits,
+stalls and falls during training. Its finding is that failures on these generated tracks are almost all wall contact, which
+the ordinary domain randomisation already covers.

@@ -114,3 +114,7 @@ but the suite contains 90), then made additive changes only. No existing identif
   detection from "assumed countdown" to "first motion": the first version was 0.2-0.35 s short). Recipe C drove 2/2 mock laps
   through `real-run --game tm2020` (32.0 s and 33.4 s; real-time jitter makes laps differ).
 * Shortcut lab statuses on 6 maps (first version): see LEARNING.md "Shortcut lab".
+
+## Edition benchmarks and hard-replay A/B (simulator only)
+- TM2020 edition policy beats recipe C under TM2020 conditions (-0.86 s [-1.34, -0.42]); TMNF edition equals recipe C.
+- Hard-track replay A/B: no gain (failed hypothesis, recorded); `--hard-replay` stays off by default.
