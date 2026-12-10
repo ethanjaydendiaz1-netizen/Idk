@@ -110,6 +110,38 @@ its own constants and states them. All are in `src/sim/config.js`.
   axis-aligned wall rectangles, including corner hits.
 - Own bullets can hit the owner once they have left the barrel.
 
+## 7. Follow-up: speeds, turn rate and reload (second research pass)
+
+Searched for the live game's numeric constants (client code quoted in
+userscripts, clones, wikis). Findings:
+
+- **Movement model — verified from the live client code** (quoted in a
+  userscript that patches `Tank.update`): every update the game sets the Box2D
+  body's linear velocity to `speed` along the heading and its angular velocity
+  to `rotationSpeed`. So there is **no acceleration**: a tank is at full speed
+  (or stopped) the instant a key changes, and turning is a constant angular
+  velocity. A `locked` flag zeroes both (used e.g. after a laser shot). Our
+  simulator matches this model exactly.
+- **Tank size:** a userscript falls back to `Constants.TANK.WIDTH/HEIGHT` of
+  32 × 40 px when reading the live game. *(1 source)*
+- **Numeric speed / turn rate / bullet speed:** not published anywhere we could
+  read. The constants live in the game's minified client and were not quoted
+  in any source. **Unknown**, kept as parameters.
+- **Reload (time between shots):** no official value. One open-source clone
+  uses 200 ms between bullets; ours uses 100 ms. *(clone only)*
+- **Bullet lifetime:** clones use 15 s and 20 s; a TT2 page says 7–8 s.
+  **Unknown**; we keep 8 s.
+
+How to calibrate to the real game: in a local game, time how long a tank
+takes to drive across N maze cells and to turn 360°, and how far a bullet
+travels in one second, then set `tankSpeed`, `tankTurnRate`, `bulletSpeed` in
+`src/sim/config.js` (in cell units: our cell is 60). Every system in the agent
+reads these from the config, so nothing else changes.
+
+Additional sources: Greasy Fork "Classic Mouse" (patches `Tank.update`),
+"TT Team Markers" (tank size constants), ethanbaker/tank-trouble (200 ms
+reload), pbsinclair42/TankTrouble (15 s lifetime), tickle.io Tank Trouble page.
+
 ## Sources
 
 - Tustvold, "TankTrouble Single Player AI", Subterranean Software (2014) — https://www.subterraneansoftware.com/tanktrouble-single-player-ai/

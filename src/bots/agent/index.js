@@ -15,6 +15,7 @@ export const DEFAULT_PARAMS = Object.freeze({
   horizon: 60, tail: 30, k1: [3, 8, 16, 28, 45],
   comfort: 10, wClear: 0.6, safety: 1.0, wTail: 3000, wMove: 0.15, wSwitch: 3,
   wOpen: 15, emergencySamples: 250,
+  refineAbove: 2000, beam: 8, k2: [6, 14, 26],
   // tactics
   tacticsEvery: 12, standoff: 130, retreatDist: 260, hysteresis: 1.2, powerupGain: 1.6,
   wGoal: 1.0, wExposureAttack: 20, wExposureRetreat: 70, wExposurePowerup: 35,

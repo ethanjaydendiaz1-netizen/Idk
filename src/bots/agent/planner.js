@@ -86,8 +86,10 @@ export class Planner {
 
     // 2. Candidates.
     let best = null;
+    const pool = [];
     const consider = (i1, k1, i2) => {
       const r = this.evaluate(ctx, i1, k1, i2);
+      pool.push(r);
       if (!best || r.cost < best.cost) best = r;
     };
     for (let i1 = 0; i1 < CONTROLS.length; i1++) {
@@ -99,7 +101,31 @@ export class Planner {
     if (this.prev && this.prev.k1 > 1) consider(this.prev.i1, this.prev.k1 - 1, this.prev.i2);
     else if (this.prev) consider(this.prev.i2, this.K1[0], this.prev.i2);
 
-    // 3. Emergency: no collision-free candidate → wider random search.
+    // 3. Danger → beam refinement: extend the best few two-step plans with a
+    // third step (a2 held for k2, then a3). This expresses manoeuvres such as
+    // "back off, turn, then sprint" that two steps cannot.
+    if (best.cost >= P.refineAbove) {
+      pool.sort((a, b) => a.cost - b.cost);
+      const seen = new Set();
+      let used = 0;
+      for (const r of pool) {
+        const key = r.i1 * 100 + r.k1 * 10 + r.i2;
+        if (seen.has(key)) continue;
+        seen.add(key);
+        for (const k2 of P.k2) {
+          const t2 = r.k1 + k2;
+          if (t2 >= H) continue;
+          for (let i3 = 0; i3 < CONTROLS.length; i3++) {
+            if (i3 === r.i2) continue;
+            const c = this.evaluate(ctx, r.i1, r.k1, r.i2, (k) => (k <= t2 ? CONTROLS[r.i2] : CONTROLS[i3]));
+            if (c.cost < best.cost) best = { ...c, tail: [r.i2, t2, i3] };
+          }
+        }
+        if (++used >= P.beam) break;
+      }
+    }
+
+    // 4. Emergency: no collision-free candidate → wider random search.
     if (best.cost >= C_COLL && ctx.rng) {
       const extra = this.emergency(ctx, best);
       if (extra && extra.cost < best.cost) best = extra;

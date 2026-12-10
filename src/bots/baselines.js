@@ -104,24 +104,29 @@ export class LegacyBot {
     return IDLE;                                                   // 6. loiter
   }
 
+  // Raycast with up to `bounces` reflections: 'enemy', 'self' or null.
+  rayResult(world, me, e, ang) {
+    const cfg = world.cfg, R = cfg.tankRadius, r = cfg.bulletRadius;
+    const p = { x: me.x, y: me.y, vx: Math.cos(ang), vy: Math.sin(ang) };
+    let result = null, nseg = 0;
+    advanceBouncing(p, cfg.bulletSpeed * cfg.bulletLife, world.walls, r, this.bounces, (x0, y0, x1, y1) => {
+      if (result) return;
+      const hitE = segPointDist2(x0, y0, x1, y1, e.x, e.y) < (R + r) ** 2;
+      // the "self box": a square with side = diagonal ≈ circle of R·√2
+      const hitSelf = nseg > 0 && segPointDist2(x0, y0, x1, y1, me.x, me.y) < (R * 1.42 + r) ** 2;
+      if (hitSelf) result = 'self';
+      else if (hitE) result = 'enemy';
+      nseg++;
+    });
+    return result;
+  }
+
   // 23 rays over a 230° arc in front, up to `bounces` reflections.
   findShot(world, me, e) {
-    const cfg = world.cfg, R = cfg.tankRadius, r = cfg.bulletRadius;
-    const range = cfg.bulletSpeed * cfg.bulletLife;
     let best = null;
     for (let i = 0; i < 23; i++) {
       const ang = me.a + (-115 + (i * 230) / 22) * Math.PI / 180;
-      const p = { x: me.x, y: me.y, vx: Math.cos(ang), vy: Math.sin(ang) };
-      let result = null, nseg = 0;
-      advanceBouncing(p, range, world.walls, r, this.bounces, (x0, y0, x1, y1) => {
-        if (result) return;
-        const hitE = segPointDist2(x0, y0, x1, y1, e.x, e.y) < (R + r) ** 2;
-        // the "self box": a square with side = diagonal ≈ circle of R·√2
-        const hitSelf = nseg > 0 && segPointDist2(x0, y0, x1, y1, me.x, me.y) < (R * 1.42 + r) ** 2;
-        if (hitSelf) result = 'self';
-        else if (hitE) result = 'enemy';
-        nseg++;
-      });
+      const result = this.rayResult(world, me, e, ang);
       if (result === 'enemy') {
         const d = Math.abs(angleWrap(ang - me.a));
         if (!best || d < best.d) best = { ang, d };
@@ -132,10 +137,17 @@ export class LegacyBot {
 
   shoot(world, me, e) {
     if (world.time - this.lastFire < this.refire || !world.canFire(me)) { this.aim = null; return null; }
-    const shot = this.findShot(world, me, e);
-    if (!shot) { this.aim = null; return null; }
-    let target = shot.ang;
-    if (this.aim === null && this.rng.next() < this.missChance) target += this.rng.range(-0.15, 0.15);
+    // Keep a committed aim angle while it still hits; the original rotates
+    // instantly, so with finite turning we must not re-pick from a fan that
+    // moves with our own heading (that made the port oscillate).
+    let target = null;
+    if (this.aim !== null && this.rayResult(world, me, e, this.aim) === 'enemy') target = this.aim;
+    else {
+      const shot = this.findShot(world, me, e);
+      if (!shot) { this.aim = null; return null; }
+      target = shot.ang;
+      if (this.rng.next() < this.missChance) target += this.rng.range(-0.15, 0.15);
+    }
     this.aim = target;
     const d = angleWrap(target - me.a);
     // Turning moves in steps of turnRate·dt (0.06 rad); fire at the nearest
