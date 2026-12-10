@@ -17,9 +17,11 @@ export interface Contribution {
   error: string;
   duty: number;
   whileHidden: boolean;
+  /** Public name to credit, as typed; empty means anonymous. Not remembered after the tab closes. */
+  creditName: string;
 }
 
-let state: Contribution = { phase: 'off', pausedByYou: false, pausedHidden: false, activity: '', job: null, accepted: 0, rejected: 0, log: [], error: '', duty: 1, whileHidden: false };
+let state: Contribution = { phase: 'off', pausedByYou: false, pausedHidden: false, activity: '', job: null, accepted: 0, rejected: 0, log: [], error: '', duty: 1, whileHidden: false, creditName: '' };
 const listeners = new Set<() => void>();
 const set = (patch: Partial<Contribution>) => { state = { ...state, ...patch }; for (const fn of listeners) fn(); };
 export const useContribution = () => useSyncExternalStore(fn => { listeners.add(fn); return () => { listeners.delete(fn); }; }, () => state);
@@ -31,6 +33,9 @@ const applyVisibility = () => control.set('hidden', !state.whileHidden && docume
 document.addEventListener('visibilitychange', applyVisibility);
 
 export const setDuty = (duty: number) => set({ duty });
+export const setCreditName = (creditName: string) => set({ creditName });
+/** This tab's worker identity, if it has registered, so the page can ask the server for its own credit. */
+export const currentIdentity = () => identity.load();
 export const setWhileHidden = (whileHidden: boolean) => { set({ whileHidden }); applyVisibility(); };
 export const pause = () => control.set('user', true);
 export const resume = () => control.set('user', false);
@@ -100,7 +105,7 @@ export async function start() {
     set({ phase: 'on', activity: 'Registering this tab' });
     await runContributor({
       server: location.origin, kind: 'browser', buildIds, loadEngine: load, signal: abort.signal, control, identity,
-      duty: () => state.duty, onEvent: describe,
+      duty: () => state.duty, onEvent: describe, ...(state.creditName.trim() ? { creditName: state.creditName.trim() } : {}),
       environment: { userAgentFamily: family(), threads: 1, crossOriginIsolated },
     });
     if (!abort.signal.aborted) set({ error: 'This browser could not run any of the engines, so it stopped.' });

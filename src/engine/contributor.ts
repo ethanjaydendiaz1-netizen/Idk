@@ -69,6 +69,8 @@ export interface ContributorOptions {
   onEvent?(e: WorkerEvent): void;
   /** Stop as soon as the server has no job, instead of waiting for more. */
   drain?: boolean;
+  /** Optional public name to credit this worker's games under. Sent only when registering a new worker. */
+  creditName?: string;
   maxJobs?: number;
   fetch?: typeof fetch;
   /** Pausing stops the current search, returns that job and claims nothing until resumed. */
@@ -143,7 +145,7 @@ export async function runContributor(o: ContributorOptions): Promise<{ accepted:
         if (me && me.expiresAt > Date.now()) { become(await call('/workers/renew', {})); return; }
         become(null);
         become(await call('/workers/register', { kind: o.kind, buildsSupported: [...supported], crossOriginIsolated: o.environment.crossOriginIsolated, threads: o.environment.threads,
-          slots, maxThreads: capacity.maxThreads, maxHashMb: capacity.maxHashMb }));
+          slots, maxThreads: capacity.maxThreads, maxHashMb: capacity.maxHashMb, ...(o.creditName ? { creditName: o.creditName } : {}) }));
         emit({ type: 'registered', workerId: me!.workerId });
       } finally { registering = null; }
     })();

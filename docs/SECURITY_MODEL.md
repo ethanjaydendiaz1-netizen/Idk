@@ -49,7 +49,7 @@ Only `accepted` results feed statistics. Accepted does not mean correct chess; i
 "Signed or verifiable releases" in v1 means: pinned dependency lockfile, committed engine hashes, build id shown in the UI and recorded on results. Cryptographic release signing is **not** implemented in v1 and matters mainly for the future desktop worker.
 
 ## Privacy
-Stored per worker: random id, kind, supported builds, thread count, counters, timestamps. IP addresses are used for rate limiting and are not written to the database (Cloudflare processes them regardless). No fingerprinting, precise location or hardware identifiers. Public views show aggregates only.
+Stored per worker: random id, kind, supported builds, thread count, counters, timestamps. If the contributor types one, a public credit name (2–32 letters, digits, spaces, dots, dashes, underscores); it is shown on the Contribute page and is not verified, so anyone can use any name. IP addresses are used for rate limiting and are not written to the database (Cloudflare processes them regardless). No fingerprinting, precise location or hardware identifiers. Public views show aggregates only.
 
 ## Consent and resource limits
 Nothing computes, downloads or registers until the visitor presses Start. The page, or a bar on every other page, shows the state with Pause and Stop. Pause returns the job and claims nothing; Stop also terminates the engine. CPU preference is a rest between searches (a browser cannot cap CPU inside a running search). One engine thread; pauses when the tab is hidden unless the visitor opts to continue. Consent and these preferences are not remembered.

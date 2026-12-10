@@ -10,7 +10,7 @@ import { api, Board, CreateForm, Field, Loaded, Status, useLoad, when } from './
 export interface Experiment { id: string; kind: keyof typeof KINDS; name: string; description: string; researchQuestion: string; status: string; configHash: string; seed: number | null; createdAt: number }
 interface Build { id: string; engine: string; version: string; label: string; status: string }
 interface Detail extends Experiment {
-  config: { positions: string[]; games: number; randomPlies?: number; multipv?: number; replicas?: number; compare?: boolean; resources?: { threads: number; hashMb: number }; sprt?: { elo0: number; elo1: number; alpha: number; beta: number } }; missing: string[]; logs: { at: number; event: string; detail: string }[];
+  config: { positions: string[]; games: number; randomPlies?: number; confirm?: { factor: number }; author?: string; confirmationOf?: string; multipv?: number; replicas?: number; compare?: boolean; resources?: { threads: number; hashMb: number }; sprt?: { elo0: number; elo1: number; alpha: number; beta: number } }; missing: string[]; logs: { at: number; event: string; detail: string }[];
   engines: { slot: number; buildId: string; engine: string; version: string; label: string; buildStatus: string; limit: { type: string; value: number } }[];
 }
 
@@ -23,7 +23,7 @@ export const ExperimentTable = ({ items }: { items: Experiment[] }) => (
 
 function ExperimentForm() {
   const builds = useLoad<{ items: Build[] }>('/builds');
-  const [f, set] = useState({ kind: 'analysis', name: '', researchQuestion: '', description: '', positions: '', games: '10', seed: '', limitType: 'nodes', limitValue: '500000', multipv: '1', replicas: '1', threads: '1', hashMb: '16', compare: false, sprt: false, elo0: '0', elo1: '5', alpha: '0.05', beta: '0.05', randomPlies: '0' });
+  const [f, set] = useState({ kind: 'analysis', name: '', researchQuestion: '', description: '', positions: '', games: '10', seed: '', limitType: 'nodes', limitValue: '500000', multipv: '1', replicas: '1', threads: '1', hashMb: '16', compare: false, sprt: false, elo0: '0', elo1: '5', alpha: '0.05', beta: '0.05', randomPlies: '0', confirm: '0', author: '' });
   const [selected, setSelected] = useState<string[]>([]);
   const [sides, setSides] = useState([{ buildId: '', value: '20000' }, { buildId: '', value: '40000' }]);
   const match = f.kind === 'match';
@@ -41,6 +41,7 @@ function ExperimentForm() {
     compare, resources: { threads: Number(f.threads), hashMb: Number(f.hashMb) },
     ...(match && Number(f.randomPlies) > 0 ? { randomPlies: Number(f.randomPlies) } : {}),
     ...(match && f.sprt ? { sprt: { elo0: Number(f.elo0), elo1: Number(f.elo1), alpha: Number(f.alpha), beta: Number(f.beta) } } : {}),
+    ...(match && f.sprt && Number(f.confirm) > 0 ? { confirm: { factor: Number(f.confirm) }, ...(f.author.trim() ? { author: f.author.trim() } : {}) } : {}),
   });
   return (
     <CreateForm path="/experiments" body={body} submit="Save experiment" onDone={r => { location.hash = `#/experiments/${r.id}`; }}>
@@ -81,6 +82,8 @@ function ExperimentForm() {
         <Field label="Error rate alpha" hint="Chance of calling A better when it is only as good as H0 says."><input type="number" step="any" min={0.001} max={0.25} required {...bind('alpha')} /></Field>
         <Field label="Error rate beta" hint="Chance of missing an advantage as large as H1."><input type="number" step="any" min={0.001} max={0.25} required {...bind('beta')} /></Field>
         <p className="muted wide">Needs at least 16 games. The test looks at whole pairs of games and decides nothing before 8 pairs. When it decides, the games not yet played are cancelled. Games that are played are kept, and the Elo estimate shown for an early stop is not corrected for stopping.</p>
+        <Field label="If A wins, confirm at a larger budget" hint="Two-stage testing, as fishtest does it. When this test accepts H1, a confirmation match starts by itself with every limit multiplied by this, the same test and a new seed (new openings when random moves are on; given positions are reused). If that also accepts H1, it is listed as a breakthrough on the Contribute page."><select {...bind('confirm')}><option value="0">No confirmation</option>{[2, 4, 8].map(n => <option key={n} value={n}>×{n}</option>)}</select></Field>
+        {Number(f.confirm) > 0 && <Field label="Proposed by (optional)" hint="Shown with the breakthrough. Not verified."><input maxLength={80} {...bind('author')} /></Field>}
       </>}
       {match && <Field label="Random moves after each opening" hint="0 to 8. Fixed by the seed, so the match can be repeated. Makes every pair a different game, so more games add information; a random move may unbalance a position, which the colour swap cancels."><select {...bind('randomPlies')}>{[0, 1, 2, 3, 4, 5, 6, 7, 8].map(n => <option key={n}>{n}</option>)}</select></Field>}
       {match && <Field label="Opening positions (optional)" wide hint={`One FEN per line. Leave empty to use ${OPENINGS.length} built-in openings.`}><textarea rows={3} className="mono" spellCheck={false} {...bind('positions')} /></Field>}
@@ -174,6 +177,8 @@ export function ExperimentDetail({ id, admin }: { id: string; admin: boolean }) 
             <dt>Configuration hash</dt><dd><code>{x.configHash}</code></dd><dt>Random seed</dt><dd>{x.seed ?? 'None'}</dd>
             <dt>Per search</dt><dd>{x.config.resources?.threads ?? 1} thread{(x.config.resources?.threads ?? 1) === 1 ? '' : 's'}, {x.config.resources?.hashMb ?? 16} MB hash{(x.config.resources?.threads ?? 1) > 1 ? '. More than one thread is not repeatable, so replicas of these searches are never compared.' : ''}</dd>
             {x.kind === 'analysis' ? <><dt>Lines per position</dt><dd>{x.config.multipv ?? 1}</dd><dt>Independent runs</dt><dd>{x.config.replicas ?? 1}</dd></> : <><dt>Games</dt><dd>{x.config.games}{x.config.sprt && ` at most; stops early under a sequential test (H0: ${x.config.sprt.elo0} Elo, H1: ${x.config.sprt.elo1} Elo, alpha ${x.config.sprt.alpha}, beta ${x.config.sprt.beta})`}</dd><dt>Openings</dt><dd>{x.config.positions.length ? `${x.config.positions.length} given positions` : 'Built-in set'}, order fixed by the seed ({x.seed ?? 0}){x.config.randomPlies ? `, then ${x.config.randomPlies} random moves per pair` : ''}</dd></>}
+            {x.config.confirm && <><dt>Two-stage test</dt><dd>If A wins, a confirmation match starts automatically with every limit ×{x.config.confirm.factor}{x.config.author ? `. Proposed by ${x.config.author}` : ''}</dd></>}
+            {x.config.confirmationOf && <><dt>Confirms</dt><dd><a href={`#/experiments/${x.config.confirmationOf}`}>{x.config.confirmationOf}</a> (started automatically){x.config.author ? `. Proposed by ${x.config.author}` : ''}</dd></>}
           </dl>
           <h2>Engines</h2>
           {x.engines.length === 0 ? <p className="muted">None selected.</p> : <div className="scroll"><table>
