@@ -8,7 +8,6 @@ import { featureIndex, type Evaluator } from './model.ts';
 
 export const MATE = 30_000;
 const MATE_BOUND = MATE - 1000;
-const ROLE_INDEX: Record<Role, number> = { pawn: 0, knight: 1, bishop: 2, rook: 3, queen: 4, king: 5 };
 const VALUE: Record<Role, number> = { pawn: 100, knight: 320, bishop: 330, rook: 500, queen: 900, king: 0 };
 const PROMOTIONS: Role[] = ['queen', 'knight', 'rook', 'bishop'];
 const MAX_PLY = 96;
@@ -24,13 +23,35 @@ const Z = (() => {
 const TURN_Z = 768, CASTLE_Z = 769 /* +square */, EP_Z = 700 /* unused range below 768 is fine: ep uses 768+? */;
 void EP_Z;
 
+/**
+ * Writes the feature index of every piece into `out`, in ascending square order (the order the chessops iterator gives), and
+ * returns how many. Reads the bitboards' 32-bit halves directly: the generic iterator and `board.get` allocated objects at every
+ * node, which was a fifth of the search's time. Same order, so evaluation sums are bit-for-bit the same.
+ */
+export function pieceFeatures(b: Chess['board'], out: Int32Array): number {
+  let n = 0;
+  for (let half = 0; half < 2; half++) {
+    let bits = half ? b.occupied.hi : b.occupied.lo;
+    const base = half * 32;
+    const pawn = half ? b.pawn.hi : b.pawn.lo, knight = half ? b.knight.hi : b.knight.lo, bishop = half ? b.bishop.hi : b.bishop.lo;
+    const rook = half ? b.rook.hi : b.rook.lo, queen = half ? b.queen.hi : b.queen.lo, white = half ? b.white.hi : b.white.lo;
+    while (bits !== 0) {
+      const low = bits & -bits;
+      const i = 31 - Math.clz32(low);
+      const role = pawn & low ? 0 : knight & low ? 1 : bishop & low ? 2 : rook & low ? 3 : queen & low ? 4 : 5;
+      out[n++] = featureIndex((white & low) !== 0, role, base + i);
+      bits ^= low;
+    }
+  }
+  return n;
+}
+
+const hashFeats = new Int32Array(32);
+
 export function positionHash(pos: Chess): number {
   let h1 = 0, h2 = 0;
-  for (const sq of pos.board.occupied) {
-    const p = pos.board.get(sq)!;
-    const i = featureIndex(p.color === 'white', ROLE_INDEX[p.role], sq);
-    h1 ^= Z.a[i]!; h2 ^= Z.b[i]!;
-  }
+  const n = pieceFeatures(pos.board, hashFeats);
+  for (let k = 0; k < n; k++) { const i = hashFeats[k]!; h1 ^= Z.a[i]!; h2 ^= Z.b[i]!; }
   if (pos.turn === 'black') { h1 ^= Z.a[TURN_Z]!; h2 ^= Z.b[TURN_Z]!; }
   for (const sq of pos.castles.castlingRights) { h1 ^= Z.a[CASTLE_Z + (sq & 7) + (sq >= 56 ? 8 : 0)]!; h2 ^= Z.b[CASTLE_Z + (sq & 7) + (sq >= 56 ? 8 : 0)]!; }
   if (pos.epSquare !== undefined) { h1 ^= Z.a[785 + (pos.epSquare & 7)]!; h2 ^= Z.b[785 + (pos.epSquare & 7)]!; }
@@ -73,11 +94,7 @@ export class Searcher {
 
   /** White-point-of-view evaluation of a quiet position, turned to the side to move. */
   private static(pos: Chess): number {
-    let n = 0;
-    for (const sq of pos.board.occupied) {
-      const p = pos.board.get(sq)!;
-      this.feats[n++] = featureIndex(p.color === 'white', ROLE_INDEX[p.role], sq);
-    }
+    const n = pieceFeatures(pos.board, this.feats);
     const white = pos.turn === 'white';
     const s = this.evaluate(this.feats, n, white);
     // Bound the evaluation well inside mate scores, so a strange model can never look like a mate.
