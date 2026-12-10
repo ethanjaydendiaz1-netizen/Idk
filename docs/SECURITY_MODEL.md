@@ -51,6 +51,8 @@ Only `accepted` results feed statistics. Accepted does not mean correct chess; i
 ## Privacy
 Stored per worker: random id, kind, supported builds, thread count, counters, timestamps. If the contributor types one, a public credit name (2–32 letters, digits, spaces, dots, dashes, underscores); it is shown on the Contribute page and is not verified, so anyone can use any name. IP addresses are used for rate limiting and are not written to the database (Cloudflare processes them regardless). No fingerprinting, precise location or hardware identifiers. Public views show aggregates only.
 
+Proposals (milestone 12): a public form stores a title, an optional unverified name, an optional description, a repository address restricted to https on github.com, gitlab.com or codeberg.org, and a commit id. The server never fetches or builds it; links to it open in a new tab with `noopener noreferrer nofollow`. A change runs on contributors' devices only after an administrator builds and approves it, exactly like any other build. Submission needs this site's Origin, is limited to 5 a minute per address, and is refused while 300 are waiting.
+
 ## Consent and resource limits
 Nothing computes, downloads or registers until the visitor presses Start. The page, or a bar on every other page, shows the state with Pause and Stop. Pause returns the job and claims nothing; Stop also terminates the engine. CPU preference is a rest between searches (a browser cannot cap CPU inside a running search). One engine thread; pauses when the tab is hidden unless the visitor opts to continue. Consent and these preferences are not remembered.
 

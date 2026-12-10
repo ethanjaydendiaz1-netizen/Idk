@@ -6,10 +6,11 @@ import * as reg from './registry.ts';
 import * as ds from './datasets.ts';
 import * as lib from './library.ts';
 import * as bt from './breakthroughs.ts';
+import * as pr from './proposals.ts';
 // Replaced at build time with the bundled interface, so deployment is a single file.
 import { APP_CSS, APP_HTML, APP_JS } from 'virtual:assets';
 
-const SCHEMA_VERSION = 8;
+const SCHEMA_VERSION = 9;
 const ID = '([a-z]+_[a-f0-9]+)';
 type Handler = (req: Request, env: Env, url: URL, id: string) => Promise<Response>;
 const routes: [method: string, path: RegExp, admin: boolean, handler: Handler][] = [
@@ -47,6 +48,13 @@ const routes: [method: string, path: RegExp, admin: boolean, handler: Handler][]
   ['GET', new RegExp(`^/resources/${ID}/versions/([a-z]+_[a-f0-9]+)/download$`), false, (r, env, u) => lib.download(r, env, u.pathname.split('/')[3]!, u.pathname.split('/')[5]!)],
   ['GET', /^\/breakthroughs$/, false, (_r, env) => bt.listBreakthroughs(env)],
   ['GET', /^\/contributors$/, false, (_r, env) => bt.leaderboard(env)],
+  ['GET', /^\/mainline$/, false, (_r, env) => pr.listMainline(env)],
+  ['POST', /^\/mainline$/, true, (r, env) => pr.setMainline(r, env)],
+  ['GET', /^\/proposals$/, false, (_r, env) => pr.listProposals(env)],
+  // Public write: checks Origin and an address rate limit itself, and stores text only.
+  ['POST', /^\/proposals$/, false, (r, env) => pr.submitProposal(r, env)],
+  ['POST', new RegExp(`^/proposals/${ID}/test$`), true, (r, env, _u, id) => pr.linkTest(r, env, id)],
+  ['POST', new RegExp(`^/proposals/${ID}/reject$`), true, (r, env, _u, id) => pr.rejectProposal(r, env, id)],
   ['GET', new RegExp(`^/jobs/${ID}(?:/status)?$`), false, (_r, env, _u, id) => co.getJob(env, id)],
   ['POST', new RegExp(`^/jobs/${ID}/cancel$`), true, (_r, env, _u, id) => co.cancelJob(env, id)],
   // Worker routes authenticate with bearer tokens inside the handlers (no cookies, so no CSRF surface).

@@ -25,7 +25,7 @@ afterAll(() => { srv?.stop(); remove(dir); });
 describe('API against the built worker and a local D1', () => {
   it('reports health', async () => {
     const r = await call('/health');
-    expect(r.status).toBe(200); expect(r.body).toMatchObject({ status: 'ok', schemaVersion: 8 });
+    expect(r.status).toBe(200); expect(r.body).toMatchObject({ status: 'ok', schemaVersion: 9 });
     expect(r.headers.get('cross-origin-embedder-policy')).toBe('require-corp');
   });
   it('starts empty, with no invented figures', async () => expect((await call('/overview')).body).toMatchObject({ engines: 0, experiments: 0, recentExperiments: [] }));

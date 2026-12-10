@@ -9,6 +9,7 @@ import { canonicalJson, experimentInput, type ExperimentInput } from '../shared/
 import { matchStats, type GameRow } from '../shared/stats.ts';
 import { checkEngines, experimentHash } from './registry.ts';
 import { ApiError, json, newId, sha256, type Env } from './http.ts';
+import { proposalDecided } from './proposals.ts';
 
 type Row = Record<string, any>;
 /** Shown as a "major" breakthrough when the confirmation's 95% interval lies entirely above this many Elo. A label, not a gate. */
@@ -28,13 +29,19 @@ export async function afterDecision(env: Env, experimentId: string, verdict: str
     if (!x) return;
     const config = JSON.parse(x.config) as ExperimentInput & { confirmationOf?: string };
     if (config.confirmationOf) {
-      if (verdict === 'h1') await recordBreakthrough(env, config.confirmationOf, experimentId, config);
-      else await env.DB.batch([
-        logLine(env, experimentId, 'confirmation.failed', `Not confirmed (${verdict}); no breakthrough is recorded.`),
-        logLine(env, config.confirmationOf, 'confirmation.failed', `Confirmation ${experimentId} did not confirm (${verdict}).`),
-      ]);
+      if (verdict === 'h1') {
+        await recordBreakthrough(env, config.confirmationOf, experimentId, config);
+        await proposalDecided(env, config.confirmationOf, 'passed', `Confirmed by ${experimentId}.`);
+      } else {
+        await env.DB.batch([
+          logLine(env, experimentId, 'confirmation.failed', `Not confirmed (${verdict}); no breakthrough is recorded.`),
+          logLine(env, config.confirmationOf, 'confirmation.failed', `Confirmation ${experimentId} did not confirm (${verdict}).`),
+        ]);
+        await proposalDecided(env, config.confirmationOf, 'failed', `The screening passed, but the confirmation ${experimentId} did not (${verdict}).`);
+      }
       return;
     }
+    if (verdict !== 'h1') await proposalDecided(env, experimentId, 'failed', `The screening match did not pass (${verdict}).`);
     if (!config.confirm || verdict !== 'h1') return;
     await startConfirmation(env, experimentId, x.name, config, start);
   } catch (e) {
@@ -87,7 +94,8 @@ async function recordBreakthrough(env: Env, screeningId: string, confirmationId:
   const elo = stats.elo;
   await env.DB.batch([
     env.DB.prepare(`INSERT OR IGNORE INTO breakthroughs(id,screening_id,confirmation_id,candidate_build_id,base_build_id,author,elo,elo_low,elo_high,pairs,games,created_at)
-      VALUES(?,?,?,?,?,?,?,?,?,?,?,?)`).bind(id, screeningId, confirmationId, slots[0]!.build_id, slots[1]!.build_id, config.author ?? null,
+      VALUES(?,?,?,?,?,COALESCE(?,(SELECT author FROM proposals WHERE screening_id=?)),?,?,?,?,?,?)`)
+      .bind(id, screeningId, confirmationId, slots[0]!.build_id, slots[1]!.build_id, config.author ?? null, screeningId,
       elo?.value ?? null, elo?.low ?? null, elo?.high ?? null, Math.max(1, stats.pairs.distinct), Math.max(1, games.length), now),
     // Credit: accepted games per worker, in either stage. Rejected or unsubmitted work earns nothing.
     env.DB.prepare(`INSERT INTO breakthrough_credits(breakthrough_id, worker_id, games)

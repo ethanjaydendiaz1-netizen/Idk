@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { currentIdentity, pause, resume, setCreditName, setDuty, setWhileHidden, start, stop, useContribution, type Contribution } from './contribution.ts';
 import { api, Board, Loaded, useLoad, when } from './lib.tsx';
+import { Proposals } from './proposals.tsx';
 
 interface Breakthrough {
   id: string; screeningId: string; confirmationId: string; candidate: string; base: string; author: string | null;
@@ -73,7 +74,7 @@ export function ContributionBar() {
   return <div className="bar" role="status"><span><a href="#/contribute">{headline(c)}</a> <small>{c.accepted} accepted</small></span><Controls c={c} /></div>;
 }
 
-export function Contribute() {
+export function Contribute({ admin = false }: { admin?: boolean }) {
   const c = useContribution();
   return (
     <>
@@ -109,6 +110,7 @@ export function Contribute() {
         {c.log.length > 0 && <><h3>Recent</h3><ul className="log">{c.log.map((l, i) => <li key={i}><time>{when(l.at)}</time> {l.text}</li>)}</ul></>}
       </section>
       <Breakthroughs />
+      <Proposals admin={admin} />
     </>
   );
 }

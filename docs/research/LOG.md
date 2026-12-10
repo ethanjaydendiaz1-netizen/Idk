@@ -194,3 +194,9 @@ The skipped vitest test is the same one skipped at baseline: `tests/native.test.
 About **+43% nodes per second, with an identical search** (same fingerprint). This is speed, not strength: no Elo is claimed. After the change, about 35% of the profile is chessops move generation; a custom move generator is the next large step and was not started.
 
 **Full test run.** `npx vitest run --no-file-parallelism`: 316 passed, 5 skipped, 1 failed. The failure was `tests/api.test.ts` "reports health", which still expected schema version 7 after migration 0008. Fixed; `tests/api.test.ts` then passed 21/21.
+
+## 2026-12-10 — Milestone 12b: proposals ship to a main line
+
+Added the last stage of the pipeline (migration 0009, `src/api/proposals.ts`, Contribute page "Improve an engine"). A proposal is a fork commit; an administrator builds and approves it and links a two-stage match against the engine's main line; when both stages accept H1 and the main line is still the build it was tested against, the candidate becomes the main line by itself. A single conditional `INSERT` decides this, so two proposals finishing at once cannot both ship against the same base; the loser is marked `needs_rebase`. Nothing is fetched or built by the server.
+
+Validation: `tests/proposals.test.ts` 5/5; `tests/e2e-proposals.mjs` passed; full `npx vitest run --no-file-parallelism` **322 passed, 5 skipped, 0 failed** (23 files); `tests/e2e-breakthroughs.mjs` and `tests/e2e-contribute.mjs` passed again. The full `npm run test:e2e` was not rerun.

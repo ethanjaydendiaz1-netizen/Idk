@@ -9,6 +9,7 @@ export interface Env {
   /** Test and development overrides; ignored in production. */
   LEASE_SECONDS?: string;
   REGISTER_PER_MINUTE?: string;
+  PROPOSALS_PER_MINUTE?: string;
   ENVIRONMENT?: string;
 }
 

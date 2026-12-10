@@ -103,7 +103,7 @@ function App() {
   const page = !section ? <Overview />
     : section === 'engines' ? (id ? <EngineDetail key={id} id={id} admin={session.admin} /> : <Engines admin={session.admin} />)
     : section === 'analyse' ? <Analyse admin={session.admin} />
-    : section === 'contribute' ? <Contribute />
+    : section === 'contribute' ? <Contribute admin={session.admin} />
     : section === 'experiments' ? (id ? <ExperimentDetail key={id} id={id} admin={session.admin} /> : <Experiments admin={session.admin} />)
     : section === 'datasets' ? (id ? <DatasetDetail key={id} id={id} admin={session.admin} /> : <Datasets admin={session.admin} />)
     : section === 'library' ? (id ? <LibraryDetail key={id} id={id} admin={session.admin} /> : <Library admin={session.admin} />)

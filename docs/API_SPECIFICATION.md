@@ -51,6 +51,12 @@ Endpoints for milestones 1 to 8 are built and tested; only those marked 10 are d
 | POST /workers/register | public | 5 | 3 | Optional `creditName` (milestone 12): 2–32 letters, digits, spaces, `._-`; public and unverified |
 | POST /workers/credit | worker | 30 | 12 | `{workerId, creditName, acceptedGames, breakthroughs:[{id, createdAt, games}]}` for the token's own worker |
 | GET /breakthroughs | public | none | 12 | Newest first, at most 100: candidate and base build names, author, confirmation Elo with interval (or null), `major` (interval above `majorElo` = 30), pairs, games, named credits (top 10) and anonymous games |
+| GET /mainline | public | none | 12 | `{current, history}`: per engine the main line build, its source repository and tag or commit to fork from, and the proposal it shipped from (if any) |
+| POST /mainline | admin | none | 12 | `{buildId, repoUrl, sourceRef}`: start or reset an engine's main line at an approved build. 201 |
+| GET /proposals | public | none | 12 | Newest first, at most 100: title, engine, author, fork address, commit, base and candidate build names, screening/confirmation ids, status (`submitted`, `testing`, `rejected`, `failed`, `shipped`, `needs_rebase`) and note |
+| POST /proposals | public (same Origin) | 5 per address | 12 | `{engineId, title, repoUrl, commit, author?, description?}`. Address on github.com, gitlab.com or codeberg.org; full 40-character commit. Stores text only: the server never fetches the repository. 409 `no_mainline` until the engine has one; 503 `queue_full` past 300 waiting |
+| POST /proposals/:id/test | admin | none | 12 | `{experimentId}`: a not-finished match with SPRT and `confirm`, a build of the same engine in slot A and the current main line in slot B. 422 `invalid_test` otherwise |
+| POST /proposals/:id/reject | admin | none | 12 | `{note}`, from `submitted`, `testing` or `needs_rebase` |
 | GET /contributors | public | none | 12 | Accepted results and breakthroughs per credit name (case ignored, names added together), plus an anonymous total |
 | POST /workers/renew | worker | 5 | 3 | Rotates the token (added to the spec's list) |
 | POST /workers/heartbeat | worker | 6 | 3 | |

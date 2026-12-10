@@ -249,3 +249,23 @@ export const resourceVersionInput = z.strictObject({
   } else if (v.redistributable === undefined) ctx.addIssue({ code: 'custom', path: ['redistributable'], message: 'must be stated: may this be given to anyone who asks?' });
   else if (v.location && !v.redistributable) ctx.addIssue({ code: 'custom', path: ['location'], message: 'is kept only for something that may be redistributed. For anything else, say where to get it in the source field' });
 });
+
+const rowId = z.string().regex(/^[a-z]+_[a-f0-9]+$/, 'is not an id');
+/** A public source repository: only its address is stored. The server never fetches it. */
+export const sourceRepo = z.string().trim().max(200)
+  .regex(/^https:\/\/(github\.com|gitlab\.com|codeberg\.org)\/[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/, 'must be the https address of a repository on GitHub, GitLab or Codeberg, like https://github.com/you/Stockfish');
+const plainName = z.string().trim().min(1).max(80).regex(/^[^<>\u0000-\u001f]*$/, 'must not contain < > or control characters');
+export const proposalInput = z.strictObject({
+  engineId: rowId,
+  title: required(120).min(3, 'needs at least 3 characters'),
+  description: prose(2000).default(''),
+  author: plainName.optional(),
+  repoUrl: sourceRepo,
+  commit: z.string().trim().toLowerCase().regex(/^[0-9a-f]{40}$/, 'must be the full 40-character commit id'),
+});
+export const mainlineInput = z.strictObject({
+  buildId: rowId, repoUrl: sourceRepo,
+  sourceRef: z.string().trim().min(1).max(100).regex(/^[A-Za-z0-9._\/-]+$/, 'must be a tag, branch or commit id'),
+});
+export const proposalTestInput = z.strictObject({ experimentId: rowId });
+export const proposalRejectInput = z.strictObject({ note: required(500) });

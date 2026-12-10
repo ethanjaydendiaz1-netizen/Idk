@@ -39,7 +39,9 @@ Server-side training backends, GPU workers, server-side self-play, release signi
 
 Built and tested locally, not deployed: `confirm` and `author` on match experiments; automatic confirmation at a larger budget when the sequential test accepts H1 (`src/api/breakthroughs.ts`, called once per decision from `stopIfDecided`); breakthroughs and per-worker credit (migration 0008); `GET /breakthroughs`, `GET /contributors`, `POST /workers/credit`; optional public credit name for browser and desktop workers; Contribute page sections. Tests: `tests/breakthroughs.test.ts`, `tests/e2e-breakthroughs.mjs`.
 
-**Not built:** accounts (credit names are unverified and per worker), monetary or any other material reward, submission of engine changes by visitors (changes enter only as administrator-approved builds), a third stage, automatic tuning of SPRT bounds.
+Proposals and shipping (migration 0009, `src/api/proposals.ts`): anyone submits a fork commit; an administrator reviews and builds it and links a two-stage match against the engine's main line; when both stages accept H1 and the main line has not moved, the candidate becomes the new main line automatically, otherwise the proposal fails or needs rebasing. Contribute page section "Improve an engine". Tests: `tests/proposals.test.ts`, `tests/e2e-proposals.mjs`.
+
+**Not built:** accounts (credit names are unverified and per worker), monetary or any other material reward, building proposals on the server (the administrator builds them; a reproducible build procedure would let others check that a build matches its commit), submitting shipped changes to the engine's own project, a third stage, automatic tuning of SPRT bounds.
 
 ## Milestone 11 (in progress): matches, SPRT, local training pipeline
 

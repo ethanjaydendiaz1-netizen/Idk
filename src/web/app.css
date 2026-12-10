@@ -45,7 +45,7 @@ code { overflow-wrap:anywhere; }
 .hashes { list-style:none; padding:0; font-size:13px; } .hashes li { margin:6px 0; overflow-wrap:anywhere; } .hashes code { display:block; color:var(--muted); }
 .status { font-size:12.5px; font-weight:500; border:1px solid var(--line); border-radius:99px; padding:1px 9px; white-space:nowrap; }
 .s-running, .v-replicated_mismatch { border-color:var(--brass); color:var(--brass); } .v-replicated_match, .v-admin_reproduced { border-color:var(--good); color:var(--good); } .v-none { border-color:var(--bad); color:var(--bad); }
-.s-completed, .s-configured, .s-registered, .s-approved { border-color:var(--good); color:var(--good); } .s-revoked, .s-failed { border-color:var(--bad); color:var(--bad); }
+.s-completed, .s-configured, .s-registered, .s-approved, .s-shipped { border-color:var(--good); color:var(--good); } .s-revoked, .s-failed, .s-rejected { border-color:var(--bad); color:var(--bad); }
 .question { font-size:18px; }
 .positions { display:grid; grid-template-columns:min(288px,100%) minmax(0,1fr); gap:20px; align-items:start; } .positions ol { margin:0; max-height:288px; overflow:auto; }
 .board { display:grid; grid-template-columns:repeat(8,1fr); grid-template-rows:repeat(8,1fr); aspect-ratio:1; container-type:inline-size; }
@@ -75,3 +75,6 @@ progress { width:100%; max-width:520px; accent-color:var(--brass); } tr.chosen t
 }
 a.button { display:inline-block; font:inherit; color:var(--text); background:var(--panel); border:1px solid var(--line); border-radius:5px; padding:6px 13px; text-decoration:none; }
 a.button:hover { border-color:var(--brass); }
+
+.s-testing, .s-needs_rebase, .s-submitted { border-color:var(--brass); color:var(--brass); }
+.steps { margin:8px 0 12px; padding-left:22px; } .steps li { margin:4px 0; }
