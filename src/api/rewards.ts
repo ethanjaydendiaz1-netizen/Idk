@@ -4,7 +4,7 @@
 // Points for results are counted from accepted results when asked, at most GAME_POINTS_PER_DAY a day, so nothing on the busy
 // submit path changes. Other points, and purchases, are rows in reward_ledger, one per account, kind and reference.
 import { buyInput, equipInput } from '../shared/schemas.ts';
-import { DEFAULT_EQUIPPED, EARNED_BADGES, GAME_POINTS, GAME_POINTS_PER_DAY, itemById, PATCH_PASSED_POINTS, SHOP, UPSTREAM_ACCEPTED_POINTS, type Equipped } from '../shared/rewards.ts';
+import { DEFAULT_EQUIPPED, EARNED_BADGES, GAME_POINTS, GAME_POINTS_PER_DAY, isFinish, isUnlocked, itemById, nextRank, PATCH_PASSED_POINTS, priceAt, RANKS, rankOf, SHOP, UPSTREAM_ACCEPTED_POINTS, type Equipped } from '../shared/rewards.ts';
 import { ApiError, json, newId, rateLimit, readBody, sha256, type Env } from './http.ts';
 
 type Row = Record<string, any>;
@@ -57,10 +57,14 @@ async function state(env: Env, id: string) {
     env.DB.prepare('SELECT id, title, status, updated_at FROM proposals WHERE account_id=? ORDER BY created_at DESC LIMIT 50').bind(id),
   ]);
   const p = pts!.results[0]!;
-  const owned = [...SHOP.filter(i => i.price === 0).map(i => i.id), ...items!.results.map(r => r.item_id as string)];
   const earned = (await badges(env, [id])).get(id)!.filter(b => b !== 'supporter' && b !== 'royal');
+  // Every point ever earned; spending does not lower it. It sets the rank, the discount and the earned items.
+  const lifetime = p.games + p.earned, rank = rankOf(lifetime), next = nextRank(lifetime);
+  const owned = [...SHOP.filter(i => i.price === 0 && !i.unlock).map(i => i.id), ...SHOP.filter(i => i.unlock && isUnlocked(i.unlock, lifetime, earned)).map(i => i.id),
+    ...items!.results.map(r => r.item_id as string)];
   return {
     balance: p.games + p.ledger,
+    lifetime, rank: { id: rank.id, name: rank.name, discount: rank.discount }, next: next && { id: next.id, name: next.name, at: next.at },
     earnedFromResults: p.games, earnedFromChanges: p.earned,
     owned, equipped: { ...DEFAULT_EQUIPPED, ...JSON.parse(acct!.results[0]!.equipped) } as Equipped,
     badges: [...(p.games > 0 ? ['contributor'] : []), ...earned, ...(owned.includes('badge-supporter') ? ['supporter'] : []), ...(owned.includes('badge-royal') ? ['royal'] : [])],
@@ -70,7 +74,7 @@ async function state(env: Env, id: string) {
 
 /** Public: the shop and how points are earned. */
 export function catalog() {
-  return json({ items: SHOP, badges: EARNED_BADGES, earning: { perResult: GAME_POINTS, perDayCap: GAME_POINTS_PER_DAY, patchPassed: PATCH_PASSED_POINTS, upstreamAccepted: UPSTREAM_ACCEPTED_POINTS } });
+  return json({ items: SHOP, badges: EARNED_BADGES, ranks: RANKS, earning: { perResult: GAME_POINTS, perDayCap: GAME_POINTS_PER_DAY, patchPassed: PATCH_PASSED_POINTS, upstreamAccepted: UPSTREAM_ACCEPTED_POINTS } });
 }
 
 /** The key holder's balance, items, equipped looks, badges and proposals. Makes the account on first use. */
@@ -83,17 +87,22 @@ export async function buy(req: Request, env: Env) {
   const { itemId } = await readBody(req, buyInput);
   const item = itemById(itemId);
   if (!item) throw new ApiError(404, 'not_found', 'There is no such item.');
+  if (item.unlock) throw new ApiError(409, 'earned_only', `${item.name} cannot be bought; it is earned.`);
   if (item.price === 0) return json(await state(env, id));
+  const before = await state(env, id);
+  if (before.owned.includes(item.id)) return json(before);
+  // The rank only rises, so a discount read now can never be larger than the one that applies when the debit is written.
+  const price = priceAt(item, before.lifetime);
   const now = Date.now();
   // The debit is written only if the balance covers it at that moment, and only once per item; ownership follows the debit.
   await env.DB.batch([
     env.DB.prepare(`INSERT OR IGNORE INTO reward_ledger(account_id,kind,points,ref,at) SELECT ?1,'purchase',?2,?3,?4
-      WHERE ${gamePoints} + ${ledgerPoints} >= ?5`).bind(id, -item.price, item.id, now, item.price),
+      WHERE ${gamePoints} + ${ledgerPoints} >= ?5`).bind(id, -price, item.id, now, price),
     env.DB.prepare(`INSERT OR IGNORE INTO reward_items(account_id,item_id,at) SELECT ?1,?2,?3
       WHERE EXISTS (SELECT 1 FROM reward_ledger WHERE account_id=?1 AND kind='purchase' AND ref=?2)`).bind(id, item.id, now),
   ]);
   const after = await state(env, id);
-  if (!after.owned.includes(item.id)) throw new ApiError(409, 'not_enough_points', `${item.name} costs ${item.price} points and you have ${after.balance}.`);
+  if (!after.owned.includes(item.id)) throw new ApiError(409, 'not_enough_points', `${item.name} costs ${price} points and you have ${after.balance}.`);
   return json(after);
 }
 
@@ -108,6 +117,7 @@ export async function equip(req: Request, env: Env) {
   };
   check(want.board, 'board'); check(want.pieces, 'pieces');
   for (const m of want.mods) check(m, 'mod');
+  if (new Set(want.mods.filter(isFinish)).size > 1) throw new ApiError(422, 'validation_failed', 'Wear one piece finish at a time.');
   const equipped: Equipped = { board: want.board, pieces: want.pieces, mods: [...new Set(want.mods)] };
   await env.DB.prepare('UPDATE reward_accounts SET equipped=? WHERE id=?').bind(JSON.stringify(equipped), id).run();
   return json({ ...now, equipped });

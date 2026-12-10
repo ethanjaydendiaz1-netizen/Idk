@@ -1,0 +1,73 @@
+/* Luxury boards and piece finishes from the rewards shop. The textures in looks/ are drawn by this project (SVG noise filters,
+   no outside images) and inlined as data: URLs by the build. Each square shows a different part of a larger texture, so no two
+   squares look stamped from one tile. */
+.board.look-mat > * { background-size:340% 340% !important; background-repeat:repeat; }
+.board.look-mat > :nth-child(3n+1) { background-position:0 0; } .board.look-mat > :nth-child(3n+2) { background-position:37% 61%; }
+.board.look-mat > :nth-child(3n) { background-position:71% 23%; } .board.look-mat > :nth-child(5n) { background-position:19% 83%; }
+.board.look-mat > :nth-child(7n) { background-position:88% 47%; }
+.board.look-mat { box-shadow:0 0 0 1px rgba(0,0,0,.35), 0 8px 24px rgba(0,0,0,.35); }
+.board.look-mat .white { text-shadow:0 0 2px #000, 0 1px 1px #000; }
+
+.board.look-board-lux-rosewood .light { background:url(looks/maple.svg); } .board.look-board-lux-rosewood .dark { background:url(looks/rosewood.svg); }
+.board.look-board-lux-walnut .light { background:url(looks/maple.svg); } .board.look-board-lux-walnut .dark { background:url(looks/walnut.svg); }
+.board.look-board-lux-carrara .light { background:url(looks/carrara.svg); } .board.look-board-lux-carrara .dark { background:url(looks/nero.svg); }
+.board.look-board-lux-malachite .light { background:url(looks/onyx-white.svg); } .board.look-board-lux-malachite .dark { background:url(looks/malachite.svg); }
+.board.look-board-lux-lapis .light { background:url(looks/carrara.svg); } .board.look-board-lux-lapis .dark { background:url(looks/lapis.svg); }
+.board.look-board-lux-leather .light { background:url(looks/leather.svg); } .board.look-board-lux-leather .dark { background:url(looks/oxblood.svg); }
+.board.look-board-lux-gold .light { background:url(looks/gold.svg); } .board.look-board-lux-gold .dark { background:url(looks/nero.svg); }
+/* Printed like a chess book: hatched dark squares on paper. */
+.board.look-board-lux-diagram .light { background:url(looks/parchment.svg); }
+.board.look-board-lux-diagram .dark { background:repeating-linear-gradient(45deg,rgba(60,40,20,.75) 0 1.2px,transparent 1.2px 4px), url(looks/parchment.svg); }
+.board.look-board-lux-diagram { box-shadow:0 0 0 2px #3a2a18, 0 0 0 5px #efe3c4, 0 0 0 6px #3a2a18; }
+.board.look-board-lux-diagram > :nth-child(n) { background-size:auto, 340% 340% !important; }
+
+/* Coordinates readable on every luxury board. */
+.board.look-mat i.cf, .board.look-mat i.cr { color:#fff; text-shadow:0 0 2px #000; opacity:.85; }
+.board.look-board-lux-diagram i.cf, .board.look-board-lux-diagram i.cr { color:#3a2a18; text-shadow:none; }
+/* Black pieces keep a thin light edge on near-black stone. */
+.board.look-board-lux-gold .black img, .board.look-board-lux-leather .black img { filter:drop-shadow(0 0 .25cqw rgba(255,240,215,.75)); }
+.board.look-board-lux-gold .black, .board.look-board-lux-leather .black { text-shadow:0 0 2px #f2e6cc; }
+.board.look-board-lux-leather { box-shadow:0 0 0 3px #3b1b10, 0 0 0 4px #c89b5a, 0 0 0 7px #3b1b10, 0 8px 24px rgba(0,0,0,.4); }
+.board.look-board-lux-gold { box-shadow:0 0 0 2px #2a1d05, 0 0 0 5px #d4a843, 0 0 0 6px #2a1d05, 0 8px 24px rgba(0,0,0,.45); }
+
+/* Piece finishes: colour treatments over drawn piece sets (and the plain glyphs). One finish at a time. */
+.board.look-mod-finish-gilded .white img { filter:brightness(.7) sepia(1) saturate(2.4) hue-rotate(-14deg) brightness(1.08) contrast(1.1) drop-shadow(0 0 .3cqw rgba(90,60,0,.55)); }
+.board.look-mod-finish-gilded .black img { filter:sepia(1) saturate(4.5) hue-rotate(-12deg) brightness(.92) drop-shadow(0 0 .35cqw rgba(240,200,90,.55)); }
+.board.look-mod-finish-silver .white img { filter:grayscale(1) brightness(.93) contrast(1.25) drop-shadow(0 0 .3cqw rgba(20,30,50,.5)); }
+.board.look-mod-finish-silver .black img { filter:invert(.22) grayscale(1) contrast(1.35) drop-shadow(0 0 .35cqw rgba(220,230,245,.45)); }
+.board.look-mod-finish-rose .white img { filter:brightness(.8) sepia(1) saturate(2.2) hue-rotate(-48deg) brightness(1.06) drop-shadow(0 0 .3cqw rgba(90,30,20,.45)); }
+.board.look-mod-finish-rose .black img { filter:invert(.12) sepia(1) saturate(3) hue-rotate(-40deg) brightness(.55) contrast(1.3) drop-shadow(0 0 .35cqw rgba(255,190,170,.5)); }
+.board.look-mod-finish-jade .white img { filter:sepia(1) saturate(2.6) hue-rotate(88deg) brightness(.9) contrast(1.05) drop-shadow(0 0 .3cqw rgba(0,40,20,.5)); }
+.board.look-mod-finish-jade .black img { filter:invert(.15) sepia(1) saturate(3) hue-rotate(220deg) brightness(.45) contrast(1.4) drop-shadow(0 0 .4cqw rgba(170,130,255,.55)); }
+.board.look-mod-finish-ruby .white img { filter:sepia(.35) brightness(1.02) drop-shadow(0 0 .3cqw rgba(60,30,10,.45)); }
+.board.look-mod-finish-ruby .black img { filter:invert(.3) sepia(1) saturate(6) hue-rotate(-50deg) brightness(.55) contrast(1.4) drop-shadow(0 0 .45cqw rgba(255,80,90,.55)); }
+.board.look-mod-finish-sapphire .white img { filter:sepia(.35) brightness(1.02) drop-shadow(0 0 .3cqw rgba(10,20,60,.45)); }
+.board.look-mod-finish-sapphire .black img { filter:invert(.3) sepia(1) saturate(6) hue-rotate(185deg) brightness(.55) contrast(1.4) drop-shadow(0 0 .45cqw rgba(90,150,255,.6)); }
+/* The same finishes for the plain glyph pieces (no drawn set). */
+.board.look-mod-finish-gilded .white { color:#e2b54a; text-shadow:0 0 1px #4a3100, 0 1px 2px #4a3100; } .board.look-mod-finish-gilded .black { color:#15110a; text-shadow:0 0 2px #e2b54a; }
+.board.look-mod-finish-silver .white { color:#e4e8ee; text-shadow:0 0 1px #20262f, 0 1px 2px #20262f; } .board.look-mod-finish-silver .black { color:#3a3f47; text-shadow:0 0 2px #dfe6f0; }
+.board.look-mod-finish-rose .white { color:#f1c1ae; text-shadow:0 0 1px #5a2418, 0 1px 2px #5a2418; } .board.look-mod-finish-rose .black { color:#4b2219; text-shadow:0 0 2px #f1c1ae; }
+.board.look-mod-finish-jade .white { color:#9fe3c3; text-shadow:0 0 1px #0b3a25, 0 1px 2px #0b3a25; } .board.look-mod-finish-jade .black { color:#2c1a4d; text-shadow:0 0 2px #b9a0ff; }
+.board.look-mod-finish-ruby .white, .board.look-mod-finish-sapphire .white { color:#fbf3e4; text-shadow:0 0 1px #2a1c10, 0 1px 2px #2a1c10; }
+.board.look-mod-finish-ruby .black { color:#8e1022; text-shadow:0 0 3px #ff6a78; } .board.look-mod-finish-sapphire .black { color:#123b9a; text-shadow:0 0 3px #6ea2ff; }
+
+/* Royal aura: a slow glow behind both kings. */
+.board.look-mod-aura :is(span, button):has(img[src$="K.svg"])::before { content:""; position:absolute; inset:4%; border-radius:50%; pointer-events:none;
+  background:radial-gradient(circle, rgba(255,214,107,.6), rgba(255,214,107,0) 68%); animation:ucrn-aura 2.8s ease-in-out infinite; }
+.board.look-mod-aura img, .board.look-mod-aura .pc { position:relative; }
+@keyframes ucrn-aura { 0%, 100% { opacity:.45; transform:scale(.9); } 50% { opacity:1; transform:scale(1.05); } }
+@media (prefers-reduced-motion: reduce) { .board.look-mod-aura :is(span, button)::before { animation:none; opacity:.8; } }
+
+/* Grandmaster's hall: marble squares set in gold. */
+.board.look-board-lux-grandmaster { gap:.45cqw; padding:.9cqw; background:url(looks/gold.svg) center/cover; box-shadow:0 0 0 2px #2a1d05, 0 10px 30px rgba(0,0,0,.5); }
+.board.look-board-lux-grandmaster .light { background:url(looks/carrara.svg); } .board.look-board-lux-grandmaster .dark { background:url(looks/nero.svg); }
+
+/* Rewards page: rank card and earned items. */
+.rank { border:1px solid var(--line); border-radius:8px; padding:10px 14px; margin:10px 0; max-width:640px; }
+.rank p { margin:4px 0; } .rank-name { font-weight:700; color:var(--brass); }
+.rank-gold .rank-name { color:#e5bf62; } .rank-platinum .rank-name { color:#cfe3f5; } .rank-grandmaster .rank-name { background:linear-gradient(90deg,#e5bf62,#fff3c4,#b48526); -webkit-background-clip:text; background-clip:text; color:transparent; }
+.rank table { font-size:13px; margin-top:6px; }
+.shop article.earned { border-color:var(--brass); } .shop article.lock .board { filter:saturate(.35) brightness(.7); }
+.shop .locked { font-size:12.5px; color:var(--brass); margin:0; }
+.board.look-mat .light i.cf, .board.look-mat .light i.cr { color:#1d1a16; text-shadow:0 0 2px rgba(255,255,255,.6); }
+.shop button s { color:inherit; opacity:.6; font-weight:400; }

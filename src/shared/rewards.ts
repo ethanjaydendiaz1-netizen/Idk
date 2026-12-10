@@ -12,7 +12,37 @@ export const PATCH_PASSED_POINTS = 200;
 export const UPSTREAM_ACCEPTED_POINTS = 2000;
 
 export type ItemKind = 'board' | 'pieces' | 'mod' | 'badge';
-export interface ShopItem { id: string; kind: ItemKind; name: string; price: number; description: string }
+/** An item that is earned, never bought: owned once the account reaches the rank, or holds the badge (either is enough). */
+export interface Unlock { rank?: RankId; badge?: 'patch-author' | 'upstream' }
+export interface ShopItem { id: string; kind: ItemKind; name: string; price: number; description: string; unlock?: Unlock }
+
+/**
+ * Ranks, from every point ever earned (results plus points from changes; spending never lowers a rank). Each rank takes a shop
+ * discount and unlocks items that cannot be bought. Results earn at most GAME_POINTS_PER_DAY a day, so the upper ranks take months
+ * of steady contributing, or changes that pass the site's test.
+ */
+export const RANKS = [
+  { id: 'apprentice', name: 'Apprentice', at: 0, discount: 0 },
+  { id: 'bronze', name: 'Bronze', at: 250, discount: 5 },
+  { id: 'silver', name: 'Silver', at: 1000, discount: 10 },
+  { id: 'gold', name: 'Gold', at: 5000, discount: 15 },
+  { id: 'platinum', name: 'Platinum', at: 20000, discount: 20 },
+  { id: 'grandmaster', name: 'Grandmaster', at: 75000, discount: 25 },
+] as const;
+export type RankId = typeof RANKS[number]['id'];
+export type Rank = typeof RANKS[number];
+export const rankOf = (lifetime: number): Rank => [...RANKS].reverse().find(r => lifetime >= r.at)!;
+export const nextRank = (lifetime: number): Rank | null => RANKS.find(r => r.at > lifetime) ?? null;
+export const rankById = (id: string): Rank | undefined => RANKS.find(r => r.id === id);
+/** What an item costs at a rank: the discount, rounded so the price stays a whole number of points. */
+export const priceAt = (item: ShopItem, lifetime: number) => Math.ceil(item.price * (100 - rankOf(lifetime).discount) / 100);
+/** Whether an earned item is unlocked for an account with this lifetime total and these badges. */
+export const isUnlocked = (u: Unlock, lifetime: number, badges: readonly string[]) =>
+  (u.rank !== undefined && lifetime >= rankById(u.rank)!.at) || (u.badge !== undefined && badges.includes(u.badge));
+export function unlockText(u: Unlock): string {
+  const parts = [u.rank && `reach ${rankById(u.rank)!.name} rank`, u.badge && `earn the ${u.badge === 'patch-author' ? 'Patch author' : 'Upstream contributor'} badge`].filter(Boolean);
+  return `Earned, never sold: ${parts.join(' or ')}.`;
+}
 
 /** Everything the shop offers. Prices are in points; price 0 is owned by everyone. Ids are stored: never rename one. */
 export const SHOP: ShopItem[] = [
@@ -43,7 +73,27 @@ export const SHOP: ShopItem[] = [
   { id: 'mod-frame', kind: 'mod', name: 'Gilded frame', price: 350, description: 'A carved gold frame around the board.' },
   { id: 'mod-3d', kind: 'mod', name: '3D table', price: 700, description: 'Tilts the board onto a table in perspective; the Play page also gets a full 3D board.' },
   { id: 'badge-royal', kind: 'badge', name: 'Royal patron', price: 2500, description: 'A crowned badge shown with your proposals.' },
+  // Luxury boards with material textures drawn by this project (src/web/looks/), and piece finishes. One finish at a time.
+  { id: 'board-lux-diagram', kind: 'board', name: 'Book diagram', price: 400, description: 'Hatched squares on old paper, like a printed chess book.' },
+  { id: 'board-lux-walnut', kind: 'board', name: 'Maple and walnut', price: 450, description: 'Straight-grained hardwoods, like a club set.' },
+  { id: 'board-lux-leather', kind: 'board', name: 'Tooled leather', price: 600, description: 'Tan and oxblood hide with a stitched edge.' },
+  { id: 'board-lux-rosewood', kind: 'board', name: 'Rosewood and maple', price: 650, description: 'Red rosewood inlaid with pale maple.' },
+  { id: 'board-lux-carrara', kind: 'board', name: 'Carrara marble', price: 750, description: 'Veined white Carrara and grey bardiglio.' },
+  { id: 'board-lux-malachite', kind: 'board', name: 'Malachite and onyx', price: 900, description: 'Banded green malachite and white onyx.' },
+  { id: 'board-lux-lapis', kind: 'board', name: 'Lapis lazuli', price: 1100, description: 'Deep blue lapis flecked with gold, on white marble.' },
+  { id: 'mod-finish-rose', kind: 'mod', name: 'Rose gold finish', price: 500, description: 'Rose gold and dark bronze pieces. For drawn piece sets; one finish at a time.' },
+  { id: 'mod-finish-jade', kind: 'mod', name: 'Jade finish', price: 700, description: 'Pale jade against violet obsidian. For drawn piece sets; one finish at a time.' },
+  { id: 'mod-finish-sapphire', kind: 'mod', name: 'Sapphire finish', price: 900, description: 'Ivory against deep sapphire. For drawn piece sets; one finish at a time.' },
+  // Earned only (see RANKS). Price 0 here means nothing: these are owned when unlocked, and the shop refuses to sell them.
+  { id: 'mod-finish-silver', kind: 'mod', name: 'Silver finish', price: 0, unlock: { rank: 'bronze' }, description: 'Polished silver and gunmetal pieces. For drawn piece sets.' },
+  { id: 'mod-finish-gilded', kind: 'mod', name: 'Gilded finish', price: 0, unlock: { rank: 'silver' }, description: 'Gold pieces, and ebony pieces with gold detail. For drawn piece sets.' },
+  { id: 'board-lux-gold', kind: 'board', name: 'Gold leaf', price: 0, unlock: { rank: 'gold' }, description: 'Brushed gold leaf and dark stone in a gold border.' },
+  { id: 'mod-aura', kind: 'mod', name: 'Royal aura', price: 0, unlock: { rank: 'platinum' }, description: 'A slow golden glow behind both kings. For drawn piece sets.' },
+  { id: 'board-lux-grandmaster', kind: 'board', name: 'Grandmaster’s hall', price: 0, unlock: { rank: 'grandmaster', badge: 'upstream' }, description: 'Carrara and bardiglio marble, every square set in gold.' },
+  { id: 'mod-finish-ruby', kind: 'mod', name: 'Ruby finish', price: 0, unlock: { badge: 'patch-author' }, description: 'Ivory against deep ruby, for authors of a change that passed. For drawn piece sets.' },
 ];
+/** Piece finishes recolour the same pieces, so only one is worn at a time. */
+export const isFinish = (id: string) => id.startsWith('mod-finish-');
 
 /** Badges that are earned, never sold. */
 export const EARNED_BADGES = {

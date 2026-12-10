@@ -176,21 +176,26 @@ try {
   const fromResults = Number(/(\d+) from results/.exec(text)[1]);
   assert.equal(balance, 2200 + fromResults, text);
   assert(fromResults > 0 && fromResults <= 300, text);
+  // Over 2,200 points earned in all is Silver rank: 10% off (400 -> 360, 75 -> 68).
+  await pts.getByText(/Silver rank/).waitFor();
   const shop = visitor.getByRole('region', { name: 'Shop' });
+  // The Upstream contributor badge unlocks the Grandmaster's hall board; the Patch author badge, the Ruby finish.
+  await shop.getByRole('article', { name: 'Grandmaster’s hall board' }).getByRole('button', { name: 'Use' }).waitFor();
+  await shop.getByRole('article', { name: 'Ruby finish' }).getByRole('button', { name: 'Turn on' }).waitFor();
   const midnight = shop.getByRole('article', { name: 'Midnight board' });
-  await midnight.getByRole('button', { name: 'Buy for 400' }).click();
+  await midnight.getByRole('button', { name: /^Buy for 360/ }).click();
   await midnight.getByRole('button', { name: 'Use' }).click();
   await midnight.getByRole('button', { name: 'In use' }).waitFor();
   const coords = shop.getByRole('article', { name: 'Coordinates' });
   await coords.getByRole('button', { name: /Buy for/ }).click();
   await coords.getByRole('button', { name: 'Turn on' }).click();
-  await pts.getByRole('heading', { name: `${balance - 475} points` }).waitFor();
+  await pts.getByRole('heading', { name: `${balance - 428} points` }).waitFor();
   await visitor.screenshot({ path: 'tests/shots/28-rewards-shop.png', fullPage: true });
   await visitor.goto(`${srv.url}/#/experiments/${p.screeningId}`);
   const board = visitor.locator('.board').first();
   await board.waitFor();
   assert.match(await board.getAttribute('class'), /look-board-midnight.*look-mod-coordinates/);
-  step(`the author earned ${balance} points (${fromResults} from results), bought a board and a mod, and boards across the site use them`);
+  step(`the author earned ${balance} points (${fromResults} from results), reached Silver rank, has the looks their badges unlock, bought a board and a mod at 10% off, and boards across the site use them`);
 
   const phone = watch(await browser.newPage({ viewport: { width: 390, height: 844 } }));
   for (const path of ['contribute', 'rewards']) {

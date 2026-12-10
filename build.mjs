@@ -5,7 +5,7 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync
 
 const common = { bundle: true, minify: true, format: 'esm', target: 'es2022', write: false, define: { 'process.env.NODE_ENV': '"production"' }, legalComments: 'eof' };
 const [js] = (await build({ ...common, entryPoints: ['src/web/app.tsx'], jsx: 'automatic' })).outputFiles;
-const [css] = (await build({ ...common, entryPoints: ['src/web/app.css'] })).outputFiles;
+const [css] = (await build({ ...common, entryPoints: ['src/web/styles.css'], loader: { '.svg': 'dataurl' } })).outputFiles;
 const html = '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>UCRN</title><link rel="icon" href="data:,"><link rel="stylesheet" href="/app.css"></head><body><div id="root"></div><script type="module" src="/app.js"></script></body></html>';
 
 // Static assets: the pinned engine files, their licence and source link, and security headers.

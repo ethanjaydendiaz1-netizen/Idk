@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useState } from 'react';
-import { DEFAULT_EQUIPPED, EARNED_BADGES, SHOP, type Equipped, type ShopItem } from '../shared/rewards.ts';
+import { DEFAULT_EQUIPPED, EARNED_BADGES, isFinish, priceAt, RANKS, SHOP, unlockText, type Equipped, type ShopItem } from '../shared/rewards.ts';
 import { createKey, forgetKey, rewardKey, setEquipped, useCosmetics, useKey } from './cosmetics.ts';
 import { api, Board, Field, when } from './lib.tsx';
 
 interface Me {
   balance: number; earnedFromResults: number; earnedFromChanges: number; owned: string[]; equipped: Equipped; badges: string[];
+  lifetime: number; rank: { id: string; name: string; discount: number }; next: { id: string; name: string; at: number } | null;
   proposals: { id: string; title: string; status: string; updatedAt: number }[];
 }
 interface Catalog { earning: { perResult: number; perDayCap: number; patchPassed: number; upstreamAccepted: number } }
@@ -51,32 +52,59 @@ function KeyCard({ onChange }: { onChange: () => void }) {
   );
 }
 
+/** Adds a mod; a piece finish replaces the one worn before. */
+const withMod = (mods: string[], id: string) => [...new Set([...mods.filter(m => !(isFinish(id) && isFinish(m))), id])];
+
 function Item({ item, me, onDone }: { item: ShopItem; me: Me; onDone: (m: Me) => void }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
-  const owned = me.owned.includes(item.id);
+  const owned = me.owned.includes(item.id), price = priceAt(item, me.lifetime);
   const on = me.equipped.board === item.id || me.equipped.pieces === item.id || me.equipped.mods.includes(item.id);
   const preview: Equipped = item.kind === 'board' ? { ...me.equipped, board: item.id } : item.kind === 'pieces' ? { ...me.equipped, pieces: item.id }
-    : item.kind === 'mod' ? { ...me.equipped, mods: [...new Set([...me.equipped.mods, item.id])] } : me.equipped;
+    : item.kind === 'mod' ? { ...me.equipped, mods: withMod(me.equipped.mods, item.id) } : me.equipped;
   async function act(fn: () => Promise<Me>) { setBusy(true); setError(''); try { onDone(await fn()); } catch (e) { setError((e as Error).message); } finally { setBusy(false); } }
   const toggle = () => {
     const next: Equipped = item.kind === 'board' ? { ...me.equipped, board: item.id } : item.kind === 'pieces' ? { ...me.equipped, pieces: item.id }
-      : { ...me.equipped, mods: on ? me.equipped.mods.filter(m => m !== item.id) : [...me.equipped.mods, item.id] };
+      : { ...me.equipped, mods: on ? me.equipped.mods.filter(m => m !== item.id) : withMod(me.equipped.mods, item.id) };
     return rewards<Me>('equip', next);
   };
   return (
-    <article aria-label={item.name + (item.kind === 'board' || item.kind === 'pieces' ? ` ${item.kind}` : '')}>
+    <article aria-label={item.name + (item.kind === 'board' || item.kind === 'pieces' ? ` ${item.kind}` : '')} className={item.unlock ? `earned${owned ? '' : ' lock'}` : undefined}>
       {item.kind !== 'badge' ? <Board fen={PREVIEW} looks={preview} /> : <p><span className="badge">{item.name}</span></p>}
       <h4>{item.name} {owned && <small className="muted">· {on ? 'in use' : 'owned'}</small>}</h4>
       <p className="muted">{item.description}</p>
       <div className="actions">
-        {!owned ? <button className="primary" disabled={busy || me.balance < item.price} onClick={() => act(() => rewards<Me>('buy', { itemId: item.id }))}>Buy for {item.price}</button>
+        {!owned && item.unlock ? <p className="locked">🔒 {unlockText(item.unlock)}</p>
+          : !owned ? <button className="primary" disabled={busy || me.balance < price} onClick={() => act(() => rewards<Me>('buy', { itemId: item.id }))}>
+            Buy for {price}{price < item.price && <> <s className="muted">{item.price}</s></>}</button>
           : item.kind === 'badge' ? null
           : item.kind === 'mod' ? <button disabled={busy} onClick={() => act(toggle)}>{on ? 'Turn off' : 'Turn on'}</button>
           : <button disabled={busy || on} onClick={() => act(toggle)}>{on ? 'In use' : 'Use'}</button>}
       </div>
       {error && <p className="notice bad" role="alert">{error}</p>}
     </article>
+  );
+}
+
+/** The rank from every point ever earned, the next one, and what each rank gives. */
+function RankCard({ me }: { me: Me }) {
+  const from = RANKS.find(r => r.id === me.rank.id)!.at, to = me.next?.at ?? me.lifetime;
+  return (
+    <div className={`rank rank-${me.rank.id}`}>
+      <p><span className="rank-name">{me.rank.name}</span> rank · {me.lifetime.toLocaleString('en')} points earned in all
+        {me.rank.discount > 0 && <> · {me.rank.discount}% off in the shop</>}</p>
+      {me.next ? <>
+        <progress max={to - from} value={me.lifetime - from} aria-label={`Progress to ${me.next.name}`} />
+        <p className="muted">{(me.next.at - me.lifetime).toLocaleString('en')} more points to {me.next.name}. Spending points never lowers your rank.</p>
+      </> : <p className="muted">The highest rank. Spending points never lowers it.</p>}
+      <details><summary>What each rank gives</summary>
+        <table><thead><tr><th>Rank</th><th>Points earned</th><th>Discount</th><th>Unlocks</th></tr></thead><tbody>
+          {RANKS.map(r => <tr key={r.id} className={r.id === me.rank.id ? 'chosen' : undefined}><td>{r.name}</td><td>{r.at.toLocaleString('en')}</td><td>{r.discount}%</td>
+            <td>{SHOP.filter(i => i.unlock?.rank === r.id).map(i => i.name).join(', ') || '—'}</td></tr>)}
+        </tbody></table>
+        <p className="muted">Also earned: {SHOP.filter(i => i.unlock?.badge && !i.unlock.rank).map(i => `${i.name} (${i.unlock!.badge === 'patch-author' ? 'Patch author' : 'Upstream contributor'} badge)`).join(', ')}; and Grandmaster’s hall comes with the Upstream contributor badge too.</p>
+      </details>
+    </div>
   );
 }
 
@@ -103,6 +131,7 @@ export function Rewards() {
         <li>{earn.perResult} point for each accepted result from a browser or desktop worker using your key, up to {earn.perDayCap} a day.</li>
         <li>{earn.patchPassed} points when a change you proposed passes both stages of the site’s test.</li>
         <li>{earn.upstreamAccepted} points when the engine’s own project merges it, and the Upstream contributor badge.</li>
+        <li>Every point you earn counts toward your rank, and spending never lowers it. Higher ranks get up to 25% off in the shop and looks that are never sold.</li>
       </ul>}
       <KeyCard onChange={load} />
       {error && <p className="notice bad" role="alert">{error}</p>}
@@ -110,6 +139,7 @@ export function Rewards() {
         <section aria-label="Your points" className="panel">
           <h2>{me.balance} points</h2>
           <p className="muted">{me.earnedFromResults} from results, {me.earnedFromChanges} from changes, {me.earnedFromResults + me.earnedFromChanges - me.balance} spent.</p>
+          <RankCard me={me} />
           {me.badges.length > 0 && <p>Badges: {me.badges.map(b => <span key={b} className="badge" title={(EARNED_BADGES as Record<string, string>)[b] ?? ''}>{BADGE_NAMES[b] ?? b}</span>)}</p>}
           {me.proposals.length > 0 && <><h3>Your proposals</h3><ul className="log">{me.proposals.map(p => <li key={p.id}><a href="#/contribute">{p.title}</a> <span className={`status s-${p.status}`}>{p.status}</span> <small className="muted">{when(p.updatedAt)}</small></li>)}</ul></>}
         </section>

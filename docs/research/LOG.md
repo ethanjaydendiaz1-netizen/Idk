@@ -255,3 +255,11 @@ Results: `tests/proposals.test.ts` 9/9; `tests/patch-build.test.ts` 5/5; full `n
 - `e2e-play` now also checks the procedural 3D board, playing a move from the keyboard.
 - Full vitest: 356 passed, 5 skipped, 0 failed (29 files). `e2e`, `e2e-proposals` and `e2e-play` passed.
 
+## 2D luxury looks and ranks
+
+- The user dropped the 3D model plan and asked for better 2D boards and pieces, and perks for hard work. The 3D board stays; it is optional.
+- Added seven luxury boards and two earned ones. Their textures are SVG noise filters written for this project (wood grain, ridged marble veins, banded malachite, lapis with gold flecks, leather, brushed gold), inlined as data: URLs by the build. They were checked by screenshots at small and large sizes and tuned: marble went from blotchy to ridged veins, and tile-edge dots were removed with an inset viewBox.
+- Added six piece finishes: CSS filters over drawn sets, and colours for the plain pieces. Each finish was checked on four piece sets.
+- Added ranks from lifetime points: discounts of 5–25%, items that are earned only (refused by /rewards/buy with `earned_only`), and at most one finish worn at a time (checked by /rewards/equip). The existing shop tests now expect discounted prices, because their accounts have a rank.
+- Tests: a new rank test in `tests/proposals.test.ts`, and `e2e-proposals` checks Silver rank, the badge-unlocked items and discounted buying. Full vitest: 357 passed, 5 skipped, 0 failed. `e2e`, `e2e-proposals` and `e2e-play` passed.
+

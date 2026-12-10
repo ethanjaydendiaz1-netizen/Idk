@@ -219,10 +219,11 @@ describe('rewards shop', () => {
     expect((await rewards(key)).balance).toBe(260);
     expect(x).toMatch(/^exp_/);
 
+    // 260 points earned in all is Bronze rank: 5% off, rounded up (150 -> 143, 75 -> 72).
     const bought = await post('/rewards/buy', { itemId: 'board-walnut' }, auth);
-    expect(bought.body).toMatchObject({ balance: 110, owned: expect.arrayContaining(['board-walnut']) });
-    expect((await post('/rewards/buy', { itemId: 'board-walnut' }, auth)).body.balance).toBe(110); // owned already: no second charge
-    expect((await post('/rewards/buy', { itemId: 'mod-coordinates' }, auth)).body.balance).toBe(35);
+    expect(bought.body).toMatchObject({ balance: 117, rank: { id: 'bronze', discount: 5 }, owned: expect.arrayContaining(['board-walnut']) });
+    expect((await post('/rewards/buy', { itemId: 'board-walnut' }, auth)).body.balance).toBe(117); // owned already: no second charge
+    expect((await post('/rewards/buy', { itemId: 'mod-coordinates' }, auth)).body.balance).toBe(45);
     expect((await post('/rewards/buy', { itemId: 'pieces-gold' }, auth)).status).toBe(409);
     expect((await post('/rewards/buy', { itemId: 'nope' }, auth)).status).toBe(404);
     const eq = await post('/rewards/equip', { board: 'board-walnut', pieces: 'pieces-classic', mods: ['mod-coordinates'] }, auth);
@@ -230,6 +231,36 @@ describe('rewards shop', () => {
     expect((await rewards(key)).equipped.board).toBe('board-walnut');
     expect((await post('/rewards/equip', { board: 'pieces-classic', pieces: 'pieces-classic', mods: [] }, auth)).status).toBe(422);
     expect((await a.call('/rewards/catalog')).body.items.length).toBeGreaterThan(10);
+  });
+
+  it('ranks rise with every point earned, never fall with spending, and unlock items that cannot be bought', async () => {
+    const key = newRewardKey(), auth = { authorization: `Bearer ${key}` };
+    const fresh = await rewards(key);
+    expect(fresh).toMatchObject({ lifetime: 0, rank: { id: 'apprentice', discount: 0 }, next: { id: 'bronze', at: 250 } });
+    expect(fresh.owned).not.toContain('mod-finish-silver');
+    expect((await post('/rewards/buy', { itemId: 'mod-finish-silver' }, auth)).body.error.code).toBe('earned_only');
+    const acct = sql(dir, 'SELECT id FROM reward_accounts ORDER BY created_at DESC LIMIT 1')[0].results[0].id;
+    const grant = (points: number, ref: string) => sql(dir, `INSERT INTO reward_ledger(account_id,kind,points,ref,at) VALUES('${acct}','patch_passed',${points},'${ref}',0)`);
+
+    grant(1000, 'rank-1');
+    const silver = await rewards(key);
+    expect(silver).toMatchObject({ lifetime: 1000, rank: { id: 'silver', discount: 10 }, next: { id: 'gold', at: 5000 } });
+    // Bronze and Silver items, and the Ruby finish from the Patch author badge; not yet the Gold board.
+    expect(silver.owned).toEqual(expect.arrayContaining(['mod-finish-silver', 'mod-finish-gilded', 'mod-finish-ruby']));
+    expect(silver.owned).not.toContain('board-lux-gold');
+    const lapis = await post('/rewards/buy', { itemId: 'board-lux-lapis' }, auth); // 1100 at 10% off
+    expect(lapis.body).toMatchObject({ balance: 10, lifetime: 1000, rank: { id: 'silver' } });
+
+    expect((await post('/rewards/equip', { board: 'board-lux-lapis', pieces: 'pieces-classic', mods: ['mod-finish-silver', 'mod-finish-gilded'] }, auth)).status).toBe(422);
+    const worn = await post('/rewards/equip', { board: 'board-lux-lapis', pieces: 'pieces-classic', mods: ['mod-finish-gilded'] }, auth);
+    expect(worn.body.equipped).toEqual({ board: 'board-lux-lapis', pieces: 'pieces-classic', mods: ['mod-finish-gilded'] });
+
+    grant(74_000, 'rank-2');
+    const gm = await rewards(key);
+    expect(gm).toMatchObject({ lifetime: 75_000, balance: 74_010, rank: { id: 'grandmaster', discount: 25 }, next: null });
+    expect(gm.owned).toEqual(expect.arrayContaining(['board-lux-gold', 'mod-aura', 'board-lux-grandmaster']));
+    expect((await post('/rewards/buy', { itemId: 'board-lux-grandmaster' }, auth)).body.error.code).toBe('earned_only');
+    expect((await a.call('/rewards/catalog')).body.ranks.map((r: any) => r.id)).toEqual(['apprentice', 'bronze', 'silver', 'gold', 'platinum', 'grandmaster']);
   });
 
   it('holds back floods: the same commit twice, and more than three open changes from one fork', async () => {

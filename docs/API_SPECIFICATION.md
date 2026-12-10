@@ -71,10 +71,10 @@ Endpoints for milestones 1 to 8 are built and tested; only those marked 10 are d
 | POST /play/games/:id/move | seat token | 120/min per seat | 13 | `{uci, ply}`. The ply must equal the number of moves played (409 `stale`); 422 `illegal_move`; 409 `not_your_turn` |
 | POST /play/games/:id/resign | seat token | | 13 | Cancels an open game; aborts before both sides moved; otherwise resigns |
 | POST /play/games/:id/draw | seat token | | 13 | `{action: offer\|accept\|decline}` |
-| GET /rewards/catalog | public | none | 12c | Shop items, earned badges and how points are earned |
-| POST /rewards/me | reward key | 60 per address | 12c | `Authorization: Bearer ucrn_rk_…`. Balance, points from results and from changes, owned and equipped items, badges, proposals. Creates the account on first use |
-| POST /rewards/buy | reward key | 60 per address | 12c | `{itemId}`. 409 `not_enough_points`; the debit and the item are written together |
-| POST /rewards/equip | reward key | 60 per address | 12c | `{board, pieces, mods[]}`: owned items of the right kind only |
+| GET /rewards/catalog | public | none | 12c | Shop items (an item with `unlock` is earned, never sold), earned badges, `ranks` and how points are earned |
+| POST /rewards/me | reward key | 60 per address | 12c | `Authorization: Bearer ucrn_rk_…`. Balance, points from results and from changes, `lifetime` (every point earned), `rank` `{id,name,discount}`, `next` rank or null, owned items (earned items included once unlocked), equipped items, badges, proposals. Creates the account on first use |
+| POST /rewards/buy | reward key | 60 per address | 12c | `{itemId}`. Price less the rank's discount, rounded up. 409 `not_enough_points`, 409 `earned_only` for items with `unlock`; the debit and the item are written together |
+| POST /rewards/equip | reward key | 60 per address | 12c | `{board, pieces, mods[]}`: owned items of the right kind only; at most one `mod-finish-*` (422 otherwise) |
 | GET /contributors | public | none | 12 | Accepted results and breakthroughs per credit name (case ignored, names added together), plus an anonymous total |
 | POST /workers/renew | worker | 5 | 3 | Rotates the token (added to the spec's list) |
 | POST /workers/heartbeat | worker | 6 | 3 | |

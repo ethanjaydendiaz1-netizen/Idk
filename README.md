@@ -207,6 +207,22 @@ The shop sells:
 - Ivory, royal, throne and glass boards, royal pieces, a gold frame, and a royal patron badge.
 - **3D table.** It tilts boards in perspective. On the Play page, it gives a 3D board with standing pieces, which you can switch off there.
 
+### Luxury boards, piece finishes and ranks
+
+- **Boards.** Book diagram, Maple and walnut, Tooled leather, Rosewood and maple, Carrara marble, Malachite and onyx, and Lapis lazuli have real-looking materials. The textures are drawn by this project with SVG noise filters (`src/web/looks/`) and built into the stylesheet, so no image is downloaded from anywhere.
+- **Piece finishes.** Rose gold, Jade and Sapphire recolour drawn piece sets, and the plain pieces too. You wear one finish at a time.
+- **Ranks.** Every point you earn counts, and spending never lowers your rank. Results earn at most 300 a day, so the top ranks take months of contributing, or changes that pass the test.
+
+| Rank | Points earned | Shop discount | Unlocks (never sold) |
+|---|---|---|---|
+| Bronze | 250 | 5% | Silver finish |
+| Silver | 1,000 | 10% | Gilded finish |
+| Gold | 5,000 | 15% | Gold leaf board |
+| Platinum | 20,000 | 20% | Royal aura (a glow behind both kings) |
+| Grandmaster | 75,000 | 25% | Grandmaster's hall board (also with the Upstream contributor badge) |
+
+The Patch author badge unlocks the Ruby finish. The 3D board on the Play page is still there for anyone who owns the 3D table, but no 3D models are planned.
+
 ### Add real textures and more piece sets (owner, on your own computer)
 
 `scripts/fetch-assets.mjs` uses two free APIs that need no key. You run it once on your own computer and commit what it writes. The website then serves only its own copies, checked against their hashes at every build. Visitors never contact a third party, and the page's security policy doesn't change.

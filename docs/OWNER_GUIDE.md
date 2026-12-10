@@ -93,3 +93,12 @@ You do not need to delete anything. Rejected and failed proposals stay as a reco
 - **Real textures and more piece sets.** Run `scripts/fetch-assets.mjs` on your own computer (see the README), commit what it writes, and deploy. Each texture or set becomes a shop item. Before you charge money for anything on the site, read Poly Haven's terms: the textures are CC0, but the API terms are theirs. Keep the "from Poly Haven" credit.
 - **3D piece sets.** Download a model whose licence allows it (CC0, CC BY, CC BY-SA; never NC, ND or store licences) as a `.glb`, run `node scripts/add-model.mjs <file> --id … --name … --author … --license … --license-url … --source …`, check it on the Play page, commit `assets/models/`, and deploy. The README explains how to fix piece names and orientation.
 - **The cinematic intros** are drawn live in the browser. Visitors can skip them or switch them off. People who ask their system for reduced motion get a still title card instead.
+
+## Ranks and prices
+
+Ranks, discounts and earned items are in `src/shared/rewards.ts` (`RANKS` and the items with `unlock`).
+- You can change thresholds or discounts at any time. Ranks are worked out from points when they are asked for, so nothing in the database needs changing.
+- Never rename an item id: owned items are stored by id.
+- Never turn an earned item into a sold one or back. Accounts that already own it keep it either way, but the rule you announced would change.
+- If you raise a threshold, some people's rank drops. Tell them first.
+
