@@ -301,6 +301,8 @@ export const equipInput = z.strictObject({
   board: z.string().max(60), pieces: z.string().max(60), finish: z.string().max(60).nullable().optional(), mods: z.array(z.string().max(60)).max(10),
   /** Left out: kept as it is. null: taken off. */
   title: z.string().max(60).nullable().optional(),
+  /** A finish for one colour only. Left out: kept. null: that colour follows `finish`. */
+  finishWhite: z.string().max(60).nullable().optional(), finishBlack: z.string().max(60).nullable().optional(),
   colors: z.strictObject({ light: z.string().regex(HEX_COLOR, 'is not a #rrggbb colour'), dark: z.string().regex(HEX_COLOR, 'is not a #rrggbb colour') }).nullable().optional(),
 });
 /**
@@ -362,5 +364,25 @@ export const playQuickInput = z.strictObject({
   name: playerName.optional(),
   rewardKey: z.string().regex(REWARD_KEY, 'is not a reward key'),
 });
-export const playMoveInput = z.strictObject({ uci: z.string().regex(/^([a-h][1-8][a-h][1-8][qrbnk]?|[PNBRQ]@[a-h][1-8])$/, 'is not a move'), ply: z.number().int().min(0).max(1000) });
+/** What the player's own page saw while they thought about this move (fair play). Claims by the page: never proof. */
+export const moveSignalInput = z.strictObject({
+  blurMs: z.number().int().min(0).max(86_400_000).optional(), blurs: z.number().int().min(0).max(10_000).optional(),
+  foreign: z.number().int().min(0).max(10_000).optional(), untrusted: z.boolean().optional(), automation: z.boolean().optional(), engineTab: z.boolean().optional(),
+});
+export const playMoveInput = z.strictObject({ uci: z.string().regex(/^([a-h][1-8][a-h][1-8][qrbnk]?|[PNBRQ]@[a-h][1-8])$/, 'is not a move'), ply: z.number().int().min(0).max(1000), client: moveSignalInput.optional() });
+const uciMove = z.string().regex(/^([a-h][1-8][a-h][1-8][qrbnk]?|[PNBRQ]@[a-h][1-8])$/);
+const sideReportInput = z.strictObject({
+  moves: z.number().int().min(0).max(1000), analysed: z.number().int().min(0).max(1000), matches: z.number().int().min(0).max(1000),
+  hard: z.number().int().min(0).max(1000), hardMatches: z.number().int().min(0).max(1000), cplSum: z.number().min(0).max(1e7),
+  accuracy: z.number().min(0).max(100).nullable(), timeCv: z.number().min(0).max(100).nullable(), timeCorr: z.number().min(-1).max(1).nullable(),
+  blurred: z.number().int().min(0).max(1000), blurredMatches: z.number().int().min(0).max(1000),
+  flags: z.strictObject({ untrusted: z.number().int().min(0), automation: z.number().int().min(0), engineTab: z.number().int().min(0), foreign: z.number().int().min(0), noClient: z.number().int().min(0) }),
+  perMove: z.array(z.tuple([z.number().int().min(0).max(1000), uciMove, uciMove.nullable(), z.number().min(0).max(1e4), z.union([z.literal(0), z.literal(1)]), z.number().int().min(0).nullable()])).max(500),
+});
+/** The owner's analysis run: one report per player per game (administrator only). */
+export const fairplayReportsInput = z.strictObject({
+  engine: z.string().min(1).max(400),
+  items: z.array(z.strictObject({ gameId: z.string().regex(/^pg_[a-f0-9]+$/), white: sideReportInput.nullable(), black: sideReportInput.nullable() })).min(1).max(50),
+});
+export const fairplayDecisionInput = z.strictObject({ decision: z.enum(['clear', 'close']), note: z.string().max(1000).optional() });
 export const playDrawInput = z.strictObject({ action: z.enum(['offer', 'accept', 'decline']) });

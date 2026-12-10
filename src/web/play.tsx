@@ -2,7 +2,8 @@
 // Local games run entirely in this browser and are not saved. Online games are kept by the server, which checks every move.
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { fogView, gameEnd, legalMoves, play, sideToMove, startFen, VARIANTS, variantOf, type GameEnd, type VariantId } from '../shared/variants.ts';
-import { rewardKey, useCosmetics } from './cosmetics.ts';
+import { finishOf, rewardKey, useCosmetics } from './cosmetics.ts';
+import { holdRatedLock, MoveMonitor, useRatedLock } from './fairplay.ts';
 import { expected, kFactor, stakesFor } from '../shared/rating.ts';
 import { PLAY_STAKES } from '../shared/rewards.ts';
 import { api, Field } from './lib.tsx';
@@ -256,7 +257,7 @@ interface LobbyGame {
   rated: boolean; hostRating: number | null; hostTitle: string | null; maxRatingGap: number | null;
 }
 interface Lobby { items: LobbyGame[]; active: number }
-interface SeatView { name: string | null; joined: boolean; ms: number | null; title: string | null; rating: number | null; stake: number; delta: number | null }
+interface SeatView { name: string | null; joined: boolean; ms: number | null; title: string | null; rating: number | null; stake: number; delta: number | null; look: string | null }
 interface OnlineView {
   id: string; variant: VariantId; status: 'open' | 'active' | 'finished' | 'aborted'; result: string | null; reason: string | null; you: Color | null; stake: number; rated: boolean;
   white: SeatView; black: SeatView;
@@ -272,6 +273,24 @@ const NAME_KEY = 'ucrn-play-name';
 const keyBody = () => { const k = rewardKey(); return k ? { rewardKey: k } : {}; };
 
 /** This browser's rating, if it has a reward key. */
+/** The items this browser's reward key owns (for features such as premoves). */
+function useOwned(): string[] {
+  const { key } = useCosmetics();
+  const [o, setO] = useState<string[]>([]);
+  useEffect(() => {
+    if (!key) { setO([]); return; }
+    api<{ owned: string[] }>('/rewards/me', { method: 'POST', body: '{}', headers: { authorization: `Bearer ${key}` } }).then(m => setO(m.owned), () => setO([]));
+  }, [key]);
+  return o;
+}
+/** The legal moves of `side` if it were its turn: what a premove may be. Checked again when it is played. */
+function premoveOptions(variant: VariantId, fen: string, side: Color): string[] {
+  const f = fen.split(' ');
+  if (f.length < 4) return [];
+  f[1] = side === 'white' ? 'w' : 'b'; f[3] = '-';
+  try { return legalMoves(variant, f.join(' ')); } catch { return []; }
+}
+
 function useMyRating(): MyRating | null {
   const { key } = useCosmetics();
   const [r, setR] = useState<MyRating | null>(null);
@@ -409,6 +428,11 @@ function OnlineGame({ id }: { id: string }) {
   const [joinName] = useState(() => localStorage.getItem(NAME_KEY) ?? '');
   const [, on3d] = use3d();
   const seq = useRef(0);
+  const mine = useCosmetics().equipped;
+  const owned = useOwned();
+  const [premove, setPremove] = useState<string | null>(null);
+  const boardRef = useRef<HTMLDivElement>(null);
+  const monitor = useRef<MoveMonitor | null>(null);
   const load = async () => {
     const n = ++seq.current;
     try { const v = await api<OnlineView>(`/play/games/${id}`, { headers: auth(id) }); if (n === seq.current) { setG(v); setFetchedAt(Date.now()); setError(''); } }
@@ -423,6 +447,19 @@ function OnlineGame({ id }: { id: string }) {
     if (sessionStorage.getItem(k) || localStorage.getItem(k)) return;
     localStorage.setItem(k, '1'); setIntro(true);
   }, [g?.status, g?.you]);
+
+  // Fair play: the page watches your thinking time and reports it with each move; while a rated game is on, the site's engines
+  // are off in every tab of this browser (src/web/fairplay.ts).
+  useEffect(() => { if (!g?.you) return; const m = new MoveMonitor(() => boardRef.current); monitor.current = m; return () => { m.dispose(); monitor.current = null; }; }, [g?.you]);
+  useEffect(() => { if (g?.you && g.status === 'active' && g.turn === g.you) monitor.current?.turnStarted(); }, [g?.ply, g?.turn, g?.status, g?.you]);
+  useEffect(() => { if (g?.you && g.rated && g.status === 'active') return holdRatedLock(id); }, [g?.you, g?.rated, g?.status]);
+  const sendMove = (uci: string, ply: number) => act('move', { uci, ply, ...(monitor.current ? { client: monitor.current.report() } : {}) });
+  // A premove is played as soon as it is your turn, if it is legal then; otherwise it is dropped.
+  useEffect(() => {
+    if (!premove || !g || g.status !== 'active' || g.turn !== g.you) return;
+    const m = premove; setPremove(null);
+    if (g.legal.includes(m)) sendMove(m, g.ply);
+  }, [premove, g?.turn, g?.ply, g?.status]);
 
   async function act(path: string, body: unknown) {
     setError('');
@@ -446,19 +483,30 @@ function OnlineGame({ id }: { id: string }) {
   const link = `${location.origin}${location.pathname}#/play/${id}`;
   const over = g.status === 'finished' || g.status === 'aborted';
   const opponent = me ? g[other(me)].name ?? 'Anonymous' : 'opponent';
+  // Each side's pieces wear that player's own finish, so both players see each other's style. Your own side, if you sat down
+  // without a reward key, wears what you have on.
+  const looks = { ...mine, finish: null, finishWhite: g.white.look ?? (me === 'white' ? finishOf(mine, 'white') : null), finishBlack: g.black.look ?? (me === 'black' ? finishOf(mine, 'black') : null) };
+  const canPremove = !!me && g.status === 'active' && g.turn !== me && owned.includes('feature-premove') && g.variant !== 'fog' && !!g.fen;
+  const Side = ({ c }: { c: Color }) => <span className={`side-chip ${c}`}>{c === 'white' ? 'White' : 'Black'}{c === 'white' ? ' · moves first' : ''}</span>;
   return (
     <>
       {intro && <Intro kind="human" opponent={opponent} onDone={() => setIntro(false)} />}
       <p><a href="#/play">← Play</a></p>
       <div className="play-layout">
         <div>
-          <div className="seat"><Who c={other(orientation)} /><Clock c={other(orientation)} /></div>
-          {g.fen ? <AnyBoard three={on3d && g.variant !== 'crazyhouse'} fen={g.fen} orientation={orientation} legal={g.legal} onMove={me ? uci => act('move', { uci, ply: g.ply }) : undefined} lastMove={g.lastMove ?? (g.variant === 'fog' && me ? lastOwn(g.moves, me) : null)}
+          <div className="seat"><Side c={other(orientation)} /><Who c={other(orientation)} /><Clock c={other(orientation)} /></div>
+          <div ref={boardRef}>
+          {g.fen ? <AnyBoard three={on3d && g.variant !== 'crazyhouse'} fen={g.fen} orientation={orientation} looks={looks}
+            legal={canPremove ? premoveOptions(g.variant, g.fen, me!) : g.legal}
+            onMove={me ? uci => (canPremove ? setPremove(uci) : sendMove(uci, g.ply)) : undefined} lastMove={g.lastMove ?? (g.variant === 'fog' && me ? lastOwn(g.moves, me) : null)}
             visible={g.visible} label={`${v.name} board`} />
             : <p className="notice">This is a fog-of-war game: only the two players can see the board until it ends.</p>}
-          <div className="seat"><Who c={orientation} /><Clock c={orientation} /></div>
+          </div>
+          <div className="seat"><Side c={orientation} /><Who c={orientation} /><Clock c={orientation} /></div>
         </div>
         <aside>
+          {me ? <p className={`side-banner ${me}`} role="note">You play <b>{me === 'white' ? 'White' : 'Black'}</b>. {me === 'white' ? 'White moves first: you start.' : 'White moves first: your opponent starts.'}</p>
+            : <p className="side-banner" role="note">White moves first. White: <b>{g.white.name ?? 'Anonymous'}</b>; Black: <b>{g.black.name ?? (g.black.joined ? 'Anonymous' : 'waiting…')}</b>.</p>}
           <h2>{v.name}</h2>
           <p className="muted">{v.description}{g.clock ? ` ${g.clock.initialMs / 60_000} minutes each, plus ${g.clock.incrementMs / 1000} s a move.` : ' No clock.'}</p>
           {g.rated && <p className="stake">{stakeText(g)}</p>}
@@ -467,6 +515,9 @@ function OnlineGame({ id }: { id: string }) {
             : g.status === 'active' ? (me ? (g.turn === me ? 'Your move.' : 'Their move.') : `${g.turn} to move.`)
             : g.status === 'aborted' ? `Called off: ${g.reason}.` : <><b>{g.result}</b> {g.result === '1/2-1/2' ? `Draw: ${g.reason}.` : `${name(g.result === '1-0' ? 'white' : 'black')} won: ${g.reason}.`}</>}</p>
           {g.status === 'open' && !me && <p><button className="primary" onClick={join}>Join this game</button></p>}
+          {premove && <p className="notice">Premove: <b>{premove}</b>, played when it is your turn. <button onClick={() => setPremove(null)}>Cancel</button></p>}
+          {canPremove && !premove && <p className="muted">Premoves are on: make your next move now and it is played the moment it is your turn.</p>}
+          {g.rated && me && g.status === 'active' && <p className="muted fairplay-note">Rated game: the site’s engines are off in this browser until it ends. Using an engine or another person’s help is cheating; games are analysed afterwards.</p>}
           {g.drawOffer && g.status === 'active' && me && (g.drawOffer === me ? <p className="muted">You offered a draw.</p>
             : <p className="notice">Your opponent offers a draw. <button onClick={() => act('draw', { action: 'accept' })}>Accept</button> <button onClick={() => act('draw', { action: 'decline' })}>Decline</button></p>)}
           <MoveList moves={g.moves} />
@@ -502,6 +553,10 @@ const lastOwn = (moves: (string | null)[], me: Color) => { const own = moves.fil
 // ---------------------------------------------------------------- the page
 
 type Tab = 'computer' | 'engines' | 'online';
+function EnginesOffNotice() {
+  const locked = useRatedLock();
+  return locked ? <p className="notice" role="status">You are playing a <a href={`#/play/${locked}`}>rated game</a> in this browser, so the site’s engines are off until it ends.</p> : null;
+}
 export function Play({ id }: { id?: string }) {
   const [tab, setTab] = useState<Tab>(() => (sessionStorage.getItem('ucrn-play-tab') as Tab) ?? 'computer');
   const [game, setGame] = useState<LocalSetup | null>(null);
@@ -518,6 +573,7 @@ export function Play({ id }: { id?: string }) {
       {game ? <LocalGame key={n} setup={game} onExit={() => setGame(null)} /> : <>
         <div className="tabs" role="tablist">{tabs.map(([t, label]) => <button key={t} role="tab" aria-selected={tab === t} onClick={() => choose(t)}>{label}</button>)}</div>
         <div role="tabpanel">
+          {tab !== 'online' && <EnginesOffNotice />}
           {tab === 'computer' ? <VsComputer onStart={start} /> : tab === 'engines' ? <EngineVsEngine onStart={start} /> : <Online />}
         </div>
       </>}

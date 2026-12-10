@@ -8,11 +8,12 @@ import * as lib from './library.ts';
 import * as bt from './breakthroughs.ts';
 import * as pr from './proposals.ts';
 import * as rw from './rewards.ts';
+import * as fp from './fairplay.ts';
 import * as pl from './play.ts';
 // Replaced at build time with the bundled interface, so deployment is a single file.
 import { APP_CSS, APP_HTML, APP_JS } from 'virtual:assets';
 
-const SCHEMA_VERSION = 12;
+const SCHEMA_VERSION = 13;
 const ID = '([a-z]+_[a-f0-9]+)';
 type Handler = (req: Request, env: Env, url: URL, id: string) => Promise<Response>;
 const routes: [method: string, path: RegExp, admin: boolean, handler: Handler][] = [
@@ -22,6 +23,13 @@ const routes: [method: string, path: RegExp, admin: boolean, handler: Handler][]
   ['POST', /^\/play\/quick$/, false, (r, env) => pl.quickMatch(r, env)],
   ['GET', /^\/play\/ratings$/, false, (r, env) => pl.ratings(r, env)],
   ['POST', /^\/play\/history$/, false, (r, env) => pl.history(r, env)],
+  ['POST', /^\/play\/accuracy$/, false, (r, env) => fp.accuracy(r, env)],
+  // Fair play: the administrator's review queue, and the owner's analysis run (signed in with the administrator secret).
+  ['GET', /^\/admin\/fairplay$/, true, (r, env, u) => fp.queue(r, env, u)],
+  ['GET', /^\/admin\/fairplay\/pending$/, true, (r, env, u) => fp.pending(r, env, u)],
+  ['POST', /^\/admin\/fairplay\/reports$/, true, (r, env) => fp.submitReports(r, env)],
+  ['GET', new RegExp(`^/admin/fairplay/accounts/${ID}$`), true, (r, env, _u, id) => fp.detail(r, env, id)],
+  ['POST', new RegExp(`^/admin/fairplay/accounts/${ID}/decision$`), true, (r, env, _u, id) => fp.decide(r, env, id)],
   ['GET', new RegExp(`^/play/games/${ID}$`), false, (r, env, _u, id) => pl.getGame(r, env, id)],
   ['POST', new RegExp(`^/play/games/${ID}/join$`), false, (r, env, _u, id) => pl.joinGame(r, env, id)],
   ['POST', new RegExp(`^/play/games/${ID}/move$`), false, (r, env, _u, id) => pl.move(r, env, id)],

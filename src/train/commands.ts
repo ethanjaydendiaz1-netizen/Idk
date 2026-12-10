@@ -17,6 +17,7 @@ interface ServerGame { gameNo: number; pairNo: number; whiteSlot: 0 | 1; opening
 import { EngineFactory } from './engines.ts';
 import { bench } from './bench.ts';
 import { runLeague } from './league.ts';
+import { analyseGame, type PendingGame } from './fairplay.ts';
 
 export interface Command { help: string; run(args: string[]): Promise<void> }
 
@@ -167,6 +168,51 @@ export const commands: Record<string, Command> = {
       if (accepted && stages.length > 1) reason = `Both stages accepted H1. ${reason}`;
       reg.record({ candidate: v.candidate, champion: r.champion, accepted, verdict, reason, report: reports.join(',') });
       console.log(`${accepted ? 'ACCEPTED' : 'REJECTED'}: ${reason}`);
+    },
+  },
+  fairplay: {
+    help: '--server URL [--engine SPEC] [--deep nodes:N] [--shallow nodes:M] [--games N] [--dry-run]   analyse finished rated games for fair play (UCRN_ADMIN_SECRET)',
+    async run(args) {
+      const { values: v } = parseArgs({ args, options: { server: { type: 'string' }, engine: { type: 'string', default: 'mini' }, deep: { type: 'string', default: 'nodes:200000' },
+        shallow: { type: 'string', default: 'nodes:2000' }, games: { type: 'string', default: '50' }, 'dry-run': { type: 'boolean' } } });
+      if (!v.server) throw new Error('fairplay needs --server.');
+      const secret = process.env.UCRN_ADMIN_SECRET;
+      if (!secret) throw new Error('Set UCRN_ADMIN_SECRET to the administrator secret.');
+      const deep = limit(v.deep!), shallow = limit(v.shallow!);
+      const origin = new URL(v.server).origin;
+      const sess = await fetch(`${origin}/api/admin/session`, { method: 'POST', headers: { 'content-type': 'application/json', origin }, body: JSON.stringify({ secret }) });
+      if (!sess.ok) throw new Error(`The administrator sign-in was refused (${sess.status}).`);
+      const cookie = (sess.headers.get('set-cookie') ?? '').split(';')[0]!;
+      const call = async (method: string, path: string, body?: unknown) => {
+        const res = await fetch(`${origin}/api${path}`, { method, headers: { 'content-type': 'application/json', origin, cookie }, ...(body ? { body: JSON.stringify(body) } : {}) });
+        const b = await res.json().catch(() => null) as any;
+        if (!res.ok) throw new Error(`${method} ${path}: ${res.status} ${b?.error?.message ?? ''}`);
+        return b;
+      };
+      const want = Number(v.games);
+      const factory = new EngineFactory();
+      const engine = await factory.start(v.engine!);
+      const id = factory.identity(v.engine!);
+      const engineText = `${v.engine} (${id?.idName ?? '?'}, sha256 ${id?.sha256?.slice(0, 16) ?? '?'}${id?.modelSha256 ? `, model ${id.modelSha256.slice(0, 16)}` : ''}) deep ${v.deep} shallow ${v.shallow}`;
+      let done = 0;
+      try {
+        while (done < want) {
+          const { items } = await call('GET', `/admin/fairplay/pending?limit=${Math.min(10, want - done)}`) as { items: PendingGame[] };
+          if (!items.length) break;
+          const reports = [];
+          for (const g of items) {
+            const t = Date.now();
+            const r = await analyseGame(engine, g, deep, shallow);
+            reports.push({ gameId: g.id, white: r.white, black: r.black });
+            say(`${g.id} ${g.variant} ${g.moves.length} plies${r.analysed ? '' : ' (signals only: not standard chess)'}: white ${r.white.matches}/${r.white.analysed} first choice, acpl ${r.white.analysed ? Math.round(r.white.cplSum / r.white.analysed) : '-'}; black ${r.black.matches}/${r.black.analysed}, acpl ${r.black.analysed ? Math.round(r.black.cplSum / r.black.analysed) : '-'} (${((Date.now() - t) / 1000).toFixed(1)} s)`);
+          }
+          done += items.length;
+          if (v['dry-run']) { console.log(JSON.stringify(reports)); break; }
+          const res = await call('POST', '/admin/fairplay/reports', { engine: engineText, items: reports });
+          for (const c of res.cases) if (c.status === 'open') say(`  case open: ${c.account} (score ${c.score})`);
+        }
+      } finally { engine.dispose(); factory.dispose(); }
+      console.log(JSON.stringify({ analysedGames: done, engine: engineText }));
     },
   },
   league: {

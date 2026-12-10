@@ -291,7 +291,7 @@ describe('upgrading a Milestone 2 database', () => {
       sql(state, "INSERT INTO engines(id,name,category,license,created_at) VALUES('eng_1','Kept','nnue','GPL-3.0',1)");
       expect(sql(state, 'SELECT version FROM schema_meta')[0].results).toEqual([{ version: 1 }]);
       migrate(state);
-      expect(sql(state, 'SELECT version FROM schema_meta')[0].results).toEqual([{ version: 12 }]);
+      expect(sql(state, 'SELECT version FROM schema_meta')[0].results).toEqual([{ version: 13 }]);
       expect(sql(state, 'SELECT name FROM engines')[0].results).toEqual([{ name: 'Kept' }]);
     } finally { remove(state); rmSync(old, { recursive: true, force: true }); }
   }, 60_000);

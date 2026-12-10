@@ -58,9 +58,9 @@ export async function state(env: Env, id: string) {
   const [pts, items, acct, props] = await env.DB.batch<Row>([
     env.DB.prepare(`SELECT ${gamePoints} games, ${ledgerPoints} ledger,
       (SELECT COALESCE(SUM(points),0) FROM reward_ledger WHERE account_id=?1 AND kind IN ${CONTRIBUTION_KINDS}) earned,
-      (SELECT COALESCE(SUM(points),0) FROM reward_ledger WHERE account_id=?1 AND kind IN ('game_stake','game_payout','game_refund')) games_net`).bind(id),
+      (SELECT COALESCE(SUM(points),0) FROM reward_ledger WHERE account_id=?1 AND kind IN ('game_stake','game_payout','game_refund','fair_play_clawback','fair_play_refund')) games_net`).bind(id),
     env.DB.prepare('SELECT item_id FROM reward_items WHERE account_id=?').bind(id),
-    env.DB.prepare('SELECT equipped, rating, rated_games, peak_rating FROM reward_accounts WHERE id=?').bind(id),
+    env.DB.prepare('SELECT equipped, rating, rated_games, peak_rating, fair_play FROM reward_accounts WHERE id=?').bind(id),
     env.DB.prepare('SELECT id, title, status, updated_at FROM proposals WHERE account_id=? ORDER BY created_at DESC LIMIT 50').bind(id),
   ]);
   const p = pts!.results[0]!;
@@ -68,7 +68,9 @@ export async function state(env: Env, id: string) {
   // Every point ever earned; spending does not lower it. It sets the rank, the discount and the earned items.
   const lifetime = p.games + p.earned, rank = rankOf(lifetime), next = nextRank(lifetime);
   const a = acct!.results[0]!;
-  const owned = [...SHOP.filter(i => i.price === 0 && !i.unlock).map(i => i.id), ...SHOP.filter(i => i.unlock && isUnlocked(i.unlock, lifetime, earned, a.peak_rating)).map(i => i.id),
+  // Titles earned by rating are not held by an account closed for fair play.
+  const peak = a.fair_play === 'closed' ? 0 : a.peak_rating;
+  const owned = [...SHOP.filter(i => i.price === 0 && !i.unlock).map(i => i.id), ...SHOP.filter(i => i.unlock && isUnlocked(i.unlock, lifetime, earned, peak)).map(i => i.id),
     ...items!.results.map(r => r.item_id as string)];
   return {
     balance: p.games + p.ledger,
@@ -76,6 +78,7 @@ export async function state(env: Env, id: string) {
     earnedFromResults: p.games, earnedFromChanges: p.earned, fromRatedGames: p.games_net,
     owned, equipped: normalizeEquipped(JSON.parse(a.equipped)),
     rating: { value: Math.round(a.rating), games: a.rated_games, peak: Math.round(a.peak_rating), provisional: a.rated_games < PROVISIONAL_GAMES },
+    fairPlay: a.fair_play as 'ok' | 'closed',
     badges: [...(p.games > 0 ? ['contributor'] : []), ...earned, ...(owned.includes('badge-supporter') ? ['supporter'] : []), ...(owned.includes('badge-royal') ? ['royal'] : [])],
     proposals: props!.results.map(r => ({ id: r.id, title: r.title, status: r.status, updatedAt: r.updated_at })),
   };
@@ -137,7 +140,10 @@ export async function equip(req: Request, env: Env) {
   if (title) check(title, 'title');
   const colors = want.colors === undefined ? now.equipped.colors ?? null : want.colors;
   if (colors && !now.owned.includes('feature-designer')) throw new ApiError(409, 'not_owned', 'Your own board colours need the Board designer.');
-  const equipped: Equipped = { board: want.board, pieces: want.pieces, finish, mods, title, colors };
+  // A finish for one colour only: left out keeps it, null follows the finish for both.
+  const side = (v: string | null | undefined, cur: string | null | undefined) => { const x = v === undefined ? cur ?? null : v; if (x) check(x, 'finish'); return x; };
+  const finishWhite = side(want.finishWhite, now.equipped.finishWhite), finishBlack = side(want.finishBlack, now.equipped.finishBlack);
+  const equipped: Equipped = { board: want.board, pieces: want.pieces, finish, finishWhite, finishBlack, mods, title, colors };
   await env.DB.prepare('UPDATE reward_accounts SET equipped=? WHERE id=?').bind(JSON.stringify(equipped), id).run();
   return json({ ...now, equipped });
 }

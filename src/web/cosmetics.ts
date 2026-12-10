@@ -34,7 +34,10 @@ export const setEquipped = (equipped: Equipped) => write({ equipped: normalizeEq
 /** Luxury boards drawn with colours and lines only, not textures: they keep their own background sizes. */
 const PLAIN_LUX = new Set(['board-lux-blueprint', 'board-lux-neon', 'board-lux-sunset', 'board-lux-mint', 'board-lux-contrast', 'board-lux-artdeco']);
 /** Class names for a board with the equipped looks. */
-export const boardClass = (e: Equipped) => [`look-${e.board}`, ...(e.board.startsWith('board-lux-') && !PLAIN_LUX.has(e.board) ? ['look-mat'] : []), ...(textureOf(e.board) ? ['look-tex'] : []), `look-${e.pieces}`, ...(e.finish ? [`look-${e.finish}`] : []), ...e.mods.map(m => `look-${m}`), ...(e.colors ? ['look-custom'] : [])].join(' ');
+/** The finish of each colour: its own if set, else the one for both. Classes look-fw-<name> (White) and look-fb-<name> (Black). */
+export const finishOf = (e: Equipped, c: 'white' | 'black') => (c === 'white' ? e.finishWhite : e.finishBlack) ?? e.finish ?? null;
+const finishClasses = (e: Equipped) => [['fw', finishOf(e, 'white')], ['fb', finishOf(e, 'black')]].filter(([, f]) => f).map(([k, f]) => `look-${k}-${f!.replace('mod-finish-', '')}`);
+export const boardClass = (e: Equipped) => [`look-${e.board}`, ...(e.board.startsWith('board-lux-') && !PLAIN_LUX.has(e.board) ? ['look-mat'] : []), ...(textureOf(e.board) ? ['look-tex'] : []), `look-${e.pieces}`, ...finishClasses(e), ...e.mods.map(m => `look-${m}`), ...(e.colors ? ['look-custom'] : [])].join(' ');
 /** Inline style for a texture board: the texture's address as a CSS variable, so one rule draws every texture board. */
 export const boardStyle = (e: Equipped): CSSProperties | undefined => {
   const t = textureOf(e.board);

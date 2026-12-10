@@ -89,7 +89,7 @@ export const SHOP: ShopItem[] = [
   { id: 'board-lux-lapis', kind: 'board', name: 'Lapis lazuli', price: 1100, description: 'Deep blue lapis flecked with gold, on white marble.' },
   { id: 'mod-finish-rose', kind: 'finish', name: 'Rose gold finish', price: 500, description: 'Rose gold and dark bronze pieces. Strongest on drawn piece sets.' },
   { id: 'mod-finish-jade', kind: 'finish', name: 'Jade finish', price: 700, description: 'Pale jade against violet obsidian. Strongest on drawn piece sets.' },
-  { id: 'mod-finish-sapphire', kind: 'finish', name: 'Sapphire finish', price: 900, description: 'Ivory against deep sapphire. Strongest on drawn piece sets.' },
+  { id: 'mod-finish-sapphire', kind: 'finish', name: 'Sapphire finish', price: 1500, description: 'Cut sapphire: faceted pieces that catch the light, against ivory.' },
   // Earned only (see RANKS). Price 0 here means nothing: these are owned when unlocked, and the shop refuses to sell them.
   { id: 'mod-finish-silver', kind: 'finish', name: 'Silver finish', price: 0, unlock: { rank: 'bronze' }, description: 'Polished silver and gunmetal pieces. Strongest on drawn piece sets.' },
   { id: 'mod-finish-gilded', kind: 'finish', name: 'Gilded finish', price: 0, unlock: { rank: 'silver' }, description: 'Gold pieces, and ebony pieces with gold detail. For drawn piece sets.' },
@@ -138,23 +138,23 @@ SHOP.push(
   finish('bronze', 'Bronze', 450, 'Metals', 'Warm cast bronze and dark patina.'),
   finish('copper', 'Copper', 450, 'Metals', 'Bright copper and oxidised dark copper.'),
   finish('brass', 'Brass', 400, 'Metals', 'Polished brass and blackened brass.'),
-  finish('platinum', 'Platinum', 1000, 'Metals', 'Cool bright platinum and dark steel.'),
+  finish('platinum', 'Platinum', 1600, 'Metals', 'Mirror-polished platinum and dark steel: the brightest metal, with streaked reflections.'),
   finish('gunmetal', 'Gunmetal', 500, 'Metals', 'Bright steel against dark gunmetal.'),
-  finish('titanium', 'Anodised titanium', 700, 'Metals', 'Blue-violet anodised titanium.'),
-  finish('emerald', 'Emerald', 900, 'Gems', 'Ivory against deep emerald.'),
-  finish('amethyst', 'Amethyst', 900, 'Gems', 'Ivory against violet amethyst.'),
-  finish('topaz', 'Topaz', 800, 'Gems', 'Ivory against golden topaz.'),
-  finish('pearl', 'Pearl', 1000, 'Gems', 'White pearl and black pearl, with a soft sheen.'),
-  finish('opal', 'Opal', 1300, 'Gems', 'Colour plays slowly across both sides, like opal. Still with reduced motion.'),
+  finish('titanium', 'Anodised titanium', 1200, 'Metals', 'Mirror-polished anodised titanium: hard highlights and streaked reflections, not just a colour.'),
+  finish('emerald', 'Emerald', 1500, 'Gems', 'Cut emerald: faceted pieces that catch the light, against ivory.'),
+  finish('amethyst', 'Amethyst', 1500, 'Gems', 'Cut amethyst: faceted pieces that catch the light, against ivory.'),
+  finish('topaz', 'Topaz', 1400, 'Gems', 'Cut golden topaz: faceted pieces that catch the light, against ivory.'),
+  finish('pearl', 'Pearl', 1500, 'Gems', 'White pearl and black pearl, with a soft rainbow sheen across each piece.'),
+  finish('opal', 'Opal', 1900, 'Gems', 'Faceted opal whose colour plays slowly across both sides. Still with reduced motion.'),
   finish('marble', 'Marble', 600, 'Stone & glass', 'White marble and grey bardiglio.'),
-  finish('frosted', 'Frosted glass', 800, 'Stone & glass', 'Translucent frosted glass, lit from within.'),
-  finish('smoked', 'Smoked glass', 800, 'Stone & glass', 'Clear and smoked glass.'),
-  finish('porcelain', 'Porcelain', 750, 'Stone & glass', 'Blue-and-white porcelain against cobalt.'),
+  finish('frosted', 'Frosted glass', 1200, 'Stone & glass', 'Translucent frosted glass with a bright rim, lit from within.'),
+  finish('smoked', 'Smoked glass', 1200, 'Stone & glass', 'Clear and smoked glass with a bright rim; the board shows through.'),
+  finish('porcelain', 'Porcelain', 1100, 'Stone & glass', 'Glazed blue-and-white porcelain against cobalt, with a wet shine.'),
   finish('neon', 'Neon', 600, 'Glow', 'Cyan and magenta neon tubes.'),
   finish('ember', 'Ember', 650, 'Glow', 'Pieces that smoulder like coals.'),
   finish('frost', 'Frost', 650, 'Glow', 'An icy blue glow.'),
   finish('shadow', 'Shadow', 550, 'Glow', 'A dark smoke around every piece.'),
-  finish('holo', 'Holographic', 1500, 'Glow', 'A shifting rainbow foil. Still with reduced motion.'),
+  finish('holo', 'Holographic', 2000, 'Glow', 'Faceted holographic foil whose rainbow shifts as you watch. Still with reduced motion.'),
   // Milestone 15: material finishes, textures made inside each piece and lit as a solid (src/web/piece-filters.ts).
   finish('carved', 'Carved boxwood and ebony', 2400, 'Sculpted materials', 'Hand-carved look: pale boxwood with grain, against dark ebony. For drawn piece sets.'),
   finish('stone', 'Carrara and Nero marble', 2800, 'Sculpted materials', 'Polished white Carrara with grey veins, against black Nero Marquina with white veins. For drawn piece sets.'),
@@ -186,6 +186,9 @@ SHOP.push(
   { id: 'feature-designer', kind: 'feature', name: 'Board designer', price: 4000, category: 'Features', description: 'Pick your own two square colours, on any board in the site. Overrides the board’s colours while it is on.' },
   { id: 'feature-history', kind: 'feature', name: 'Rating history', price: 2500, category: 'Features', description: 'A chart of your rating and a list of your rated games, with each opponent’s rating and the points won or lost.' },
   { id: 'feature-gm-bot', kind: 'feature', name: 'Grandmaster computer', price: 6000, category: 'Features', description: 'An extra computer level on the Play page that searches ten times longer than the strongest free level.' },
+  { id: 'feature-premove', kind: 'feature', name: 'Premoves', price: 8000, category: 'Features', description: 'Make your next move while your opponent is still thinking; it is played the moment it is your turn, if it is still legal. Saves seconds in fast online games.' },
+  { id: 'feature-openings', kind: 'feature', name: 'Opening explorer', price: 12000, category: 'Features', description: 'Every opening you have played in rated games, as White and as Black, with how often and how well: see where your repertoire leaks points.' },
+  { id: 'feature-accuracy', kind: 'feature', name: 'Accuracy report', price: 20000, category: 'Features', description: 'For each of your analysed rated games: your accuracy, centipawn loss, and your inaccuracies, mistakes and blunders, with the worst moves listed. Games are analysed by the site’s engine after they end.' },
 );
 
 /** Categories of the items from before categories existed. */
@@ -218,15 +221,16 @@ export const EARNED_BADGES = {
 export interface CustomColors { light: string; dark: string }
 export const HEX_COLOR = /^#[0-9a-f]{6}$/;
 /** What is worn: one board, one piece set, at most one piece finish, any board mods, at most one title, and custom colours. */
-export interface Equipped { board: string; pieces: string; finish?: string | null; mods: string[]; title?: string | null; colors?: CustomColors | null }
-export const DEFAULT_EQUIPPED: Equipped = { board: 'board-classic', pieces: 'pieces-classic', finish: null, mods: [], title: null, colors: null };
+/** finish is worn by both colours unless finishWhite or finishBlack names another for that colour. */
+export interface Equipped { board: string; pieces: string; finish?: string | null; finishWhite?: string | null; finishBlack?: string | null; mods: string[]; title?: string | null; colors?: CustomColors | null }
+export const DEFAULT_EQUIPPED: Equipped = { board: 'board-classic', pieces: 'pieces-classic', finish: null, finishWhite: null, finishBlack: null, mods: [], title: null, colors: null };
 /** Looks saved before finishes had their own slot kept them among the mods: move the first one over. */
 export function normalizeEquipped(e: Partial<Equipped> | null | undefined): Equipped {
   const mods = (e?.mods ?? []).filter(m => typeof m === 'string');
   const old = mods.find(isFinish);
   const c = e?.colors;
   const colors = c && HEX_COLOR.test(c.light) && HEX_COLOR.test(c.dark) ? { light: c.light, dark: c.dark } : null;
-  return { board: e?.board ?? DEFAULT_EQUIPPED.board, pieces: e?.pieces ?? DEFAULT_EQUIPPED.pieces, finish: e?.finish ?? old ?? null, mods: mods.filter(m => !isFinish(m)), title: e?.title ?? null, colors };
+  return { board: e?.board ?? DEFAULT_EQUIPPED.board, pieces: e?.pieces ?? DEFAULT_EQUIPPED.pieces, finish: e?.finish ?? old ?? null, finishWhite: isFinish(e?.finishWhite ?? '') ? e!.finishWhite! : null, finishBlack: isFinish(e?.finishBlack ?? '') ? e!.finishBlack! : null, mods: mods.filter(m => !isFinish(m)), title: e?.title ?? null, colors };
 }
 export const itemById = (id: string) => SHOP.find(i => i.id === id);
 

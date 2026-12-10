@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { noteEngineUse, ratedGameInProgress, useRatedLock } from './fairplay.ts';
 import { loadEngine, type Runnable } from '../engine/load.ts';
 import type { SearchLimit } from '../engine/limits.ts';
 import { matchPackage } from '../shared/release.ts';
@@ -60,6 +61,8 @@ function Analyser({ builds }: { builds: BuildItem[] }) {
   const abort = useRef<AbortController | null>(null);
   const mounted = useRef(true);
   useEffect(() => { mounted.current = true; return () => { mounted.current = false; abort.current?.abort(); engine.current?.engine.dispose(); engine.current = null; }; }, []);
+  const locked = useRatedLock();
+  useEffect(() => { if (locked) { abort.current?.abort(); engine.current?.engine.dispose(); engine.current = null; } }, [locked]);
 
   const build = builds.find(b => b.id === buildId)!;
   const pkg = matchPackage(build.runtime!.files)!;
@@ -70,6 +73,8 @@ function Analyser({ builds }: { builds: BuildItem[] }) {
     e.preventDefault();
     if (!fen) return setError('That is not a legal position.');
     if (!legalOnly) return setError(`${only} is not a legal move in this position. Write moves like e2e4 or e7e8q.`);
+    if (ratedGameInProgress()) return setError('The site’s engines are off while you play a rated game in this browser. They come back when it ends.');
+    noteEngineUse();
     const next: Run = { fen, build, limit: { type, value: Number(value) }, multipv: Number(multipv), only };
     const controller = (abort.current = new AbortController());
     setError(''); setResult(null); setRaw([]); setRun(next); setView({ line: 0, ply: 0 });
@@ -103,6 +108,7 @@ function Analyser({ builds }: { builds: BuildItem[] }) {
 
   return (
     <>
+      {locked && <p className="notice" role="status">You are playing a rated game in this browser, so the engines are off until it ends.</p>}
       <form className="form" onSubmit={analyse}>
         <Field label="Engine build" wide><select value={buildId} disabled={busy} onChange={e => { setBuildId(e.target.value); setValue(String(matchPackage(builds.find(b => b.id === e.target.value)!.runtime!.files)!.limits.default[type])); setOnly(''); }}>{builds.map(b => <option key={b.id} value={b.id}>{b.engine} {b.version}, {b.label}</option>)}</select></Field>
         <Field label="Position (FEN)" wide hint={fen ? `${fen.split(' ')[1] === 'w' ? 'White' : 'Black'} to move` : 'Not a legal position'}><input className="mono" spellCheck={false} value={input} disabled={busy} onChange={e => setInput(e.target.value)} /></Field>

@@ -11,6 +11,7 @@ import { BOT_LEVELS, botMove } from '../../shared/variant-bot.ts';
 import { legalMoves, type VariantId } from '../../shared/variants.ts';
 import type { BuildItem } from '../analyse.tsx';
 import { api } from '../lib.tsx';
+import { assertEnginesAllowed, noteEngineUse } from '../fairplay.ts';
 
 export type IntroKind = 'stockfish' | 'lc0' | 'student' | 'bot' | 'human';
 export interface Level { name: string; detail: string }
@@ -50,6 +51,13 @@ export const plays = (o: OpponentSpec, v: VariantId) => o.variants === 'all' || 
 
 /** Starts an opponent at a level. Engines load once and are reused for the whole game. */
 export async function startOpponent(o: OpponentSpec, level: number): Promise<Mover> {
+  assertEnginesAllowed();
+  const mover = await startMover(o, level);
+  // Every search checks again: a rated game started in another tab switches the site's engines off at once.
+  return { move: (...a) => { assertEnginesAllowed(); noteEngineUse(); return mover.move(...a); }, dispose: () => mover.dispose() };
+}
+
+async function startMover(o: OpponentSpec, level: number): Promise<Mover> {
   if (o.id === 'bot') {
     const lv = BOT_LEVELS[level] ?? BOT_LEVELS[1]!;
     return {
