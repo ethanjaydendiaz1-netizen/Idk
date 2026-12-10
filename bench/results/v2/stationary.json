@@ -1,0 +1,250 @@
+{
+ "args": {
+  "a": "agent",
+  "b": "stationary",
+  "n": 30,
+  "arenas": [
+   "small",
+   "medium",
+   "large",
+   "pu"
+  ],
+  "seed0": 1000,
+  "out": "/home/user/Idk/bench/results/v2/stationary.json",
+  "cfg": {},
+  "workers": 4,
+  "quiet": false
+ },
+ "overall": {
+  "agent": {
+   "rounds": 240,
+   "winRate": 0.9916666666666667,
+   "winCI": [
+    0.9701296537265586,
+    0.997711764636838
+   ],
+   "drawRate": 0.008333333333333333,
+   "lossRate": 0,
+   "survivalS": 3.3820138888888653,
+   "shotsPerRound": 1.5375,
+   "killsPerRound": 0.9916666666666667,
+   "accuracy": 0.6449864498644986,
+   "selfKillRate": 0,
+   "powerupsPerRound": 0.0375,
+   "nearMissesPerRound": 1.5375,
+   "latMeanMs": 3.3286471715402546,
+   "latP99Ms": 79.96324399999997,
+   "latMaxMs": 151.76011099999997,
+   "idleMoveFrac": 0.39220684605995254,
+   "flipsPerSec": 0.7021866420166613
+  },
+  "stationary": {
+   "rounds": 240,
+   "winRate": 0,
+   "winCI": [
+    0,
+    0.015754489799935698
+   ],
+   "drawRate": 0.008333333333333333,
+   "lossRate": 0.9916666666666667,
+   "survivalS": 2.373819444444424,
+   "shotsPerRound": 0,
+   "killsPerRound": 0,
+   "accuracy": 0,
+   "selfKillRate": 0,
+   "powerupsPerRound": 0,
+   "nearMissesPerRound": 0.07916666666666666,
+   "latMeanMs": 0.0002512154374293043,
+   "latP99Ms": 0.04074399999990419,
+   "latMaxMs": 0.04074399999990419,
+   "idleMoveFrac": 0,
+   "flipsPerSec": 0
+  }
+ },
+ "byArena": {
+  "small": {
+   "agent": {
+    "rounds": 60,
+    "winRate": 0.9833333333333333,
+    "winCI": [
+     0.9114466177322051,
+     0.9970519161391262
+    ],
+    "drawRate": 0.016666666666666666,
+    "lossRate": 0,
+    "survivalS": 3.666944444444404,
+    "shotsPerRound": 1.6,
+    "killsPerRound": 0.9833333333333333,
+    "accuracy": 0.6145833333333334,
+    "selfKillRate": 0,
+    "powerupsPerRound": 0,
+    "nearMissesPerRound": 1.6,
+    "latMeanMs": 3.2643396982643598,
+    "latP99Ms": 79.96324399999997,
+    "latMaxMs": 151.76011099999997,
+    "idleMoveFrac": 0.2755706011353103,
+    "flipsPerSec": 0.526544403602929
+   },
+   "stationary": {
+    "rounds": 60,
+    "winRate": 0,
+    "winCI": [
+     0,
+     0.06017393047793289
+    ],
+    "drawRate": 0.016666666666666666,
+    "lossRate": 0.9833333333333333,
+    "survivalS": 2.6672222222221857,
+    "shotsPerRound": 0,
+    "killsPerRound": 0,
+    "accuracy": 0,
+    "selfKillRate": 0,
+    "powerupsPerRound": 0,
+    "nearMissesPerRound": 0.08333333333333333,
+    "latMeanMs": 0.0005624291532971187,
+    "latP99Ms": 0.04074399999990419,
+    "latMaxMs": 0.04074399999990419,
+    "idleMoveFrac": 0,
+    "flipsPerSec": 0
+   }
+  },
+  "medium": {
+   "agent": {
+    "rounds": 60,
+    "winRate": 1,
+    "winCI": [
+     0.9398260695220669,
+     0.9999999999999999
+    ],
+    "drawRate": 0,
+    "lossRate": 0,
+    "survivalS": 2.808611111111105,
+    "shotsPerRound": 1.5333333333333334,
+    "killsPerRound": 1,
+    "accuracy": 0.6521739130434783,
+    "selfKillRate": 0,
+    "powerupsPerRound": 0.016666666666666666,
+    "nearMissesPerRound": 1.5333333333333334,
+    "latMeanMs": 3.1587099933261737,
+    "latP99Ms": 18.227869000000283,
+    "latMaxMs": 23.889970000000176,
+    "idleMoveFrac": 0.2911826578262681,
+    "flipsPerSec": 0.7524112083394641
+   },
+   "stationary": {
+    "rounds": 60,
+    "winRate": 0,
+    "winCI": [
+     0,
+     0.06017393047793289
+    ],
+    "drawRate": 0,
+    "lossRate": 1,
+    "survivalS": 1.7919444444444426,
+    "shotsPerRound": 0,
+    "killsPerRound": 0,
+    "accuracy": 0,
+    "selfKillRate": 0,
+    "powerupsPerRound": 0,
+    "nearMissesPerRound": 0.08333333333333333,
+    "latMeanMs": 0.00014574361839161064,
+    "latP99Ms": 0.013433999996777857,
+    "latMaxMs": 0.017339000001811655,
+    "idleMoveFrac": 0,
+    "flipsPerSec": 0
+   }
+  },
+  "large": {
+   "agent": {
+    "rounds": 60,
+    "winRate": 0.9833333333333333,
+    "winCI": [
+     0.9114466177322051,
+     0.9970519161391262
+    ],
+    "drawRate": 0.016666666666666666,
+    "lossRate": 0,
+    "survivalS": 4.2469444444444004,
+    "shotsPerRound": 1.4833333333333334,
+    "killsPerRound": 0.9833333333333333,
+    "accuracy": 0.6629213483146067,
+    "selfKillRate": 0,
+    "powerupsPerRound": 0,
+    "nearMissesPerRound": 1.4833333333333334,
+    "latMeanMs": 3.488196079819346,
+    "latP99Ms": 30.836966999999277,
+    "latMaxMs": 36.39950200000021,
+    "idleMoveFrac": 0.3131656479007851,
+    "flipsPerSec": 0.616020908762515
+   },
+   "stationary": {
+    "rounds": 60,
+    "winRate": 0,
+    "winCI": [
+     0,
+     0.06017393047793289
+    ],
+    "drawRate": 0.016666666666666666,
+    "lossRate": 0.9833333333333333,
+    "survivalS": 3.2472222222221836,
+    "shotsPerRound": 0,
+    "killsPerRound": 0,
+    "accuracy": 0,
+    "selfKillRate": 0,
+    "powerupsPerRound": 0,
+    "nearMissesPerRound": 0.06666666666666667,
+    "latMeanMs": 0.000167206717037733,
+    "latP99Ms": 0.001684999999270076,
+    "latMaxMs": 0.01845099999991362,
+    "idleMoveFrac": 0,
+    "flipsPerSec": 0
+   }
+  },
+  "pu": {
+   "agent": {
+    "rounds": 60,
+    "winRate": 1,
+    "winCI": [
+     0.9398260695220669,
+     0.9999999999999999
+    ],
+    "drawRate": 0,
+    "lossRate": 0,
+    "survivalS": 2.80555555555555,
+    "shotsPerRound": 1.5333333333333334,
+    "killsPerRound": 1,
+    "accuracy": 0.6521739130434783,
+    "selfKillRate": 0,
+    "powerupsPerRound": 0.13333333333333333,
+    "nearMissesPerRound": 1.5333333333333334,
+    "latMeanMs": 3.403342914751146,
+    "latP99Ms": 18.008851999999024,
+    "latMaxMs": 28.172980000003008,
+    "idleMoveFrac": 0.6889084773774468,
+    "flipsPerSec": 0.9137700473617365
+   },
+   "stationary": {
+    "rounds": 60,
+    "winRate": 0,
+    "winCI": [
+     0,
+     0.06017393047793289
+    ],
+    "drawRate": 0,
+    "lossRate": 1,
+    "survivalS": 1.7888888888888872,
+    "shotsPerRound": 0,
+    "killsPerRound": 0,
+    "accuracy": 0,
+    "selfKillRate": 0,
+    "powerupsPerRound": 0,
+    "nearMissesPerRound": 0.08333333333333333,
+    "latMeanMs": 0.00012948226099075556,
+    "latP99Ms": 0.016728999999031657,
+    "latMaxMs": 0.016728999999031657,
+    "idleMoveFrac": 0,
+    "flipsPerSec": 0
+   }
+  }
+ }
+}
