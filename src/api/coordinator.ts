@@ -9,6 +9,7 @@ import { matchStats, pairTotals, type GameRow } from '../shared/stats.ts';
 import { countPairs, sprtState, type SprtConfig } from '../shared/sprt.ts';
 import { fromWhite, parseOption, replay, summarise } from '../shared/uci.ts';
 import { isAdmin } from './auth.ts';
+import { afterDecision } from './breakthroughs.ts';
 import { ApiError, json, newId, rateLimit, readBody, sha256, type Env } from './http.ts';
 
 type Row = Record<string, any>;
@@ -352,9 +353,9 @@ export async function registerWorker(req: Request, env: Env) {
   if (active!.n >= MAX_ACTIVE_WORKERS) throw new ApiError(429, 'rate_limited', 'The network is full right now.', { 'retry-after': '300' });
   const id = newId('wkr');
   const token = secret();
-  const { kind, ...capabilities } = input;
-  await env.DB.prepare('INSERT INTO workers(id,kind,capabilities,token_hash,token_expires_at,created_at,last_seen_at) VALUES(?,?,?,?,?,?,?)')
-    .bind(id, kind, JSON.stringify(capabilities), await sha256(token), now + TOKEN_MS, now, now).run();
+  const { kind, creditName, ...capabilities } = input;
+  await env.DB.prepare('INSERT INTO workers(id,kind,capabilities,token_hash,token_expires_at,created_at,last_seen_at,credit_name) VALUES(?,?,?,?,?,?,?,?)')
+    .bind(id, kind, JSON.stringify(capabilities), await sha256(token), now + TOKEN_MS, now, now, creditName ?? null).run();
   return json({ workerId: id, token, expiresAt: now + TOKEN_MS }, 201);
 }
 
@@ -372,6 +373,15 @@ export async function heartbeat(req: Request, env: Env) {
   rateLimit(`beat:${w.id}`, 6);
   await env.DB.prepare('UPDATE workers SET last_seen_at=? WHERE id=?').bind(Date.now(), w.id).run();
   return json({ ok: true });
+}
+
+/** This worker's own credit: accepted games, and the breakthroughs it played games for. Only the token holder sees it this way. */
+export async function myCredit(req: Request, env: Env) {
+  const w = await authWorker(req, env);
+  rateLimit(`credit:${w.id}`, 30);
+  const rows = (await env.DB.prepare(`SELECT b.id, b.created_at createdAt, c.games FROM breakthrough_credits c JOIN breakthroughs b ON b.id=c.breakthrough_id
+    WHERE c.worker_id=? ORDER BY b.created_at DESC LIMIT 50`).bind(w.id).all<Row>()).results;
+  return json({ workerId: w.id, creditName: w.credit_name ?? null, acceptedGames: w.accepted_count, breakthroughs: rows });
 }
 
 export async function claim(req: Request, env: Env) {
@@ -575,7 +585,7 @@ async function stopIfDecided(env: Env, experimentId: string) {
   if (!test || test.state.verdict === 'continue') return;
   const now = Date.now();
   const { verdict, llr, lower, upper, pairs } = test.state;
-  await env.DB.batch([
+  const done = await env.DB.batch([
     // The log line goes in only while the experiment is still running, so two games finishing together record one decision.
     env.DB.prepare(`INSERT INTO experiment_logs(experiment_id,at,level,event,detail)
       SELECT ?1, ?2, 'info', 'sprt.decided', ?3 WHERE EXISTS (SELECT 1 FROM experiments WHERE id=?1 AND status='running')`)
@@ -586,7 +596,10 @@ async function stopIfDecided(env: Env, experimentId: string) {
       AND EXISTS (SELECT 1 FROM experiments WHERE id=?2 AND status='running')`).bind(now, experimentId),
     env.DB.prepare("UPDATE experiments SET status='completed', completed_at=? WHERE id=? AND status='running'").bind(now, experimentId),
   ]);
+  // Only the call that actually completed the experiment goes on, so a decision is acted on once.
+  if (done[3]?.meta?.changes !== 1) return;
   log('sprt.decided', { experimentId, verdict, pairs });
+  await afterDecision(env, experimentId, verdict, startExperiment);
 }
 
 /**

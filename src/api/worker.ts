@@ -5,10 +5,11 @@ import * as co from './coordinator.ts';
 import * as reg from './registry.ts';
 import * as ds from './datasets.ts';
 import * as lib from './library.ts';
+import * as bt from './breakthroughs.ts';
 // Replaced at build time with the bundled interface, so deployment is a single file.
 import { APP_CSS, APP_HTML, APP_JS } from 'virtual:assets';
 
-const SCHEMA_VERSION = 7;
+const SCHEMA_VERSION = 8;
 const ID = '([a-z]+_[a-f0-9]+)';
 type Handler = (req: Request, env: Env, url: URL, id: string) => Promise<Response>;
 const routes: [method: string, path: RegExp, admin: boolean, handler: Handler][] = [
@@ -44,6 +45,8 @@ const routes: [method: string, path: RegExp, admin: boolean, handler: Handler][]
   ['POST', new RegExp(`^/resources/${ID}/versions$`), true, (r, env, _u, id) => lib.createVersion(r, env, id)],
   ['POST', new RegExp(`^/resources/${ID}/versions/([a-z]+_[a-f0-9]+)/withdraw$`), true, (_r, env, u) => lib.withdrawVersion(env, u.pathname.split('/')[3]!, u.pathname.split('/')[5]!)],
   ['GET', new RegExp(`^/resources/${ID}/versions/([a-z]+_[a-f0-9]+)/download$`), false, (r, env, u) => lib.download(r, env, u.pathname.split('/')[3]!, u.pathname.split('/')[5]!)],
+  ['GET', /^\/breakthroughs$/, false, (_r, env) => bt.listBreakthroughs(env)],
+  ['GET', /^\/contributors$/, false, (_r, env) => bt.leaderboard(env)],
   ['GET', new RegExp(`^/jobs/${ID}(?:/status)?$`), false, (_r, env, _u, id) => co.getJob(env, id)],
   ['POST', new RegExp(`^/jobs/${ID}/cancel$`), true, (_r, env, _u, id) => co.cancelJob(env, id)],
   // Worker routes authenticate with bearer tokens inside the handlers (no cookies, so no CSRF surface).
@@ -51,6 +54,7 @@ const routes: [method: string, path: RegExp, admin: boolean, handler: Handler][]
   ['POST', /^\/workers\/renew$/, false, (r, env) => co.renewWorker(r, env)],
   ['POST', /^\/workers\/heartbeat$/, false, (r, env) => co.heartbeat(r, env)],
   ['POST', /^\/workers\/claim$/, false, (r, env) => co.claim(r, env)],
+  ['POST', /^\/workers\/credit$/, false, (r, env) => co.myCredit(r, env)],
   ['POST', new RegExp(`^/workers/${ID}/progress$`), false, (r, env, _u, id) => co.progress(r, env, id)],
   ['POST', new RegExp(`^/workers/${ID}/submit$`), false, (r, env, _u, id) => co.submit(r, env, id)],
   ['POST', new RegExp(`^/workers/${ID}/release$`), false, (r, env, _u, id) => co.release(r, env, id)],

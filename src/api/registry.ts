@@ -3,7 +3,7 @@ import { OPENING_SET } from '../shared/openings.ts';
 import { SCORER_VERSION } from '../shared/disagreement.ts';
 import { matchPackage, RELEASE_PACKAGES } from '../shared/release.ts';
 import { AVAILABLE_PACKAGES } from 'virtual:assets';
-import { approvalInput, canonicalJson, engineInput, experimentInput, isNativeFiles, missingConfig, resourcePayload, versionInput } from '../shared/schemas.ts';
+import { approvalInput, canonicalJson, engineInput, experimentInput, isNativeFiles, missingConfig, resourcePayload, versionInput, type ExperimentInput } from '../shared/schemas.ts';
 import { ApiError, json, newId, readBody, sha256, type Env } from './http.ts';
 
 type Row = Record<string, unknown>;
@@ -208,30 +208,43 @@ export async function getExperiment(env: Env, id: string) {
     engines: engines.map(x => ({ slot: x.slot, buildId: x.build_id, engine: x.name, version: x.version, label: x.build_label, buildStatus: x.status, limit: JSON.parse(x.search_limit as string) })) });
 }
 
+/** Every build exists and is not revoked, and no limit is above what its engine package allows. Throws 422 otherwise. */
+export async function checkEngines(env: Env, engines: ExperimentInput['engines']) {
+  const ids = [...new Set(engines.map(e => e.buildId))];
+  if (!ids.length) return;
+  const found = (await env.DB.prepare(`SELECT id FROM engine_builds WHERE status <> 'revoked' AND id IN (${ids.map(() => '?').join(',')})`).bind(...ids).all()).results;
+  if (found.length !== ids.length) throw new ApiError(422, 'validation_failed', 'engines: a selected build does not exist or has been revoked.');
+  const files = (await env.DB.prepare(`SELECT build_id, path, sha256, size_bytes sizeBytes FROM build_files WHERE build_id IN (${ids.map(() => '?').join(',')})`).bind(...ids)
+    .all<{ build_id: string; path: string; sha256: string; sizeBytes: number }>()).results;
+  for (const e of engines) {
+    const own = files.filter(f => f.build_id === e.buildId);
+    const pkg = own.length ? matchPackage(own) : undefined;
+    if (pkg && e.limit.value > pkg.limits.max[e.limit.type]) throw new ApiError(422, 'validation_failed', `engines: ${pkg.engine.name} allows at most ${pkg.limits.max[e.limit.type]} ${e.limit.type}.`);
+  }
+}
+
+/**
+ * The configuration hash covers what affects results, not the title or prose. Fields added later enter it only when present,
+ * so an experiment configured without them hashes exactly as before they existed. `confirm` and `author` are not in it:
+ * they say what happens after the match and who proposed it, not how its games are played.
+ */
+export async function experimentHash(input: ExperimentInput) {
+  const openings = input.kind === 'match' && !input.positions.length ? { openingSet: OPENING_SET } : {};
+  const comparison = input.compare ? { compare: true, scorer: SCORER_VERSION } : {};
+  return sha256(canonicalJson({ kind: input.kind, engines: input.engines, positions: input.positions, games: input.games, seed: input.seed, multipv: input.multipv, ...openings, ...comparison, ...(input.sprt ? { sprt: input.sprt } : {}), ...(input.randomPlies ? { randomPlies: input.randomPlies } : {}), ...(Object.keys(resourcePayload(input.resources)).length ? { resources: input.resources } : {}) }));
+}
+
 export async function createExperiment(req: Request, env: Env) {
   const input = await readBody(req, experimentInput);
   return createOnce(req, env, 'POST /experiments', input, async () => {
-    const ids = [...new Set(input.engines.map(e => e.buildId))];
-    if (ids.length) {
-      const found = (await env.DB.prepare(`SELECT id FROM engine_builds WHERE status <> 'revoked' AND id IN (${ids.map(() => '?').join(',')})`).bind(...ids).all()).results;
-      if (found.length !== ids.length) throw new ApiError(422, 'validation_failed', 'engines: a selected build does not exist or has been revoked.');
-      const files = (await env.DB.prepare(`SELECT build_id, path, sha256, size_bytes sizeBytes FROM build_files WHERE build_id IN (${ids.map(() => '?').join(',')})`).bind(...ids)
-        .all<{ build_id: string; path: string; sha256: string; sizeBytes: number }>()).results;
-      for (const e of input.engines) {
-        const own = files.filter(f => f.build_id === e.buildId);
-        const pkg = own.length ? matchPackage(own) : undefined;
-        if (pkg && e.limit.value > pkg.limits.max[e.limit.type]) throw new ApiError(422, 'validation_failed', `engines: ${pkg.engine.name} allows at most ${pkg.limits.max[e.limit.type]} ${e.limit.type}.`);
-      }
-    }
+    await checkEngines(env, input.engines);
     const id = newId('exp');
     const now = Date.now();
     const missing = missingConfig(input);
     const status = missing.length ? 'draft' : 'configured';
     const config = canonicalJson(input);
     // The hash covers what affects results, not the title or prose.
-    const openings = input.kind === 'match' && !input.positions.length ? { openingSet: OPENING_SET } : {};
-    const comparison = input.compare ? { compare: true, scorer: SCORER_VERSION } : {};
-    const configHash = await sha256(canonicalJson({ kind: input.kind, engines: input.engines, positions: input.positions, games: input.games, seed: input.seed, multipv: input.multipv, ...openings, ...comparison, ...(input.sprt ? { sprt: input.sprt } : {}), ...(input.randomPlies ? { randomPlies: input.randomPlies } : {}), ...(Object.keys(resourcePayload(input.resources)).length ? { resources: input.resources } : {}) }));
+    const configHash = await experimentHash(input);
     return {
       body: { id, status, missing },
       conflict: 'This experiment could not be created because of a conflicting record.',

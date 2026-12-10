@@ -43,13 +43,13 @@ export async function admin(url: string) {
 
 export const goodOutput = (move = 'e2e4', cp = 20) => ({ bestMove: move, completion: 'complete' as const, rawLines: [`info depth 1 multipv 1 score cp ${cp} nodes 100 pv ${move}`, `bestmove ${move}`] });
 
-export async function protocolWorker(url: string, buildId: string) {
+export async function protocolWorker(url: string, buildId: string, extra: Record<string, unknown> = {}) {
   let token = '';
   async function post(path: string, body: unknown, headers: Record<string, string> = {}) {
     const res = await fetch(`${url}/api/workers/${path}`, { method: 'POST', body: JSON.stringify(body), headers: { 'content-type': 'application/json', ...(token ? { authorization: `Bearer ${token}` } : {}), ...headers } });
     return { status: res.status, body: (await res.json()) as any };
   }
-  const reg = await post('register', { kind: 'desktop', buildsSupported: [buildId], crossOriginIsolated: false, threads: 1 });
+  const reg = await post('register', { kind: 'desktop', buildsSupported: [buildId], crossOriginIsolated: false, threads: 1, ...extra });
   if (reg.status !== 201) throw new Error(JSON.stringify(reg.body));
   token = reg.body.token;
   const id = reg.body.workerId as string;

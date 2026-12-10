@@ -106,6 +106,14 @@ export const experimentInput = z.strictObject({
   randomPlies: z.number().int().min(1).max(8).optional(),
   /** Match only: a sequential test that may end the match before every game is played. */
   sprt: sprtInput.optional(),
+  /**
+   * Match with a sequential test only: when it accepts H1, a confirmation match is created and started automatically, with every
+   * search limit multiplied by `factor` and a new seed (so new openings when random moves are on). If that also accepts H1, the
+   * result is recorded as a breakthrough. Absent means a single match, as before.
+   */
+  confirm: z.strictObject({ factor: z.number().int().min(2).max(16) }).optional(),
+  /** Who proposed the change being tested, shown with a breakthrough. Free text, not verified. */
+  author: z.string().trim().min(1).max(80).regex(/^[^<>\u0000-\u001f]*$/, 'must not contain < > or control characters').optional(),
   /** Threads and hash memory for every search. Only desktop workers whose owner allows that much will take such jobs. */
   resources: resourcesInput.default({ threads: DEFAULT_RESOURCES.threads, hashMb: DEFAULT_RESOURCES.hashMb }),
 });
@@ -127,6 +135,7 @@ export function missingConfig(e: ExperimentInput): string[] {
   }
   if (e.randomPlies !== undefined && e.kind !== 'match') out.push('the type engine match, because only matches use random opening moves');
   if (e.kind === 'match' && e.games % 2 !== 0) out.push('an even number of games, so colours balance');
+  if (e.confirm && (e.kind !== 'match' || !e.sprt)) out.push('a match with a sequential test, because only that can be confirmed');
   if (e.sprt) {
     if (e.kind !== 'match') out.push('the type engine match, because only a match can be stopped by a sequential test');
     else if (e.games < 2 * SPRT_MIN_PAIRS) out.push(`at least ${2 * SPRT_MIN_PAIRS} games, because the test decides nothing before ${SPRT_MIN_PAIRS} pairs`);
@@ -151,6 +160,11 @@ export const registerInput = z.strictObject({
   buildsSupported: z.array(token).min(1).max(20),
   crossOriginIsolated: z.boolean(),
   threads: z.number().int().min(1).max(256),
+  /**
+   * Optional public name under which this worker's games are credited (leaderboard, breakthroughs). Not an account: anyone can
+   * type any name, so it is shown as given, never as verified.
+   */
+  creditName: z.string().trim().min(2).max(32).regex(/^[\p{L}\p{N} ._-]+$/u, 'may contain only letters, digits, spaces, dots, dashes and underscores').optional(),
   /** Jobs this worker may hold at once, each with its own engine process. Most workers have one. */
   slots: z.number().int().min(1).max(8).default(1),
   /** The most threads and hash memory (MB) the owner lets one search use. Browser workers offer the defaults. */
