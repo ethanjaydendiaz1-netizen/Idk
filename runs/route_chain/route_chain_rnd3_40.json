@@ -1,0 +1,98 @@
+{
+ "world": "rnd3_40",
+ "environment": "sim",
+ "category": "glitchless (map geometry + normal driving inputs)",
+ "reference": {
+  "ids": [],
+  "lap_median": 33.23986072628702,
+  "finish_rate": 1.0,
+  "times": [
+   33.27003130855774,
+   33.31050261133077,
+   33.15835316306632,
+   33.2096901440163,
+   33.29244210246563,
+   33.20353633092434,
+   33.63814383565796,
+   32.97869091893
+  ],
+  "parent": null,
+  "refined": 31.04024947508873,
+  "policy_lap_nominal": 33.27003130855774,
+  "verdict": ""
+ },
+ "candidates": [
+  {
+   "id": "seg0:area1",
+   "segment": 0,
+   "kind": "offroad",
+   "area_cells": 733,
+   "geometric_m": 377.137487175381,
+   "reference_geometric_m": 398.3587722794371,
+   "min_halfwidth": 2.2360680103302,
+   "optimistic_s": 9.55655169521647,
+   "status": "abandoned",
+   "reason": "policy finish rate 0% through it; not proven impossible",
+   "segment_time": null,
+   "reference_segment_time": null,
+   "gain_s": null,
+   "p_value": null,
+   "finish_rate": 0.0,
+   "category": "route"
+  },
+  {
+   "id": "seg3:area2",
+   "segment": 3,
+   "kind": "offroad",
+   "area_cells": 332,
+   "geometric_m": 237.55699973074798,
+   "reference_geometric_m": 360.1854079149133,
+   "min_halfwidth": 1.4142135381698608,
+   "optimistic_s": 6.876396133016353,
+   "status": "abandoned",
+   "reason": "policy finish rate 0% through it; not proven impossible",
+   "segment_time": null,
+   "reference_segment_time": null,
+   "gain_s": null,
+   "p_value": null,
+   "finish_rate": 0.0,
+   "category": "route"
+  },
+  {
+   "id": "seg3:area3",
+   "segment": 3,
+   "kind": "offroad",
+   "area_cells": 234,
+   "geometric_m": 281.41390919842564,
+   "reference_geometric_m": 360.1854079149133,
+   "min_halfwidth": 1.4142135381698608,
+   "optimistic_s": 8.576595781922979,
+   "status": "abandoned",
+   "reason": "policy finish rate 0% through it; not proven impossible",
+   "segment_time": null,
+   "reference_segment_time": null,
+   "gain_s": null,
+   "p_value": null,
+   "finish_rate": 0.0,
+   "category": "route"
+  }
+ ],
+ "chains_ranked": [],
+ "decisions": [
+  "seg0:area1: abandoned (finish 0%)",
+  "seg3:area2: abandoned (finish 0%)",
+  "seg3:area3: abandoned (finish 0%)",
+  "stop at depth 1: no extension improves any chain",
+  "no shortcut chain beats the optimised reference line: follow and optimise the reference line",
+  "reference line extra round 1: 31.058s -> 31.042s",
+  "reference line extra round 2: 31.042s -> 31.040s"
+ ],
+ "choice": "reference_line",
+ "chosen_ids": [],
+ "chosen_refined_lap": 31.04024947508873,
+ "policy_scenarios_check": null,
+ "refine_start": {
+  "reference": "nominal"
+ },
+ "note": "refined laps are one deterministic input sequence (nominal start); policy laps are medians over S scenarios"
+}

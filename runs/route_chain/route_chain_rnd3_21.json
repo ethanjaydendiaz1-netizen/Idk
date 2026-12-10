@@ -1,0 +1,188 @@
+{
+ "world": "rnd3_21",
+ "environment": "sim",
+ "category": "glitchless (map geometry + normal driving inputs)",
+ "reference": {
+  "ids": [],
+  "lap_median": 33.169773469255844,
+  "finish_rate": 0.75,
+  "times": [
+   Infinity,
+   Infinity,
+   33.57890074544568,
+   33.13608044544045,
+   33.77374106746695,
+   33.17971637040897,
+   33.024595037141616,
+   33.15983056810271
+  ],
+  "parent": null,
+  "refined": 30.33117116514975,
+  "policy_lap_nominal": 33.57890074544568,
+  "verdict": ""
+ },
+ "candidates": [
+  {
+   "id": "seg0:area3",
+   "segment": 0,
+   "kind": "offroad",
+   "area_cells": 750,
+   "geometric_m": 277.02491012454743,
+   "reference_geometric_m": 286.39247524200346,
+   "min_halfwidth": 3.605551242828369,
+   "optimistic_s": 5.865769977208473,
+   "status": "driven",
+   "reason": "",
+   "segment_time": null,
+   "reference_segment_time": null,
+   "gain_s": null,
+   "p_value": null,
+   "finish_rate": 0.625,
+   "category": "route"
+  },
+  {
+   "id": "seg3:area2",
+   "segment": 3,
+   "kind": "offroad",
+   "area_cells": 353,
+   "geometric_m": 121.0968084294753,
+   "reference_geometric_m": 235.83183968384236,
+   "min_halfwidth": 2.0,
+   "optimistic_s": 4.241902722578185,
+   "status": "fragile",
+   "reason": "",
+   "segment_time": null,
+   "reference_segment_time": null,
+   "gain_s": null,
+   "p_value": null,
+   "finish_rate": 0.25,
+   "category": "route"
+  },
+  {
+   "id": "seg3:area1",
+   "segment": 3,
+   "kind": "offroad",
+   "area_cells": 115,
+   "geometric_m": 121.09680842947532,
+   "reference_geometric_m": 235.83183968384236,
+   "min_halfwidth": 2.0,
+   "optimistic_s": 4.229313397809093,
+   "status": "abandoned",
+   "reason": "policy finish rate 0% through it; not proven impossible",
+   "segment_time": null,
+   "reference_segment_time": null,
+   "gain_s": null,
+   "p_value": null,
+   "finish_rate": 0.0,
+   "category": "route"
+  },
+  {
+   "id": "seg3:area4",
+   "segment": 3,
+   "kind": "offroad",
+   "area_cells": 369,
+   "geometric_m": 210.63582234243842,
+   "reference_geometric_m": 235.83183968384236,
+   "min_halfwidth": 1.4142135381698608,
+   "optimistic_s": 6.769335939920535,
+   "status": "abandoned",
+   "reason": "policy finish rate 0% through it; not proven impossible",
+   "segment_time": null,
+   "reference_segment_time": null,
+   "gain_s": null,
+   "p_value": null,
+   "finish_rate": 0.0,
+   "category": "route"
+  }
+ ],
+ "chains_ranked": [
+  {
+   "ids": [
+    "seg0:area3"
+   ],
+   "lap_median": 27.44335181923364,
+   "finish_rate": 0.625,
+   "times": [
+    Infinity,
+    Infinity,
+    Infinity,
+    27.44335181923364,
+    29.470836022280675,
+    27.270166367973708,
+    27.477097083440547,
+    27.262209481081825
+   ],
+   "parent": [],
+   "refined": 27.02669328550102,
+   "policy_lap_nominal": 27.44335181923364,
+   "verdict": "faster than optimised reference"
+  },
+  {
+   "ids": [
+    "seg0:area3",
+    "seg3:area2"
+   ],
+   "lap_median": 42.22434233585391,
+   "finish_rate": 0.375,
+   "times": [
+    Infinity,
+    Infinity,
+    Infinity,
+    42.23773689050762,
+    Infinity,
+    42.22434233585391,
+    Infinity,
+    25.42858966549176
+   ],
+   "parent": [
+    "seg0:area3"
+   ],
+   "refined": null,
+   "policy_lap_nominal": null,
+   "verdict": ""
+  },
+  {
+   "ids": [
+    "seg3:area2"
+   ],
+   "lap_median": 44.2479747907758,
+   "finish_rate": 0.25,
+   "times": [
+    Infinity,
+    Infinity,
+    Infinity,
+    Infinity,
+    Infinity,
+    42.26799277543463,
+    Infinity,
+    46.22795680611698
+   ],
+   "parent": [],
+   "refined": null,
+   "policy_lap_nominal": null,
+   "verdict": ""
+  }
+ ],
+ "decisions": [
+  "seg3:area1: abandoned (finish 0%)",
+  "seg3:area4: abandoned (finish 0%)",
+  "chain seg0:area3+seg3:area2 not extended: 42.22s is not faster than seg0:area3 at 27.44s",
+  "stop at depth 2: no extension improves any chain",
+  "accept seg0:area3: refined 27.027s beats refined reference 30.331s"
+ ],
+ "choice": "chain",
+ "chosen_ids": [
+  "seg0:area3"
+ ],
+ "chosen_refined_lap": 27.02669328550102,
+ "policy_scenarios_check": {
+  "verdict": "inconclusive",
+  "median_gain_s": 4.905342005066714,
+  "p_value": 0.13150528596342848
+ },
+ "refine_start": {
+  "reference": "scenario 2",
+  "seg0:area3": "scenario 3"
+ },
+ "note": "refined laps are one deterministic input sequence (nominal start); policy laps are medians over S scenarios"
+}

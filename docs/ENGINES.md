@@ -145,3 +145,46 @@ walls. One seed finished every harsh-wall run, but the other got worse, so the f
 `--hard-replay` stays off by default and is kept for later experiments. The failure analyzer works: it counts wall hits,
 stalls and falls during training. Its finding is that failures on these generated tracks are almost all wall contact, which
 the ordinary domain randomisation already covers.
+
+## Route chain search: shortcuts chained, refined, or the reference line optimised (`discovery/route_chain.py`)
+`velocity route-chain <policy> <track>` runs these steps:
+1. **Find.** ShortcutLab lists off-road shortcuts per checkpoint segment and prunes those that are geometrically longer, too
+   narrow, or slower even with idealised driving.
+2. **Drive.** Recipe C drives each surviving shortcut on 8 scenarios.
+3. **Chain.** A beam search combines shortcuts from different segments. A chain is extended only while each added
+   shortcut makes the lap faster.
+4. **Refine.** The best chains and the reference road lap each get the same segment input bruteforce budget.
+5. **Decide.** A chain is accepted only if its refined lap beats the refined reference lap. If it falls behind, the next
+   combination is tried. If none wins, the reference line gets extra bruteforce rounds with new random input changes.
+
+Results on 10 tracks (`runs/route_chain/`, simulator, glitchless: map geometry plus normal inputs). The reference lap is
+the policy's median over 8 scenarios. The refined laps are one deterministic input sequence each.
+
+| track | shortcuts found / tried | abandoned / fragile | reference: policy -> refined (s) | choice | refined lap (s) | vs refined reference | closed-loop finish of choice | longest chain tried |
+|---|---|---|---|---|---|---|---|---|
+| cut | 1 / 1 | 0 / 0 | 21.35 -> 20.82 | seg1:area1 | 15.25 | -5.57 | 100% | 1 |
+| rnd3_5 | 3 / 2 | 0 / 0 | 26.45 -> 25.47 | seg0:area2 + seg3:area3 | 23.38 | -2.09 | 100% | 2 |
+| rnd3_45 | 4 / 3 | 1 / 0 | 33.62 -> 33.21 | seg0:area4 | 29.43 | -3.78 | 100% | 2 |
+| rnd3_21 | 4 / 4 | 2 / 1 | 33.58 -> 30.33 | seg0:area3 | 27.03 | -3.30 | 62% | 2 |
+| rnd3_19 | 5 / 4 | 3 / 1 | 32.30 -> 31.99 | seg3:area1 | 30.86 | -1.13 | 38% (fragile) | 1 |
+| rnd3_50 | 3 / 3 | 0 / 1 | 29.07 -> 28.84 | seg3:area3 | 28.12 | -0.72 | 12% (fragile) | 2 |
+| rnd3_35 | 2 / 2 | 0 / 1 | 20.89 -> 20.36 | reference line | 20.36 | 0 | 100% | 2 |
+| rnd3_37 | 3 / 3 | 0 / 0 | 41.32 -> 39.69 | reference line | 39.69 | 0 | 100% | 1 |
+| rnd3_40 | 3 / 3 | 3 / 0 | 33.27 -> 31.04 | reference line | 31.04 | 0 | 100% | 0 |
+| rnd3_2 | 1 / 0 | 0 / 0 | 26.48 -> 25.86 | reference line | 25.86 | 0 | 100% | 0 |
+
+What this shows:
+- On 6 of 10 tracks a refined shortcut route beat the refined reference line, by 0.72 to 5.57 s.
+- On the other 4, every shortcut route fell behind or could not be driven. The engine then followed and optimised the
+  reference line: 0.53 to 2.23 s faster than the policy's own lap.
+- Chaining matters both ways:
+  - On rnd3_5 the two-shortcut chain won.
+  - On rnd3_50 and rnd3_45, adding a second shortcut made the lap slower, so the chain was not extended. On rnd3_50 the
+    chain was also refined and still fell behind (29.29 s vs 28.84 s), so the next option was tried.
+- On the "cut" map, the earlier line-search lab had called this shortcut "feasible_slower". Driven by the trained policy,
+  it is 5.6 s faster. The lab's verdict was a weakness of its line-search driver, not of the route.
+- **Two winners are fragile.** The closed-loop policy finishes them in only 12% and 38% of scenarios. They are usable as
+  a fixed input sequence on a deterministic game (TMNF through TMInterface), but not as policy behaviour. The report
+  flags them.
+- Abandoned shortcuts (the policy never got through) are not proven impossible. Training on shortcut-rich maps is the
+  way to reach them.

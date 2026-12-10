@@ -1,0 +1,152 @@
+{
+ "world": "rnd3_35",
+ "environment": "sim",
+ "category": "glitchless (map geometry + normal driving inputs)",
+ "reference": {
+  "ids": [],
+  "lap_median": 21.14449926309885,
+  "finish_rate": 1.0,
+  "times": [
+   20.892842201432508,
+   21.202062644054408,
+   21.259725434249553,
+   21.086935882143294,
+   20.919630027406825,
+   21.631550542741348,
+   21.486470342708717,
+   21.065054515023785
+  ],
+  "parent": null,
+  "refined": 20.36342194652345,
+  "policy_lap_nominal": 20.892842201432508,
+  "verdict": ""
+ },
+ "candidates": [
+  {
+   "id": "seg0:area1",
+   "segment": 0,
+   "kind": "offroad",
+   "area_cells": 500,
+   "geometric_m": 182.12691526110194,
+   "reference_geometric_m": 185.70885044660463,
+   "min_halfwidth": 1.4142135381698608,
+   "optimistic_s": 5.171057665033953,
+   "status": "fragile",
+   "reason": "",
+   "segment_time": null,
+   "reference_segment_time": null,
+   "gain_s": null,
+   "p_value": null,
+   "finish_rate": 0.125,
+   "category": "route"
+  },
+  {
+   "id": "seg1:area2",
+   "segment": 1,
+   "kind": "offroad",
+   "area_cells": 302,
+   "geometric_m": 128.59698258040282,
+   "reference_geometric_m": 194.37687144699396,
+   "min_halfwidth": 1.4142135381698608,
+   "optimistic_s": 3.707281197032189,
+   "status": "driven",
+   "reason": "",
+   "segment_time": null,
+   "reference_segment_time": null,
+   "gain_s": null,
+   "p_value": null,
+   "finish_rate": 0.625,
+   "category": "route"
+  }
+ ],
+ "chains_ranked": [
+  {
+   "ids": [
+    "seg1:area2"
+   ],
+   "lap_median": 22.774360253202076,
+   "finish_rate": 0.625,
+   "times": [
+    Infinity,
+    21.56003361863227,
+    Infinity,
+    33.54813428843386,
+    Infinity,
+    33.90850884071737,
+    22.774360253202076,
+    22.31659352824634
+   ],
+   "parent": [],
+   "refined": 20.890253809449877,
+   "policy_lap_nominal": 21.56003361863227,
+   "verdict": "falls behind optimised reference"
+  },
+  {
+   "ids": [
+    "seg0:area1"
+   ],
+   "lap_median": 26.388320457443836,
+   "finish_rate": 0.125,
+   "times": [
+    Infinity,
+    Infinity,
+    Infinity,
+    Infinity,
+    Infinity,
+    Infinity,
+    Infinity,
+    26.388320457443836
+   ],
+   "parent": [],
+   "refined": 25.480860221725305,
+   "policy_lap_nominal": 26.388320457443836,
+   "verdict": "falls behind optimised reference"
+  },
+  {
+   "ids": [
+    "seg0:area1",
+    "seg1:area2"
+   ],
+   "lap_median": 36.81943154555818,
+   "finish_rate": 0.25,
+   "times": [
+    Infinity,
+    38.231104866041015,
+    Infinity,
+    Infinity,
+    35.40775822507535,
+    Infinity,
+    Infinity,
+    Infinity
+   ],
+   "parent": [
+    "seg1:area2"
+   ],
+   "refined": 37.636178820648205,
+   "policy_lap_nominal": 38.231104866041015,
+   "verdict": "falls behind optimised reference"
+  }
+ ],
+ "decisions": [
+  "chain seg0:area1+seg1:area2 not extended: 36.82s is not faster than seg1:area2 at 22.77s",
+  "chain seg0:area1+seg1:area2 not extended: 36.82s is not faster than seg0:area1 at 26.39s",
+  "stop at depth 1: no extension improves any chain",
+  "reject seg1:area2: refined 20.890s does not beat refined reference 20.367s by 0.05s; trying the next combination",
+  "reject seg0:area1: refined 25.481s does not beat refined reference 20.367s by 0.05s; trying the next combination",
+  "reject seg0:area1+seg1:area2: refined 37.636s does not beat refined reference 20.367s by 0.05s; trying the next combination",
+  "no shortcut chain beats the optimised reference line: follow and optimise the reference line",
+  "reference line extra round 1: 20.367s -> 20.363s",
+  "reference line extra round 2: 20.363s -> 20.363s"
+ ],
+ "choice": "reference_line",
+ "chosen_ids": [],
+ "chosen_refined_lap": 20.36342194652345,
+ "policy_scenarios_check": null,
+ "refine_start": {
+  "reference": "nominal",
+  "seg1:area2": "scenario 1",
+  "seg0:area1": "scenario 7",
+  "seg0:area1+seg1:area2": "scenario 1"
+ },
+ "note": "refined laps are one deterministic input sequence (nominal start); policy laps are medians over S scenarios"
+}

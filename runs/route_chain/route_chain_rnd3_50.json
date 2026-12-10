@@ -1,0 +1,219 @@
+{
+ "world": "rnd3_50",
+ "environment": "sim",
+ "category": "glitchless (map geometry + normal driving inputs)",
+ "reference": {
+  "ids": [],
+  "lap_median": 28.697425410237763,
+  "finish_rate": 1.0,
+  "times": [
+   29.066752859483927,
+   28.529186572987516,
+   28.824641443425435,
+   28.580996239122175,
+   28.66137407478494,
+   28.73347674569058,
+   28.778213220703645,
+   28.516384543330982
+  ],
+  "parent": null,
+  "refined": 28.84359180931802,
+  "policy_lap_nominal": 29.066752859483927,
+  "verdict": ""
+ },
+ "candidates": [
+  {
+   "id": "seg0:area1",
+   "segment": 0,
+   "kind": "offroad",
+   "area_cells": 650,
+   "geometric_m": 119.30025060915804,
+   "reference_geometric_m": 326.20107141122355,
+   "min_halfwidth": 1.4142135381698608,
+   "optimistic_s": 4.059112931787614,
+   "status": "driven",
+   "reason": "",
+   "segment_time": null,
+   "reference_segment_time": null,
+   "gain_s": null,
+   "p_value": null,
+   "finish_rate": 1.0,
+   "category": "route"
+  },
+  {
+   "id": "seg0:area2",
+   "segment": 0,
+   "kind": "offroad",
+   "area_cells": 998,
+   "geometric_m": 251.8139608757245,
+   "reference_geometric_m": 326.20107141122355,
+   "min_halfwidth": 1.4142135381698608,
+   "optimistic_s": 8.418116849553567,
+   "status": "driven",
+   "reason": "",
+   "segment_time": null,
+   "reference_segment_time": null,
+   "gain_s": null,
+   "p_value": null,
+   "finish_rate": 1.0,
+   "category": "route"
+  },
+  {
+   "id": "seg3:area3",
+   "segment": 3,
+   "kind": "offroad",
+   "area_cells": 409,
+   "geometric_m": 271.2020022409033,
+   "reference_geometric_m": 283.8509446671678,
+   "min_halfwidth": 2.0,
+   "optimistic_s": 6.4810897093081925,
+   "status": "fragile",
+   "reason": "",
+   "segment_time": null,
+   "reference_segment_time": null,
+   "gain_s": null,
+   "p_value": null,
+   "finish_rate": 0.125,
+   "category": "route"
+  }
+ ],
+ "chains_ranked": [
+  {
+   "ids": [
+    "seg0:area2"
+   ],
+   "lap_median": 29.07610007021968,
+   "finish_rate": 1.0,
+   "times": [
+    29.826484717681197,
+    29.440341663827162,
+    28.546974016509854,
+    29.455803102945502,
+    29.032484657746313,
+    29.119715482693046,
+    28.44485188744832,
+    29.00566905829387
+   ],
+   "parent": [],
+   "refined": 29.72346004731271,
+   "policy_lap_nominal": 29.826484717681197,
+   "verdict": "falls behind optimised reference"
+  },
+  {
+   "ids": [
+    "seg0:area2",
+    "seg3:area3"
+   ],
+   "lap_median": 29.23504812171486,
+   "finish_rate": 0.25,
+   "times": [
+    Infinity,
+    Infinity,
+    Infinity,
+    29.677340373691965,
+    Infinity,
+    Infinity,
+    Infinity,
+    28.79275586973776
+   ],
+   "parent": [
+    "seg0:area2"
+   ],
+   "refined": 29.293942059178157,
+   "policy_lap_nominal": 29.677340373691965,
+   "verdict": "falls behind optimised reference"
+  },
+  {
+   "ids": [
+    "seg3:area3"
+   ],
+   "lap_median": 29.3637118025185,
+   "finish_rate": 0.125,
+   "times": [
+    Infinity,
+    Infinity,
+    Infinity,
+    Infinity,
+    Infinity,
+    Infinity,
+    Infinity,
+    29.3637118025185
+   ],
+   "parent": [],
+   "refined": 28.119130650038983,
+   "policy_lap_nominal": 29.3637118025185,
+   "verdict": "faster than optimised reference"
+  },
+  {
+   "ids": [
+    "seg0:area1"
+   ],
+   "lap_median": 38.77498295789061,
+   "finish_rate": 1.0,
+   "times": [
+    38.936932790794586,
+    36.704327862441076,
+    39.55372412370394,
+    38.61303312498663,
+    37.22573583708666,
+    39.21389785235737,
+    41.79828424051598,
+    36.90049045640452
+   ],
+   "parent": [],
+   "refined": null,
+   "policy_lap_nominal": null,
+   "verdict": ""
+  },
+  {
+   "ids": [
+    "seg0:area1",
+    "seg3:area3"
+   ],
+   "lap_median": 39.90756837906994,
+   "finish_rate": 0.125,
+   "times": [
+    Infinity,
+    Infinity,
+    Infinity,
+    39.90756837906994,
+    Infinity,
+    Infinity,
+    Infinity,
+    Infinity
+   ],
+   "parent": [
+    "seg3:area3"
+   ],
+   "refined": null,
+   "policy_lap_nominal": null,
+   "verdict": ""
+  }
+ ],
+ "decisions": [
+  "chain seg0:area2+seg3:area3 not extended: 29.24s is not faster than seg0:area2 at 29.08s",
+  "chain seg0:area1+seg3:area3 not extended: 39.91s is not faster than seg3:area3 at 29.36s",
+  "chain seg0:area1+seg3:area3 not extended: 39.91s is not faster than seg0:area1 at 38.77s",
+  "stop at depth 2: no extension improves any chain",
+  "reject seg0:area2: refined 29.723s does not beat refined reference 28.844s by 0.05s; trying the next combination",
+  "reject seg0:area2+seg3:area3: refined 29.294s does not beat refined reference 28.844s by 0.05s; trying the next combination",
+  "accept seg3:area3: refined 28.119s beats refined reference 28.844s"
+ ],
+ "choice": "chain",
+ "chosen_ids": [
+  "seg3:area3"
+ ],
+ "chosen_refined_lap": 28.119130650038983,
+ "policy_scenarios_check": {
+  "verdict": "inconclusive",
+  "median_gain_s": -Infinity,
+  "p_value": 0.9998167133326231
+ },
+ "refine_start": {
+  "reference": "nominal",
+  "seg0:area2": "nominal",
+  "seg0:area2+seg3:area3": "scenario 3",
+  "seg3:area3": "scenario 7"
+ },
+ "note": "refined laps are one deterministic input sequence (nominal start); policy laps are medians over S scenarios"
+}

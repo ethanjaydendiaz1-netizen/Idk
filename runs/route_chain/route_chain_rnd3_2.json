@@ -1,0 +1,59 @@
+{
+ "world": "rnd3_2",
+ "environment": "sim",
+ "category": "glitchless (map geometry + normal driving inputs)",
+ "reference": {
+  "ids": [],
+  "lap_median": 26.215196798859083,
+  "finish_rate": 1.0,
+  "times": [
+   26.480825685573603,
+   26.28656075971307,
+   26.1438328380051,
+   26.06072804029403,
+   26.74434264211599,
+   26.022201855891872,
+   26.54978332892806,
+   25.775941041559907
+  ],
+  "parent": null,
+  "refined": 25.862862437233414,
+  "policy_lap_nominal": 26.480825685573603,
+  "verdict": ""
+ },
+ "candidates": [
+  {
+   "id": "seg0:area1",
+   "segment": 0,
+   "kind": "offroad",
+   "area_cells": 823,
+   "geometric_m": 319.1662465112749,
+   "reference_geometric_m": 315.9411254969542,
+   "min_halfwidth": 3.605551242828369,
+   "optimistic_s": null,
+   "status": "pruned:geometrically_longer",
+   "reason": "319 m through the area vs 316 m on the road",
+   "segment_time": null,
+   "reference_segment_time": null,
+   "gain_s": null,
+   "p_value": null,
+   "finish_rate": null,
+   "category": "route"
+  }
+ ],
+ "chains_ranked": [],
+ "decisions": [
+  "stop at depth 1: no extension improves any chain",
+  "no shortcut chain beats the optimised reference line: follow and optimise the reference line",
+  "reference line extra round 1: 25.983s -> 25.878s",
+  "reference line extra round 2: 25.878s -> 25.863s"
+ ],
+ "choice": "reference_line",
+ "chosen_ids": [],
+ "chosen_refined_lap": 25.862862437233414,
+ "policy_scenarios_check": null,
+ "refine_start": {
+  "reference": "nominal"
+ },
+ "note": "refined laps are one deterministic input sequence (nominal start); policy laps are medians over S scenarios"
+}

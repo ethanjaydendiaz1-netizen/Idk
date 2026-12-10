@@ -14,3 +14,145 @@ reference road: policy lap median 28.13s (finish 100%)
   seg3:area3: lap 24.03s (-4.11s vs road, finish 100%)
 depth 2: best chain seg0:area2+seg3:area3 23.87s
 reference road refined: 26.454s -> 25.473s
+chain seg0:area2+seg3:area3 refined: 24.112s -> 23.383s (reference 25.473s)
+
+rnd3_5 [glitchless (map geometry + normal driving inputs)] choice: chain seg0:area2+seg3:area3 -> refined lap 23.383s (simulator)
+  * stop at depth 2: no extension improves any chain
+  * accept seg0:area2+seg3:area3: refined 23.383s beats refined reference 25.473s
+wrote runs/route_chain/route_chain_rnd3_5.json
+reference road: policy lap median 32.29s (finish 100%)
+4 shortcut candidate(s) survive pruning; 1 pruned with reasons
+  seg3:area1: lap 32.54s (+0.25s vs road, finish 38%)
+reference road refined: 32.305s -> 31.994s
+chain seg3:area1 refined: 32.540s -> 30.859s (reference 31.994s)
+
+rnd3_19 [glitchless (map geometry + normal driving inputs)] choice: chain seg3:area1 -> refined lap 30.859s (simulator)
+  * seg0:area5: abandoned (finish 0%)
+  * seg0:area4: abandoned (finish 0%)
+  * seg3:area2: abandoned (finish 0%)
+  * stop at depth 1: no extension improves any chain
+  * accept seg3:area1: refined 30.859s beats refined reference 31.994s
+wrote runs/route_chain/route_chain_rnd3_19.json
+reference road: policy lap median 33.17s (finish 75%)
+4 shortcut candidate(s) survive pruning; 0 pruned with reasons
+  seg0:area3: lap 27.44s (-5.73s vs road, finish 62%)
+  seg3:area2: lap 44.25s (+11.08s vs road, finish 25%)
+depth 2: best chain seg0:area3+seg3:area2 42.22s
+reference road refined: 33.579s -> 30.331s
+chain seg0:area3 refined: 27.443s -> 27.027s (reference 30.331s)
+
+rnd3_21 [glitchless (map geometry + normal driving inputs)] choice: chain seg0:area3 -> refined lap 27.027s (simulator)
+  * seg3:area1: abandoned (finish 0%)
+  * seg3:area4: abandoned (finish 0%)
+  * chain seg0:area3+seg3:area2 not extended: 42.22s is not faster than seg0:area3 at 27.44s
+  * stop at depth 2: no extension improves any chain
+  * accept seg0:area3: refined 27.027s beats refined reference 30.331s
+wrote runs/route_chain/route_chain_rnd3_21.json
+reference road: policy lap median 21.14s (finish 100%)
+2 shortcut candidate(s) survive pruning; 0 pruned with reasons
+  seg0:area1: lap 26.39s (+5.24s vs road, finish 12%)
+  seg1:area2: lap 22.77s (+1.63s vs road, finish 62%)
+reference road refined: 20.893s -> 20.367s
+chain seg1:area2 refined: 21.560s -> 20.890s (reference 20.367s)
+chain seg0:area1 refined: 26.388s -> 25.481s (reference 20.367s)
+chain seg0:area1+seg1:area2 refined: 38.231s -> 37.636s (reference 20.367s)
+reference line extra round 1: 20.367s -> 20.363s
+reference line extra round 2: 20.363s -> 20.363s
+
+rnd3_35 [glitchless (map geometry + normal driving inputs)] choice: reference_line  -> refined lap 20.363s (simulator)
+  * chain seg0:area1+seg1:area2 not extended: 36.82s is not faster than seg1:area2 at 22.77s
+  * chain seg0:area1+seg1:area2 not extended: 36.82s is not faster than seg0:area1 at 26.39s
+  * stop at depth 1: no extension improves any chain
+  * reject seg1:area2: refined 20.890s does not beat refined reference 20.367s by 0.05s; trying the next combination
+  * reject seg0:area1: refined 25.481s does not beat refined reference 20.367s by 0.05s; trying the next combination
+  * reject seg0:area1+seg1:area2: refined 37.636s does not beat refined reference 20.367s by 0.05s; trying the next combination
+  * no shortcut chain beats the optimised reference line: follow and optimise the reference line
+  * reference line extra round 1: 20.367s -> 20.363s
+  * reference line extra round 2: 20.363s -> 20.363s
+wrote runs/route_chain/route_chain_rnd3_35.json
+reference road: policy lap median 40.84s (finish 100%)
+3 shortcut candidate(s) survive pruning; 0 pruned with reasons
+  seg2:area1: lap 51.08s (+10.24s vs road, finish 50%)
+  seg3:area3: lap 52.39s (+11.55s vs road, finish 62%)
+  seg3:area2: lap 53.10s (+12.26s vs road, finish 100%)
+reference road refined: 41.317s -> 39.836s
+chain seg2:area1 refined: 52.895s -> 52.692s (reference 39.836s)
+chain seg3:area3 refined: 60.464s -> 59.289s (reference 39.836s)
+chain seg3:area2 refined: 51.857s -> 51.313s (reference 39.836s)
+reference line extra round 1: 39.836s -> 39.731s
+reference line extra round 2: 39.731s -> 39.689s
+
+rnd3_37 [glitchless (map geometry + normal driving inputs)] choice: reference_line  -> refined lap 39.689s (simulator)
+  * chain seg2:area1+seg3:area3 not extended: infs is not faster than seg2:area1 at 51.08s
+  * chain seg2:area1+seg3:area2 not extended: infs is not faster than seg2:area1 at 51.08s
+  * chain seg2:area1+seg3:area3 not extended: infs is not faster than seg3:area3 at 52.39s
+  * chain seg2:area1+seg3:area2 not extended: infs is not faster than seg3:area2 at 53.10s
+  * stop at depth 1: no extension improves any chain
+  * reject seg2:area1: refined 52.692s does not beat refined reference 39.836s by 0.05s; trying the next combination
+  * reject seg3:area3: refined 59.289s does not beat refined reference 39.836s by 0.05s; trying the next combination
+  * reject seg3:area2: refined 51.313s does not beat refined reference 39.836s by 0.05s; trying the next combination
+  * no shortcut chain beats the optimised reference line: follow and optimise the reference line
+  * reference line extra round 1: 39.836s -> 39.731s
+  * reference line extra round 2: 39.731s -> 39.689s
+wrote runs/route_chain/route_chain_rnd3_37.json
+reference road: policy lap median 33.24s (finish 100%)
+3 shortcut candidate(s) survive pruning; 0 pruned with reasons
+reference road refined: 33.270s -> 31.058s
+reference line extra round 1: 31.058s -> 31.042s
+reference line extra round 2: 31.042s -> 31.040s
+
+rnd3_40 [glitchless (map geometry + normal driving inputs)] choice: reference_line  -> refined lap 31.040s (simulator)
+  * seg0:area1: abandoned (finish 0%)
+  * seg3:area2: abandoned (finish 0%)
+  * seg3:area3: abandoned (finish 0%)
+  * stop at depth 1: no extension improves any chain
+  * no shortcut chain beats the optimised reference line: follow and optimise the reference line
+  * reference line extra round 1: 31.058s -> 31.042s
+  * reference line extra round 2: 31.042s -> 31.040s
+wrote runs/route_chain/route_chain_rnd3_40.json
+reference road: policy lap median 33.30s (finish 100%)
+3 shortcut candidate(s) survive pruning; 1 pruned with reasons
+  seg0:area4: lap 28.97s (-4.33s vs road, finish 100%)
+  seg2:area1: lap 42.40s (+9.10s vs road, finish 75%)
+depth 2: best chain seg0:area4+seg2:area1 32.21s
+reference road refined: 33.625s -> 33.211s
+chain seg0:area4 refined: 30.689s -> 29.427s (reference 33.211s)
+
+rnd3_45 [glitchless (map geometry + normal driving inputs)] choice: chain seg0:area4 -> refined lap 29.427s (simulator)
+  * seg0:area3: abandoned (finish 0%)
+  * chain seg0:area4+seg2:area1 not extended: 32.21s is not faster than seg0:area4 at 28.97s
+  * stop at depth 2: no extension improves any chain
+  * accept seg0:area4: refined 29.427s beats refined reference 33.211s
+wrote runs/route_chain/route_chain_rnd3_45.json
+reference road: policy lap median 28.70s (finish 100%)
+3 shortcut candidate(s) survive pruning; 0 pruned with reasons
+  seg0:area1: lap 38.77s (+10.08s vs road, finish 100%)
+  seg0:area2: lap 29.08s (+0.38s vs road, finish 100%)
+  seg3:area3: lap 29.36s (+0.67s vs road, finish 12%)
+depth 2: best chain seg0:area2+seg3:area3 29.24s
+reference road refined: 29.067s -> 28.844s
+chain seg0:area2 refined: 29.826s -> 29.723s (reference 28.844s)
+chain seg0:area2+seg3:area3 refined: 29.677s -> 29.294s (reference 28.844s)
+chain seg3:area3 refined: 29.364s -> 28.119s (reference 28.844s)
+
+rnd3_50 [glitchless (map geometry + normal driving inputs)] choice: chain seg3:area3 -> refined lap 28.119s (simulator)
+  * chain seg0:area2+seg3:area3 not extended: 29.24s is not faster than seg0:area2 at 29.08s
+  * chain seg0:area1+seg3:area3 not extended: 39.91s is not faster than seg3:area3 at 29.36s
+  * chain seg0:area1+seg3:area3 not extended: 39.91s is not faster than seg0:area1 at 38.77s
+  * stop at depth 2: no extension improves any chain
+  * reject seg0:area2: refined 29.723s does not beat refined reference 28.844s by 0.05s; trying the next combination
+  * reject seg0:area2+seg3:area3: refined 29.294s does not beat refined reference 28.844s by 0.05s; trying the next combination
+  * accept seg3:area3: refined 28.119s beats refined reference 28.844s
+wrote runs/route_chain/route_chain_rnd3_50.json
+reference road: policy lap median 26.22s (finish 100%)
+0 shortcut candidate(s) survive pruning; 1 pruned with reasons
+reference road refined: 26.481s -> 25.983s
+reference line extra round 1: 25.983s -> 25.878s
+reference line extra round 2: 25.878s -> 25.863s
+
+rnd3_2 [glitchless (map geometry + normal driving inputs)] choice: reference_line  -> refined lap 25.863s (simulator)
+  * stop at depth 1: no extension improves any chain
+  * no shortcut chain beats the optimised reference line: follow and optimise the reference line
+  * reference line extra round 1: 25.983s -> 25.878s
+  * reference line extra round 2: 25.878s -> 25.863s
+wrote runs/route_chain/route_chain_rnd3_2.json

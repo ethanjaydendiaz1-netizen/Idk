@@ -1,0 +1,161 @@
+{
+ "world": "rnd3_19",
+ "environment": "sim",
+ "category": "glitchless (map geometry + normal driving inputs)",
+ "reference": {
+  "ids": [],
+  "lap_median": 32.287514416543566,
+  "finish_rate": 1.0,
+  "times": [
+   32.30460182347954,
+   32.05370567431706,
+   32.137089799483476,
+   32.58456109419545,
+   32.434750220425606,
+   32.467196424421054,
+   32.15421648193214,
+   32.270427009607594
+  ],
+  "parent": null,
+  "refined": 31.994123922813287,
+  "policy_lap_nominal": 32.30460182347954,
+  "verdict": ""
+ },
+ "candidates": [
+  {
+   "id": "seg0:area5",
+   "segment": 0,
+   "kind": "offroad",
+   "area_cells": 251,
+   "geometric_m": 78.29881438985495,
+   "reference_geometric_m": 288.58526333861,
+   "min_halfwidth": 1.4142135381698608,
+   "optimistic_s": 2.8434678004790856,
+   "status": "abandoned",
+   "reason": "policy finish rate 0% through it; not proven impossible",
+   "segment_time": null,
+   "reference_segment_time": null,
+   "gain_s": null,
+   "p_value": null,
+   "finish_rate": 0.0,
+   "category": "route"
+  },
+  {
+   "id": "seg0:area4",
+   "segment": 0,
+   "kind": "offroad",
+   "area_cells": 275,
+   "geometric_m": 121.69386237622516,
+   "reference_geometric_m": 288.58526333861,
+   "min_halfwidth": 1.4142135381698608,
+   "optimistic_s": 4.876079758376143,
+   "status": "abandoned",
+   "reason": "policy finish rate 0% through it; not proven impossible",
+   "segment_time": null,
+   "reference_segment_time": null,
+   "gain_s": null,
+   "p_value": null,
+   "finish_rate": 0.0,
+   "category": "route"
+  },
+  {
+   "id": "seg2:area3",
+   "segment": 2,
+   "kind": "offroad",
+   "area_cells": 371,
+   "geometric_m": 281.0364579944161,
+   "reference_geometric_m": 280.2966183543347,
+   "min_halfwidth": 3.0,
+   "optimistic_s": null,
+   "status": "pruned:geometrically_longer",
+   "reason": "281 m through the area vs 280 m on the road",
+   "segment_time": null,
+   "reference_segment_time": null,
+   "gain_s": null,
+   "p_value": null,
+   "finish_rate": null,
+   "category": "route"
+  },
+  {
+   "id": "seg3:area1",
+   "segment": 3,
+   "kind": "offroad",
+   "area_cells": 315,
+   "geometric_m": 148.6977841550718,
+   "reference_geometric_m": 278.0867064790416,
+   "min_halfwidth": 2.0,
+   "optimistic_s": 4.05831479685557,
+   "status": "fragile",
+   "reason": "",
+   "segment_time": null,
+   "reference_segment_time": null,
+   "gain_s": null,
+   "p_value": null,
+   "finish_rate": 0.375,
+   "category": "route"
+  },
+  {
+   "id": "seg3:area2",
+   "segment": 3,
+   "kind": "offroad",
+   "area_cells": 348,
+   "geometric_m": 172.99201350706838,
+   "reference_geometric_m": 278.0867064790416,
+   "min_halfwidth": 1.4142135381698608,
+   "optimistic_s": 5.304332234950217,
+   "status": "abandoned",
+   "reason": "policy finish rate 0% through it; not proven impossible",
+   "segment_time": null,
+   "reference_segment_time": null,
+   "gain_s": null,
+   "p_value": null,
+   "finish_rate": 0.0,
+   "category": "route"
+  }
+ ],
+ "chains_ranked": [
+  {
+   "ids": [
+    "seg3:area1"
+   ],
+   "lap_median": 32.54046390754633,
+   "finish_rate": 0.375,
+   "times": [
+    Infinity,
+    Infinity,
+    32.54046390754633,
+    Infinity,
+    Infinity,
+    Infinity,
+    31.803795624234613,
+    32.62473878142444
+   ],
+   "parent": [],
+   "refined": 30.859130809633605,
+   "policy_lap_nominal": 32.54046390754633,
+   "verdict": "faster than optimised reference"
+  }
+ ],
+ "decisions": [
+  "seg0:area5: abandoned (finish 0%)",
+  "seg0:area4: abandoned (finish 0%)",
+  "seg3:area2: abandoned (finish 0%)",
+  "stop at depth 1: no extension improves any chain",
+  "accept seg3:area1: refined 30.859s beats refined reference 31.994s"
+ ],
+ "choice": "chain",
+ "chosen_ids": [
+  "seg3:area1"
+ ],
+ "chosen_refined_lap": 30.859130809633605,
+ "policy_scenarios_check": {
+  "verdict": "inconclusive",
+  "median_gain_s": -Infinity,
+  "p_value": 0.993879306814586
+ },
+ "refine_start": {
+  "reference": "nominal",
+  "seg3:area1": "scenario 2"
+ },
+ "note": "refined laps are one deterministic input sequence (nominal start); policy laps are medians over S scenarios"
+}
