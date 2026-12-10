@@ -3,12 +3,12 @@ import { textureFile, textureOf } from '../shared/textures.ts';
 // The reward key and the looks it has equipped, kept in this browser. The key is the only proof of a reward account: it is
 // stored in localStorage (so it survives closing the tab) and sent only to this site, as a bearer token.
 import { useSyncExternalStore } from 'react';
-import { DEFAULT_EQUIPPED, newRewardKey, REWARD_KEY, type Equipped } from '../shared/rewards.ts';
+import { DEFAULT_EQUIPPED, newRewardKey, normalizeEquipped, REWARD_KEY, type Equipped } from '../shared/rewards.ts';
 
 const KEY = 'ucrn-reward-key', LOOKS = 'ucrn-equipped';
 const listeners = new Set<() => void>();
 const read = <T,>(name: string, fallback: T): T => { try { const v = localStorage.getItem(name); return v ? JSON.parse(v) as T : fallback; } catch { return fallback; } };
-let snapshot = { key: read<string | null>(KEY, null), equipped: read<Equipped>(LOOKS, DEFAULT_EQUIPPED) };
+let snapshot = { key: read<string | null>(KEY, null), equipped: normalizeEquipped(read<Equipped>(LOOKS, DEFAULT_EQUIPPED)) };
 function write(next: Partial<typeof snapshot>) {
   snapshot = { ...snapshot, ...next };
   try {
@@ -17,7 +17,7 @@ function write(next: Partial<typeof snapshot>) {
   } catch { /* storage off: the key lasts for this page only */ }
   for (const l of listeners) l();
 }
-addEventListener('storage', () => { snapshot = { key: read(KEY, null), equipped: read(LOOKS, DEFAULT_EQUIPPED) }; for (const l of listeners) l(); });
+addEventListener('storage', () => { snapshot = { key: read(KEY, null), equipped: normalizeEquipped(read(LOOKS, DEFAULT_EQUIPPED)) }; for (const l of listeners) l(); });
 
 export const rewardKey = () => snapshot.key;
 export const useCosmetics = () => useSyncExternalStore(l => { listeners.add(l); return () => listeners.delete(l); }, () => snapshot);
@@ -29,9 +29,11 @@ export function useKey(key: string): boolean {
   return true;
 }
 export const forgetKey = () => write({ key: null, equipped: DEFAULT_EQUIPPED });
-export const setEquipped = (equipped: Equipped) => write({ equipped });
+export const setEquipped = (equipped: Equipped) => write({ equipped: normalizeEquipped(equipped) });
 
+/** Luxury boards drawn with colours and lines only, not textures: they keep their own background sizes. */
+const PLAIN_LUX = new Set(['board-lux-blueprint', 'board-lux-neon', 'board-lux-sunset', 'board-lux-mint', 'board-lux-contrast', 'board-lux-artdeco']);
 /** Class names for a board with the equipped looks. */
-export const boardClass = (e: Equipped) => [`look-${e.board}`, ...(e.board.startsWith('board-lux-') ? ['look-mat'] : []), ...(textureOf(e.board) ? ['look-tex'] : []), `look-${e.pieces}`, ...e.mods.map(m => `look-${m}`)].join(' ');
+export const boardClass = (e: Equipped) => [`look-${e.board}`, ...(e.board.startsWith('board-lux-') && !PLAIN_LUX.has(e.board) ? ['look-mat'] : []), ...(textureOf(e.board) ? ['look-tex'] : []), `look-${e.pieces}`, ...(e.finish ? [`look-${e.finish}`] : []), ...e.mods.map(m => `look-${m}`)].join(' ');
 /** Inline style for a texture board: the texture's address as a CSS variable, so one rule draws every texture board. */
 export const boardStyle = (e: Equipped): CSSProperties | undefined => { const t = textureOf(e.board); return t ? ({ '--tex': `url(${textureFile(t.id)})` } as CSSProperties) : undefined; };

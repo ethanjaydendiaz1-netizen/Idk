@@ -2,10 +2,15 @@
 // only its hash is stored. Every move is checked with the shared rules (src/shared/variants.ts) and applied with a conditional
 // update on the ply, so two requests cannot both move. In fog of war each player is sent only what their side can see, and
 // spectators see nothing of the board until the game ends.
+//
+// Rated games (stake > 0): both players give a reward key. When the second player joins, both stakes are taken in the same
+// transaction that starts the game, and only if both can cover them. When the game ends the winner is paid both stakes; a draw or
+// an aborted game returns them. Settling is idempotent (one ledger entry per account, kind and game), so it can run on every read.
 import { playCreateInput, playDrawInput, playJoinInput, playMoveInput } from '../shared/schemas.ts';
 import { fogView, gameEnd, legalMoves, play, sideToMove, startFen, type VariantId } from '../shared/variants.ts';
 import { checkOrigin } from './auth.ts';
 import { ApiError, json, newId, rateLimit, readBody, sha256, type Env } from './http.ts';
+import { accountFor, balanceSql } from './rewards.ts';
 
 type Row = Record<string, any>;
 const MAX_OPEN = 200;
@@ -26,6 +31,21 @@ async function load(env: Env, id: string) {
   const g = await env.DB.prepare('SELECT * FROM play_games WHERE id=?').bind(id).first<Row>();
   if (!g) throw new ApiError(404, 'not_found', 'There is no such game.');
   return g;
+}
+
+/**
+ * Pays out or returns the stakes of a rated game that has ended. Safe to call any number of times: each ledger entry is unique per
+ * account, kind and game, and nothing is paid for a stake that was never taken.
+ */
+async function settle(env: Env, g: Row): Promise<void> {
+  if (!g.stake || g.settled || (g.status !== 'finished' && g.status !== 'aborted')) return;
+  const staked = (p: number) => `EXISTS (SELECT 1 FROM reward_ledger WHERE account_id=?${p} AND kind='game_stake' AND ref=?3)`;
+  const now = Date.now(), w = g.white_account, b = g.black_account;
+  const both = `${staked(1)} AND ${staked(2)}`;
+  const stmts = g.status === 'finished' && g.result !== '1/2-1/2'
+    ? [env.DB.prepare(`INSERT OR IGNORE INTO reward_ledger(account_id,kind,points,ref,at) SELECT ${g.result === '1-0' ? '?1' : '?2'},'game_payout',?4,?3,?5 WHERE ${both}`).bind(w, b, g.id, 2 * g.stake, now)]
+    : [1, 2].map(p => env.DB.prepare(`INSERT OR IGNORE INTO reward_ledger(account_id,kind,points,ref,at) SELECT ?${p},'game_refund',?4,?3,?5 WHERE ${staked(p)}`).bind(w, b, g.id, g.stake, now));
+  await env.DB.batch([...stmts, env.DB.prepare('UPDATE play_games SET settled=1 WHERE id=?').bind(g.id)]);
 }
 
 /** Remaining time of each side now, counting the running clock of the side to move. */
@@ -57,7 +77,7 @@ function view(g: Row, seat: 'white' | 'black' | null) {
   const shown = fog ? (seat ? fogView(fen, seat) : null) : { fen, visible: null as string[] | null };
   const moveList = fog ? moves.map((m, i) => ((i % 2 === 0 ? 'white' : 'black') === seat ? m : null)) : moves;
   return {
-    id: g.id, variant: g.variant as VariantId, status: g.status, result: g.result, reason: g.reason, you: seat,
+    id: g.id, variant: g.variant as VariantId, status: g.status, result: g.result, reason: g.reason, you: seat, stake: g.stake ?? 0,
     white: { name: g.white_name, joined: !!g.white_hash, ms: g.initial_ms ? Math.max(0, c.white) : null },
     black: { name: g.black_name, joined: !!g.black_hash, ms: g.initial_ms ? Math.max(0, c.black) : null },
     clock: g.initial_ms ? { initialMs: g.initial_ms, incrementMs: g.increment_ms } : null,
@@ -70,46 +90,72 @@ function view(g: Row, seat: 'white' | 'black' | null) {
 
 export async function createGame(req: Request, env: Env) {
   checkOrigin(req);
-  rateLimit(`play-create:${ip(req)}`, 10);
+  rateLimit(`play-create:${ip(req)}`, env.ENVIRONMENT === 'development' && env.PLAY_CREATE_PER_MINUTE ? Number(env.PLAY_CREATE_PER_MINUTE) : 10);
   const input = await readBody(req, playCreateInput);
   const open = await env.DB.prepare("SELECT COUNT(*) n FROM play_games WHERE status='open'").first<{ n: number }>();
   if ((open?.n ?? 0) >= MAX_OPEN) throw new ApiError(503, 'lobby_full', 'Too many games are waiting for an opponent. Join one, or try again later.');
   const seat = input.color === 'random' ? (crypto.getRandomValues(new Uint8Array(1))[0]! & 1 ? 'white' : 'black') : input.color;
   const token = seatToken(), id = newId('pg'), now = Date.now(), ms = Math.round(input.minutes * 60_000);
   const fen = startFen(input.variant, input.position960);
-  await env.DB.prepare(`INSERT INTO play_games(id,variant,start_fen,fens,moves,white_hash,black_hash,white_name,black_name,status,initial_ms,increment_ms,white_ms,black_ms,listed,created_at,updated_at)
-    VALUES(?,?,?,?,'[]',?,?,?,?,'open',?,?,?,?,?,?,?)`).bind(id, input.variant, fen, JSON.stringify([fen]),
+  let account: string | null = null;
+  if (input.stake > 0) {
+    account = await accountFor(env, input.rewardKey!);
+    const b = await env.DB.prepare(`SELECT ${balanceSql(1)} b`).bind(account).first<{ b: number }>();
+    if ((b?.b ?? 0) < input.stake) throw new ApiError(409, 'not_enough_points', `A ${input.stake}-point game needs ${input.stake} points; you have ${b?.b ?? 0}.`);
+  }
+  await env.DB.prepare(`INSERT INTO play_games(id,variant,start_fen,fens,moves,white_hash,black_hash,white_name,black_name,status,initial_ms,increment_ms,white_ms,black_ms,listed,created_at,updated_at,stake,white_account,black_account)
+    VALUES(?,?,?,?,'[]',?,?,?,?,'open',?,?,?,?,?,?,?,?,?,?)`).bind(id, input.variant, fen, JSON.stringify([fen]),
     seat === 'white' ? await sha256(token) : null, seat === 'black' ? await sha256(token) : null,
     seat === 'white' ? input.name ?? null : null, seat === 'black' ? input.name ?? null : null,
-    ms, input.incrementSeconds * 1000, ms, ms, input.listed ? 1 : 0, now, now).run();
+    ms, input.incrementSeconds * 1000, ms, ms, input.listed ? 1 : 0, now, now, input.stake, seat === 'white' ? account : null, seat === 'black' ? account : null).run();
   return json({ id, seat, token }, 201);
 }
 
 export async function lobby(env: Env) {
-  const rows = (await env.DB.prepare(`SELECT id, variant, white_name, black_name, white_hash IS NOT NULL white_taken, initial_ms, increment_ms, created_at
+  const rows = (await env.DB.prepare(`SELECT id, variant, white_name, black_name, white_hash IS NOT NULL white_taken, initial_ms, increment_ms, created_at, stake
     FROM play_games WHERE status='open' AND listed=1 AND created_at > ? ORDER BY created_at DESC LIMIT 50`).bind(Date.now() - OPEN_TTL_MS).all<Row>()).results;
   const active = await env.DB.prepare("SELECT COUNT(*) n FROM play_games WHERE status='active'").first<{ n: number }>();
   return json({ items: rows.map(r => ({ id: r.id, variant: r.variant, host: (r.white_taken ? r.white_name : r.black_name) ?? null, hostColor: r.white_taken ? 'white' : 'black',
-    minutes: r.initial_ms / 60_000, incrementSeconds: r.increment_ms / 1000, createdAt: r.created_at })), active: active?.n ?? 0 });
+    minutes: r.initial_ms / 60_000, incrementSeconds: r.increment_ms / 1000, stake: r.stake, createdAt: r.created_at })), active: active?.n ?? 0 });
 }
 
 export async function joinGame(req: Request, env: Env, id: string) {
   checkOrigin(req);
   rateLimit(`play-join:${ip(req)}`, 20);
-  const { name } = await readBody(req, playJoinInput);
+  const { name, rewardKey } = await readBody(req, playJoinInput);
   const g = await load(env, id);
   if (g.status !== 'open') throw new ApiError(409, 'not_open', 'Someone has already joined this game.');
-  const seat = g.white_hash ? 'black' : 'white';
-  const token = seatToken(), now = Date.now();
-  const r = await env.DB.prepare(`UPDATE play_games SET ${seat}_hash=?, ${seat}_name=?, status='active', turn_started_at=?, updated_at=? WHERE id=? AND status='open'`)
-    .bind(await sha256(token), name ?? null, now, now, id).run();
-  if (r.meta.changes !== 1) throw new ApiError(409, 'not_open', 'Someone has already joined this game.');
+  const seat = g.white_hash ? 'black' : 'white', host = seat === 'white' ? 'black' : 'white';
+  const token = seatToken(), now = Date.now(), hash = await sha256(token);
+  if (!g.stake) {
+    const r = await env.DB.prepare(`UPDATE play_games SET ${seat}_hash=?, ${seat}_name=?, status='active', turn_started_at=?, updated_at=? WHERE id=? AND status='open'`)
+      .bind(hash, name ?? null, now, now, id).run();
+    if (r.meta.changes !== 1) throw new ApiError(409, 'not_open', 'Someone has already joined this game.');
+    return json({ id, seat, token });
+  }
+  if (!rewardKey) throw new ApiError(422, 'validation_failed', `This game is rated: each player stakes ${g.stake} points. Join with your reward key.`);
+  const me = await accountFor(env, rewardKey), them = g[`${host}_account`] as string;
+  if (me === them) throw new ApiError(409, 'same_account', 'Both seats of a rated game cannot use the same reward key.');
+  // One transaction: take the seat only if both players can cover the stake, then take both stakes for the game that seat started.
+  const started = `EXISTS (SELECT 1 FROM play_games WHERE id=?4 AND status='active' AND ${seat}_hash=?5)`;
+  const [r] = await env.DB.batch([
+    env.DB.prepare(`UPDATE play_games SET ${seat}_hash=?5, ${seat}_name=?6, ${seat}_account=?1, status='active', turn_started_at=?7, updated_at=?7
+      WHERE id=?4 AND status='open' AND ${balanceSql(1)} >= ?3 AND ${balanceSql(2)} >= ?3`).bind(me, them, g.stake, id, hash, name ?? null, now),
+    env.DB.prepare(`INSERT OR IGNORE INTO reward_ledger(account_id,kind,points,ref,at) SELECT ?1,'game_stake',-?3,?4,?7 WHERE ${started}`).bind(me, them, g.stake, id, hash, null, now),
+    env.DB.prepare(`INSERT OR IGNORE INTO reward_ledger(account_id,kind,points,ref,at) SELECT ?2,'game_stake',-?3,?4,?7 WHERE ${started}`).bind(me, them, g.stake, id, hash, null, now),
+  ]);
+  if (r!.meta.changes !== 1) {
+    const now2 = await load(env, id);
+    if (now2.status !== 'open') throw new ApiError(409, 'not_open', 'Someone has already joined this game.');
+    throw new ApiError(409, 'not_enough_points', `Both players need ${g.stake} points to start this game.`);
+  }
   return json({ id, seat, token });
 }
 
 export async function getGame(req: Request, env: Env, id: string) {
   rateLimit(`play-read:${ip(req)}`, 240);
   const g = await flagIfLate(env, await load(env, id));
+  await settle(env, g);
   return json(view(g, await seatOf(req, g)));
 }
 
@@ -120,6 +166,7 @@ export async function move(req: Request, env: Env, id: string) {
   const seat = await seatOf(req, g);
   if (!seat) throw new ApiError(403, 'not_a_player', 'Only the players of this game can move.');
   rateLimit(`play-move:${id}:${seat}`, 120);
+  await settle(env, g);
   if (g.status !== 'active') throw new ApiError(409, 'not_active', g.status === 'open' ? 'Wait for an opponent to join.' : 'This game is over.');
   const fens: string[] = JSON.parse(g.fens), moves: string[] = JSON.parse(g.moves);
   if (ply !== moves.length) throw new ApiError(409, 'stale', 'The game has moved on; reload it.');
@@ -136,6 +183,7 @@ export async function move(req: Request, env: Env, id: string) {
     .bind(JSON.stringify(fens), JSON.stringify(moves), g.initial_ms ? left : g[`${seat}_ms`], now, end ? 'finished' : 'active', end?.result ?? null, end?.reason ?? null, now, id, ply).run();
   if (r.meta.changes !== 1) throw new ApiError(409, 'stale', 'The game has moved on; reload it.');
   g = await load(env, id);
+  await settle(env, g);
   return json(view(g, seat));
 }
 
@@ -157,7 +205,9 @@ export async function resign(req: Request, env: Env, id: string) {
     await env.DB.prepare("UPDATE play_games SET status=?, result=?, reason=?, updated_at=? WHERE id=? AND status='active'")
       .bind(early ? 'aborted' : 'finished', early ? null : seat === 'white' ? '0-1' : '1-0', early ? 'aborted before both sides moved' : `${seat} resigned`, Date.now(), id).run();
   }
-  return json(view(await load(env, id), seat));
+  const after = await load(env, id);
+  await settle(env, after);
+  return json(view(after, seat));
 }
 
 export async function draw(req: Request, env: Env, id: string) {
@@ -169,12 +219,18 @@ export async function draw(req: Request, env: Env, id: string) {
   else if (g.draw_offer !== other) throw new ApiError(409, 'no_offer', 'There is no draw offer to answer.');
   else if (action === 'accept') await env.DB.prepare("UPDATE play_games SET status='finished', result='1/2-1/2', reason='draw agreed', draw_offer=NULL, updated_at=? WHERE id=? AND status='active'").bind(Date.now(), id).run();
   else await env.DB.prepare('UPDATE play_games SET draw_offer=NULL, updated_at=? WHERE id=?').bind(Date.now(), id).run();
-  return json(view(await load(env, id), seat));
+  const after = await load(env, id);
+  await settle(env, after);
+  return json(view(after, seat));
 }
 
 /** Minute job: open games nobody joined are withdrawn after 2 hours; games nobody touched for a day end. */
 export async function sweep(env: Env) {
   const now = Date.now();
+  // Rated games first: a player who stops moving loses on time (not "abandoned", which would return the stakes), then every
+  // ended rated game is settled.
+  const rated = (await env.DB.prepare("SELECT * FROM play_games WHERE stake > 0 AND settled=0 AND status IN ('active','finished','aborted') ORDER BY updated_at LIMIT 100").all<Row>()).results;
+  for (const g of rated) await settle(env, await flagIfLate(env, g));
   await env.DB.batch([
     env.DB.prepare("UPDATE play_games SET status='aborted', reason='nobody joined', updated_at=? WHERE status='open' AND created_at < ?").bind(now, now - OPEN_TTL_MS),
     env.DB.prepare("UPDATE play_games SET status='aborted', reason='abandoned', updated_at=? WHERE status='active' AND updated_at < ?").bind(now, now - IDLE_TTL_MS),

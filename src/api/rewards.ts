@@ -4,7 +4,7 @@
 // Points for results are counted from accepted results when asked, at most GAME_POINTS_PER_DAY a day, so nothing on the busy
 // submit path changes. Other points, and purchases, are rows in reward_ledger, one per account, kind and reference.
 import { buyInput, equipInput } from '../shared/schemas.ts';
-import { DEFAULT_EQUIPPED, EARNED_BADGES, GAME_POINTS, GAME_POINTS_PER_DAY, isFinish, isUnlocked, itemById, nextRank, PATCH_PASSED_POINTS, priceAt, RANKS, rankOf, SHOP, UPSTREAM_ACCEPTED_POINTS, type Equipped } from '../shared/rewards.ts';
+import { DEFAULT_EQUIPPED, EARNED_BADGES, GAME_POINTS, GAME_POINTS_PER_DAY, isFinish, isUnlocked, normalizeEquipped, itemById, nextRank, PATCH_PASSED_POINTS, priceAt, RANKS, rankOf, SHOP, UPSTREAM_ACCEPTED_POINTS, type Equipped } from '../shared/rewards.ts';
 import { ApiError, json, newId, rateLimit, readBody, sha256, type Env } from './http.ts';
 
 type Row = Record<string, any>;
@@ -24,10 +24,15 @@ async function authAccount(req: Request, env: Env): Promise<string> {
   return accountFor(env, m[1]!);
 }
 
-/** Points from accepted results: per UTC day, at most the daily cap. */
-const gamePoints = `(SELECT COALESCE(SUM(MIN(n, ${GAME_POINTS_PER_DAY})), 0) * ${GAME_POINTS} FROM (SELECT COUNT(*) n FROM results r
-  JOIN job_leases l ON l.id=r.lease_id JOIN workers w ON w.id=l.worker_id WHERE w.reward_account_id=?1 AND r.status='accepted' GROUP BY r.submitted_at / 86400000))`;
+/** Points from accepted results: per UTC day, at most the daily cap. `p` is the number of the SQL parameter holding the account. */
+const resultPointsOf = (p: number) => `(SELECT COALESCE(SUM(MIN(n, ${GAME_POINTS_PER_DAY})), 0) * ${GAME_POINTS} FROM (SELECT COUNT(*) n FROM results r
+  JOIN job_leases l ON l.id=r.lease_id JOIN workers w ON w.id=l.worker_id WHERE w.reward_account_id=?${p} AND r.status='accepted' GROUP BY r.submitted_at / 86400000))`;
+/** The spendable balance of the account in SQL parameter `p`: result points plus every ledger entry (purchases and stakes are negative). */
+export const balanceSql = (p: number) => `(${resultPointsOf(p)} + (SELECT COALESCE(SUM(points), 0) FROM reward_ledger WHERE account_id=?${p}))`;
+const gamePoints = resultPointsOf(1);
 const ledgerPoints = `(SELECT COALESCE(SUM(points), 0) FROM reward_ledger WHERE account_id=?1)`;
+/** Kinds that count toward a rank: work for the project. Game winnings move between players and do not. */
+const CONTRIBUTION_KINDS = `('patch_passed','upstream_accepted')`;
 
 /** The statement that awards points once. Does nothing for a proposal with no account. */
 export const award = (env: Env, accountId: string | null, kind: 'patch_passed' | 'upstream_accepted', ref: string, now = Date.now()) =>
@@ -41,7 +46,7 @@ export async function badges(env: Env, accountIds: string[]): Promise<Map<string
   if (!ids.length) return out;
   const marks = ids.map(() => '?').join(',');
   const rows = (await env.DB.prepare(`SELECT account_id a, CASE kind WHEN 'patch_passed' THEN 'patch-author' WHEN 'upstream_accepted' THEN 'upstream' END b
-      FROM reward_ledger WHERE account_id IN (${marks}) AND kind <> 'purchase'
+      FROM reward_ledger WHERE account_id IN (${marks}) AND kind IN ${CONTRIBUTION_KINDS}
     UNION SELECT account_id, CASE item_id WHEN 'badge-royal' THEN 'royal' ELSE 'supporter' END FROM reward_items
       WHERE item_id IN ('badge-supporter','badge-royal') AND account_id IN (${marks})`).bind(...ids, ...ids).all<{ a: string; b: string }>()).results;
   for (const r of rows) if (!out.get(r.a)!.includes(r.b)) out.get(r.a)!.push(r.b);
@@ -51,7 +56,8 @@ export async function badges(env: Env, accountIds: string[]): Promise<Map<string
 async function state(env: Env, id: string) {
   const [pts, items, acct, props] = await env.DB.batch<Row>([
     env.DB.prepare(`SELECT ${gamePoints} games, ${ledgerPoints} ledger,
-      (SELECT COALESCE(SUM(points),0) FROM reward_ledger WHERE account_id=?1 AND points > 0) earned`).bind(id),
+      (SELECT COALESCE(SUM(points),0) FROM reward_ledger WHERE account_id=?1 AND kind IN ${CONTRIBUTION_KINDS}) earned,
+      (SELECT COALESCE(SUM(points),0) FROM reward_ledger WHERE account_id=?1 AND kind IN ('game_stake','game_payout','game_refund')) games_net`).bind(id),
     env.DB.prepare('SELECT item_id FROM reward_items WHERE account_id=?').bind(id),
     env.DB.prepare('SELECT equipped FROM reward_accounts WHERE id=?').bind(id),
     env.DB.prepare('SELECT id, title, status, updated_at FROM proposals WHERE account_id=? ORDER BY created_at DESC LIMIT 50').bind(id),
@@ -65,8 +71,8 @@ async function state(env: Env, id: string) {
   return {
     balance: p.games + p.ledger,
     lifetime, rank: { id: rank.id, name: rank.name, discount: rank.discount }, next: next && { id: next.id, name: next.name, at: next.at },
-    earnedFromResults: p.games, earnedFromChanges: p.earned,
-    owned, equipped: { ...DEFAULT_EQUIPPED, ...JSON.parse(acct!.results[0]!.equipped) } as Equipped,
+    earnedFromResults: p.games, earnedFromChanges: p.earned, fromRatedGames: p.games_net,
+    owned, equipped: normalizeEquipped(JSON.parse(acct!.results[0]!.equipped)),
     badges: [...(p.games > 0 ? ['contributor'] : []), ...earned, ...(owned.includes('badge-supporter') ? ['supporter'] : []), ...(owned.includes('badge-royal') ? ['royal'] : [])],
     proposals: props!.results.map(r => ({ id: r.id, title: r.title, status: r.status, updatedAt: r.updated_at })),
   };
@@ -115,10 +121,15 @@ export async function equip(req: Request, env: Env) {
     if (!item || item.kind !== kind) throw new ApiError(422, 'validation_failed', `${itemId} is not a ${kind} item.`);
     if (!now.owned.includes(itemId)) throw new ApiError(409, 'not_owned', `You do not own ${item.name} yet.`);
   };
+  // Before finishes were their own kind, clients sent one inside mods: still accepted, as long as it is one.
+  const legacy = [...new Set(want.mods.filter(isFinish))];
+  if (legacy.length > 1 || (legacy.length && want.finish)) throw new ApiError(422, 'validation_failed', 'Wear one piece finish at a time.');
+  const finish = want.finish ?? legacy[0] ?? null;
+  const mods = [...new Set(want.mods.filter(m => !isFinish(m)))];
   check(want.board, 'board'); check(want.pieces, 'pieces');
-  for (const m of want.mods) check(m, 'mod');
-  if (new Set(want.mods.filter(isFinish)).size > 1) throw new ApiError(422, 'validation_failed', 'Wear one piece finish at a time.');
-  const equipped: Equipped = { board: want.board, pieces: want.pieces, mods: [...new Set(want.mods)] };
+  if (finish) check(finish, 'finish');
+  for (const m of mods) check(m, 'mod');
+  const equipped: Equipped = { board: want.board, pieces: want.pieces, finish, mods };
   await env.DB.prepare('UPDATE reward_accounts SET equipped=? WHERE id=?').bind(JSON.stringify(equipped), id).run();
   return json({ ...now, equipped });
 }

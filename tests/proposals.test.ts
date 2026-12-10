@@ -122,7 +122,7 @@ describe('engine patches', () => {
     expect(p.confirmationId).toMatch(/^exp_/);
     expect(p.badges).toEqual(['patch-author']);
     const mine = await rewards(author);
-    expect(mine).toMatchObject({ balance: 200, earnedFromChanges: 200, badges: ['patch-author'] });
+    expect(mine).toMatchObject({ balance: 2500, earnedFromChanges: 2500, badges: ['patch-author'] });
     expect(mine.proposals).toEqual([expect.objectContaining({ id: first, status: 'passed' })]);
     const helper = await rewards(contributor);
     expect(helper.earnedFromResults).toBeGreaterThan(0); // one point per accepted game
@@ -181,7 +181,7 @@ describe('engine patches', () => {
     github.set(`/repos/official-stockfish/Stockfish/commits/${hex('f')}`, { commit: { message: 'Tune futility margin\n\nPassed STC and LTC.\n\nBench: 2345999' } });
     await tick();
     expect(await proposal(first)).toMatchObject({ status: 'accepted', upstreamPr: 75 });
-    expect(await rewards(author)).toMatchObject({ balance: 2200, badges: ['patch-author', 'upstream'] });
+    expect(await rewards(author)).toMatchObject({ balance: 17500, badges: ['patch-author', 'upstream'] });
     // The main line follows the engine's project to the merge commit, with the bench its message gives.
     expect((await a.call('/mainline')).body.current[0]).toMatchObject({ repoUrl: SF, commit: hex('f'), bench: 2345999, proposalId: first });
   });
@@ -227,10 +227,14 @@ describe('rewards shop', () => {
     expect((await post('/rewards/buy', { itemId: 'pieces-gold' }, auth)).status).toBe(409);
     expect((await post('/rewards/buy', { itemId: 'nope' }, auth)).status).toBe(404);
     const eq = await post('/rewards/equip', { board: 'board-walnut', pieces: 'pieces-classic', mods: ['mod-coordinates'] }, auth);
-    expect(eq.body.equipped).toEqual({ board: 'board-walnut', pieces: 'pieces-classic', mods: ['mod-coordinates'] });
+    expect(eq.body.equipped).toEqual({ board: 'board-walnut', pieces: 'pieces-classic', finish: null, mods: ['mod-coordinates'] });
     expect((await rewards(key)).equipped.board).toBe('board-walnut');
     expect((await post('/rewards/equip', { board: 'pieces-classic', pieces: 'pieces-classic', mods: [] }, auth)).status).toBe(422);
-    expect((await a.call('/rewards/catalog')).body.items.length).toBeGreaterThan(10);
+    const items = (await a.call('/rewards/catalog')).body.items as any[];
+    // Tens of boards and a separate kind for piece finishes, every item filed under a category.
+    expect(items.filter(i => i.kind === 'board').length).toBeGreaterThanOrEqual(50);
+    expect(items.filter(i => i.kind === 'finish').length).toBeGreaterThanOrEqual(25);
+    expect(items.every(i => typeof i.category === 'string' && i.category.length > 0)).toBe(true);
   });
 
   it('ranks rise with every point earned, never fall with spending, and unlock items that cannot be bought', async () => {
@@ -253,7 +257,12 @@ describe('rewards shop', () => {
 
     expect((await post('/rewards/equip', { board: 'board-lux-lapis', pieces: 'pieces-classic', mods: ['mod-finish-silver', 'mod-finish-gilded'] }, auth)).status).toBe(422);
     const worn = await post('/rewards/equip', { board: 'board-lux-lapis', pieces: 'pieces-classic', mods: ['mod-finish-gilded'] }, auth);
-    expect(worn.body.equipped).toEqual({ board: 'board-lux-lapis', pieces: 'pieces-classic', mods: ['mod-finish-gilded'] });
+    // Finishes used to be sent among the mods; that still works, and they come back as the finish.
+    expect(worn.body.equipped).toEqual({ board: 'board-lux-lapis', pieces: 'pieces-classic', finish: 'mod-finish-gilded', mods: [] });
+    const now = await post('/rewards/equip', { board: 'board-lux-lapis', pieces: 'pieces-classic', finish: 'mod-finish-ruby', mods: [] }, auth);
+    expect(now.body.equipped).toMatchObject({ finish: 'mod-finish-ruby', mods: [] });
+    expect((await post('/rewards/equip', { board: 'board-lux-lapis', pieces: 'pieces-classic', finish: 'mod-coordinates', mods: [] }, auth)).status).toBe(422);
+    expect((await post('/rewards/equip', { board: 'board-lux-lapis', pieces: 'pieces-classic', finish: 'mod-finish-bronze', mods: [] }, auth)).body.error.code).toBe('not_owned');
 
     grant(74_000, 'rank-2');
     const gm = await rewards(key);

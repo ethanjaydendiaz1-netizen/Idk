@@ -9,6 +9,7 @@ import { LIMIT_MAX } from '../engine/limits.ts';
 import { MAX_PLIES } from './game.ts';
 import { canonicalJson } from './canonical.ts';
 import { DEFAULT_RESOURCES, RESOURCE_MAX } from './resources.ts';
+import { PLAY_STAKES, REWARD_KEY } from './rewards.ts';
 export { canonicalJson, DEFAULT_RESOURCES, RESOURCE_MAX };
 export { resourcePayload } from './resources.ts';
 const keys = <T extends object>(o: T) => Object.keys(o) as [keyof T & string, ...(keyof T & string)[]];
@@ -296,7 +297,7 @@ export const upstreamInput = z.strictObject({ url: z.string().trim().max(300) })
 export const reviewerInput = z.strictObject({ name: required(60) });
 export const ownerInput = z.strictObject({ host: z.enum(['github.com', 'gitlab.com', 'codeberg.org']), owner: z.string().trim().toLowerCase().regex(/^[a-z0-9_.-]{1,100}$/) });
 export const buyInput = z.strictObject({ itemId: z.string().max(60) });
-export const equipInput = z.strictObject({ board: z.string().max(60), pieces: z.string().max(60), mods: z.array(z.string().max(60)).max(10) });
+export const equipInput = z.strictObject({ board: z.string().max(60), pieces: z.string().max(60), finish: z.string().max(60).nullable().optional(), mods: z.array(z.string().max(60)).max(10) });
 /**
  * How a patch is tested, set by the operator in the PATCH_POLICY variable (JSON); every field has a default. Time per move, not
  * nodes, so that a change that only makes the engine faster can win. Both stages must accept H1.
@@ -337,7 +338,10 @@ export const playCreateInput = z.strictObject({
   listed: z.boolean().default(true),
   /** Chess960 only: the starting position number; random when absent. */
   position960: z.number().int().min(0).max(959).optional(),
-});
-export const playJoinInput = z.strictObject({ name: playerName.optional() });
+  /** Rated game: points each player stakes; the winner takes both. Needs a reward key and a clock. */
+  stake: z.union([z.literal(0), ...PLAY_STAKES.map(n => z.literal(n))]).default(0),
+  rewardKey: z.string().regex(REWARD_KEY, 'is not a reward key').optional(),
+}).refine(v => v.stake === 0 || (v.rewardKey !== undefined && v.minutes > 0), { message: 'A rated game needs your reward key and a clock.', path: ['stake'] });
+export const playJoinInput = z.strictObject({ name: playerName.optional(), rewardKey: z.string().regex(REWARD_KEY, 'is not a reward key').optional() });
 export const playMoveInput = z.strictObject({ uci: z.string().regex(/^([a-h][1-8][a-h][1-8][qrbnk]?|[PNBRQ]@[a-h][1-8])$/, 'is not a move'), ply: z.number().int().min(0).max(1000) });
 export const playDrawInput = z.strictObject({ action: z.enum(['offer', 'accept', 'decline']) });

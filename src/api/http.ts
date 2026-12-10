@@ -10,6 +10,7 @@ export interface Env {
   LEASE_SECONDS?: string;
   REGISTER_PER_MINUTE?: string;
   PROPOSALS_PER_MINUTE?: string;
+  PLAY_CREATE_PER_MINUTE?: string;
   /** How patches are tested (JSON, see patchPolicy in schemas.ts). Optional: every field has a default. */
   PATCH_POLICY?: string;
   /** Optional GitHub token, only to raise the rate limit when checking pull requests. Read-only access to public data is enough. */

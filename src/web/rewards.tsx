@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useState } from 'react';
-import { DEFAULT_EQUIPPED, EARNED_BADGES, isFinish, priceAt, RANKS, SHOP, unlockText, type Equipped, type ShopItem } from '../shared/rewards.ts';
+import { DEFAULT_EQUIPPED, EARNED_BADGES, priceAt, RANKS, SHOP, unlockText, type Equipped, type ShopItem } from '../shared/rewards.ts';
+import { pieceSetOf } from '../shared/piece-sets.ts';
 import { createKey, forgetKey, rewardKey, setEquipped, useCosmetics, useKey } from './cosmetics.ts';
 import { api, Board, Field, when } from './lib.tsx';
 
 interface Me {
-  balance: number; earnedFromResults: number; earnedFromChanges: number; owned: string[]; equipped: Equipped; badges: string[];
+  balance: number; earnedFromResults: number; earnedFromChanges: number; fromRatedGames: number; owned: string[]; equipped: Equipped; badges: string[];
   lifetime: number; rank: { id: string; name: string; discount: number }; next: { id: string; name: string; at: number } | null;
   proposals: { id: string; title: string; status: string; updatedAt: number }[];
 }
@@ -12,7 +13,8 @@ interface Catalog { earning: { perResult: number; perDayCap: number; patchPassed
 
 /** A position that shows every kind of piece, for previews. */
 const PREVIEW = 'r1bqkb1r/pppp1ppp/2n2n2/4p3/2B1P3/5N2/PPPP1PPP/RNBQK2R w KQkq - 4 4';
-const KIND_TITLE: Record<ShopItem['kind'], string> = { board: 'Boards', pieces: 'Pieces', mod: 'Board mods', badge: 'Badges' };
+const KIND_TITLE: Record<ShopItem['kind'], string> = { board: 'Boards', pieces: 'Piece sets', finish: 'Piece finishes', mod: 'Board mods', badge: 'Badges' };
+const KIND_NOTE: Partial<Record<ShopItem['kind'], string>> = { finish: 'A finish recolours whichever piece set you use. One at a time; strongest on drawn sets.' };
 export const BADGE_NAMES: Record<string, string> = { contributor: 'Contributor', 'patch-author': 'Patch author', upstream: 'Upstream contributor', supporter: 'Supporter', royal: '♛ Royal patron' };
 
 /** Calls a rewards endpoint with this browser's key. */
@@ -52,24 +54,25 @@ function KeyCard({ onChange }: { onChange: () => void }) {
   );
 }
 
-/** Adds a mod; a piece finish replaces the one worn before. */
-const withMod = (mods: string[], id: string) => [...new Set([...mods.filter(m => !(isFinish(id) && isFinish(m))), id])];
-
 function Item({ item, me, onDone }: { item: ShopItem; me: Me; onDone: (m: Me) => void }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const owned = me.owned.includes(item.id), price = priceAt(item, me.lifetime);
-  const on = me.equipped.board === item.id || me.equipped.pieces === item.id || me.equipped.mods.includes(item.id);
-  const preview: Equipped = item.kind === 'board' ? { ...me.equipped, board: item.id } : item.kind === 'pieces' ? { ...me.equipped, pieces: item.id }
-    : item.kind === 'mod' ? { ...me.equipped, mods: withMod(me.equipped.mods, item.id) } : me.equipped;
+  const e = me.equipped;
+  const on = e.board === item.id || e.pieces === item.id || e.finish === item.id || e.mods.includes(item.id);
+  // A finish is shown on a drawn set, where it shows best, unless a drawn set is already worn.
+  const preview: Equipped = item.kind === 'board' ? { ...e, board: item.id } : item.kind === 'pieces' ? { ...e, pieces: item.id }
+    : item.kind === 'finish' ? { ...e, finish: item.id, pieces: pieceSetOf(e.pieces) ? e.pieces : 'pieces-set-cburnett' }
+    : item.kind === 'mod' ? { ...e, mods: [...new Set([...e.mods, item.id])] } : e;
   async function act(fn: () => Promise<Me>) { setBusy(true); setError(''); try { onDone(await fn()); } catch (e) { setError((e as Error).message); } finally { setBusy(false); } }
   const toggle = () => {
-    const next: Equipped = item.kind === 'board' ? { ...me.equipped, board: item.id } : item.kind === 'pieces' ? { ...me.equipped, pieces: item.id }
-      : { ...me.equipped, mods: on ? me.equipped.mods.filter(m => m !== item.id) : withMod(me.equipped.mods, item.id) };
+    const next: Equipped = item.kind === 'board' ? { ...e, board: item.id } : item.kind === 'pieces' ? { ...e, pieces: item.id }
+      : item.kind === 'finish' ? { ...e, finish: on ? null : item.id }
+      : { ...e, mods: on ? e.mods.filter(m => m !== item.id) : [...e.mods, item.id] };
     return rewards<Me>('equip', next);
   };
   return (
-    <article aria-label={item.name + (item.kind === 'board' || item.kind === 'pieces' ? ` ${item.kind}` : '')} className={item.unlock ? `earned${owned ? '' : ' lock'}` : undefined}>
+    <article aria-label={item.name + (item.kind === 'board' || item.kind === 'pieces' ? ` ${item.kind}` : item.kind === 'finish' && !/finish$/i.test(item.name) ? ' finish' : '')} className={item.unlock ? `earned${owned ? '' : ' lock'}` : undefined}>
       {item.kind !== 'badge' ? <Board fen={PREVIEW} looks={preview} /> : <p><span className="badge">{item.name}</span></p>}
       <h4>{item.name} {owned && <small className="muted">· {on ? 'in use' : 'owned'}</small>}</h4>
       <p className="muted">{item.description}</p>
@@ -78,11 +81,31 @@ function Item({ item, me, onDone }: { item: ShopItem; me: Me; onDone: (m: Me) =>
           : !owned ? <button className="primary" disabled={busy || me.balance < price} onClick={() => act(() => rewards<Me>('buy', { itemId: item.id }))}>
             Buy for {price}{price < item.price && <> <s className="muted">{item.price}</s></>}</button>
           : item.kind === 'badge' ? null
-          : item.kind === 'mod' ? <button disabled={busy} onClick={() => act(toggle)}>{on ? 'Turn off' : 'Turn on'}</button>
+          : item.kind === 'mod' || item.kind === 'finish' ? <button disabled={busy} onClick={() => act(toggle)}>{on ? 'Turn off' : 'Turn on'}</button>
           : <button disabled={busy || on} onClick={() => act(toggle)}>{on ? 'In use' : 'Use'}</button>}
       </div>
       {error && <p className="notice bad" role="alert">{error}</p>}
     </article>
+  );
+}
+
+/** One kind of item, with a row of category buttons to narrow it down. */
+function ShopSection({ kind, me, onDone }: { kind: ShopItem['kind']; me: Me; onDone: (m: Me) => void }) {
+  const items = SHOP.filter(i => i.kind === kind);
+  const cats = [...new Set(items.map(i => i.category ?? ''))].filter(Boolean);
+  const [cat, setCat] = useState(() => sessionStorage.getItem(`ucrn-shop-cat:${kind}`) ?? '');
+  const pick = (c: string) => { sessionStorage.setItem(`ucrn-shop-cat:${kind}`, c); setCat(c); };
+  const shown = items.filter(i => !cat || i.category === cat);
+  return (
+    <div className="shop-section">
+      <h3>{KIND_TITLE[kind]} <small className="muted">{items.length}</small></h3>
+      {KIND_NOTE[kind] && <p className="muted">{KIND_NOTE[kind]}</p>}
+      {cats.length > 1 && <div className="chips" role="group" aria-label={`${KIND_TITLE[kind]} categories`}>
+        <button aria-pressed={!cat} onClick={() => pick('')}>All</button>
+        {cats.map(c => <button key={c} aria-pressed={cat === c} onClick={() => pick(c)}>{c} <small>{items.filter(i => i.category === c).length}</small></button>)}
+      </div>}
+      <div className="shop">{shown.map(i => <Item key={i.id} item={i} me={me} onDone={onDone} />)}</div>
+    </div>
   );
 }
 
@@ -129,8 +152,9 @@ export function Rewards() {
         Spend them on boards, pieces and mods for this site. Points have no money value and buy nothing else.</p>
       {earn && <ul className="terms">
         <li>{earn.perResult} point for each accepted result from a browser or desktop worker using your key, up to {earn.perDayCap} a day.</li>
-        <li>{earn.patchPassed} points when a change you proposed passes both stages of the site’s test.</li>
-        <li>{earn.upstreamAccepted} points when the engine’s own project merges it, and the Upstream contributor badge.</li>
+        <li>{earn.patchPassed.toLocaleString('en')} points when a change you proposed passes both stages of the site’s test.</li>
+        <li>{earn.upstreamAccepted.toLocaleString('en')} points when the engine’s own project merges it, and the Upstream contributor badge.</li>
+        <li>Rated online games (Play, Online): each player stakes 10 to 100 points, and the winner takes both stakes. Game points move between players, so they do not count toward your rank.</li>
         <li>Every point you earn counts toward your rank, and spending never lowers it. Higher ranks get up to 25% off in the shop and looks that are never sold.</li>
       </ul>}
       <KeyCard onChange={load} />
@@ -138,15 +162,14 @@ export function Rewards() {
       {key && me && <>
         <section aria-label="Your points" className="panel">
           <h2>{me.balance} points</h2>
-          <p className="muted">{me.earnedFromResults} from results, {me.earnedFromChanges} from changes, {me.earnedFromResults + me.earnedFromChanges - me.balance} spent.</p>
+          <p className="muted">{me.earnedFromResults} from results, {me.earnedFromChanges} from changes{me.fromRatedGames ? `, ${me.fromRatedGames > 0 ? '+' : ''}${me.fromRatedGames} from rated games (held stakes included)` : ''}, {me.earnedFromResults + me.earnedFromChanges + me.fromRatedGames - me.balance} spent.</p>
           <RankCard me={me} />
           {me.badges.length > 0 && <p>Badges: {me.badges.map(b => <span key={b} className="badge" title={(EARNED_BADGES as Record<string, string>)[b] ?? ''}>{BADGE_NAMES[b] ?? b}</span>)}</p>}
           {me.proposals.length > 0 && <><h3>Your proposals</h3><ul className="log">{me.proposals.map(p => <li key={p.id}><a href="#/contribute">{p.title}</a> <span className={`status s-${p.status}`}>{p.status}</span> <small className="muted">{when(p.updatedAt)}</small></li>)}</ul></>}
         </section>
         <section aria-label="Shop" className="panel">
           <h2>Shop</h2>
-          {(['board', 'pieces', 'mod', 'badge'] as const).map(kind => <div key={kind}><h3>{KIND_TITLE[kind]}</h3>
-            <div className="shop">{SHOP.filter(i => i.kind === kind).map(i => <Item key={i.id} item={i} me={me} onDone={got} />)}</div></div>)}
+          {(['board', 'pieces', 'finish', 'mod', 'badge'] as const).map(kind => <ShopSection key={kind} kind={kind} me={me} onDone={got} />)}
           <button onClick={() => rewards<Me>('equip', DEFAULT_EQUIPPED).then(got, e => setError((e as Error).message))}>Back to the classic look</button>
         </section>
       </>}

@@ -2,7 +2,8 @@
 // Local games run entirely in this browser and are not saved. Online games are kept by the server, which checks every move.
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { fogView, gameEnd, legalMoves, play, sideToMove, startFen, VARIANTS, variantOf, type GameEnd, type VariantId } from '../shared/variants.ts';
-import { useCosmetics } from './cosmetics.ts';
+import { rewardKey, useCosmetics } from './cosmetics.ts';
+import { PLAY_STAKES } from '../shared/rewards.ts';
 import { api, Field } from './lib.tsx';
 import { PlayBoard, type PlayBoardProps } from './play/board.tsx';
 import { Board3DView } from './play/board3d.tsx';
@@ -244,9 +245,9 @@ function EngineVsEngine({ onStart }: { onStart: (s: LocalSetup, intro: { kind: I
 
 // ---------------------------------------------------------------- online games
 
-interface Lobby { items: { id: string; variant: VariantId; host: string | null; hostColor: Color; minutes: number; incrementSeconds: number; createdAt: number }[]; active: number }
+interface Lobby { items: { id: string; variant: VariantId; host: string | null; hostColor: Color; minutes: number; incrementSeconds: number; stake: number; createdAt: number }[]; active: number }
 interface OnlineView {
-  id: string; variant: VariantId; status: 'open' | 'active' | 'finished' | 'aborted'; result: string | null; reason: string | null; you: Color | null;
+  id: string; variant: VariantId; status: 'open' | 'active' | 'finished' | 'aborted'; result: string | null; reason: string | null; you: Color | null; stake: number;
   white: { name: string | null; joined: boolean; ms: number | null }; black: { name: string | null; joined: boolean; ms: number | null };
   clock: { initialMs: number; incrementMs: number } | null; turn: Color; ply: number; fen: string | null; visible: string[] | null; moves: (string | null)[];
   lastMove: string | null; drawOffer: Color | null; legal: string[]; updatedAt: number;
@@ -264,6 +265,8 @@ function Online() {
   const [minutes, setMinutes] = useState('5'), [inc, setInc] = useState('3');
   const [name, setName] = useState(() => localStorage.getItem(NAME_KEY) ?? '');
   const [listed, setListed] = useState(true);
+  const [stake, setStake] = useState(0);
+  const key = rewardKey();
   const [pos, setPos] = useState('');
   const [busy, setBusy] = useState(false);
   useEffect(() => {
@@ -276,14 +279,15 @@ function Online() {
   async function create() {
     setBusy(true); setError('');
     try {
-      const r = await api<{ id: string; token: string }>('/play/games', { method: 'POST', body: JSON.stringify({ variant, color, minutes: Number(minutes), incrementSeconds: Number(inc), listed, position960: n960(pos), ...nameBody() }) });
+      const r = await api<{ id: string; token: string }>('/play/games', { method: 'POST', body: JSON.stringify({ variant, color, minutes: Number(minutes), incrementSeconds: Number(inc), listed, position960: n960(pos), ...nameBody(), ...(stake && key ? { stake, rewardKey: key } : {}) }) });
       localStorage.setItem(seatKey(r.id), r.token);
       location.hash = `#/play/${r.id}`;
     } catch (x) { setError((x as Error).message); } finally { setBusy(false); }
   }
-  async function join(id: string) {
+  async function join(id: string, rated: boolean) {
     setBusy(true); setError('');
-    try { const r = await api<{ token: string }>(`/play/games/${id}/join`, { method: 'POST', body: JSON.stringify(nameBody()) }); localStorage.setItem(seatKey(id), r.token); location.hash = `#/play/${id}`; }
+    if (rated && !key) { setError('This game is rated. Create a reward key on the Rewards page first.'); setBusy(false); return; }
+    try { const r = await api<{ token: string }>(`/play/games/${id}/join`, { method: 'POST', body: JSON.stringify({ ...nameBody(), ...(rated ? { rewardKey: key } : {}) }) }); localStorage.setItem(seatKey(id), r.token); location.hash = `#/play/${id}`; }
     catch (x) { setError((x as Error).message); } finally { setBusy(false); }
   }
   return (
@@ -293,9 +297,9 @@ function Online() {
       <h2>Waiting for an opponent</h2>
       {error && <p className="notice bad" role="alert">{error}</p>}
       {!lobby ? <p className="muted" role="status">Loading…</p> : lobby.items.length === 0 ? <p className="empty">Nobody is waiting. Create a game below{lobby.active ? `; ${lobby.active} being played now` : ''}.</p> :
-        <table><thead><tr><th>Mode</th><th>Player</th><th>Time</th><th /></tr></thead><tbody>
+        <table><thead><tr><th>Mode</th><th>Player</th><th>Time</th><th>Stake</th><th /></tr></thead><tbody>
           {lobby.items.map(g => <tr key={g.id}><td>{variantOf(g.variant)?.name}</td><td>{g.host ?? 'Anonymous'} ({g.hostColor})</td>
-            <td>{g.minutes ? `${g.minutes}+${g.incrementSeconds}` : 'No clock'}</td><td><button disabled={busy || !!tokenOf(g.id)} onClick={() => join(g.id)}>{tokenOf(g.id) ? 'Yours' : 'Join'}</button></td></tr>)}
+            <td>{g.minutes ? `${g.minutes}+${g.incrementSeconds}` : 'No clock'}</td><td>{g.stake ? `${g.stake} points` : 'Casual'}</td><td><button disabled={busy || !!tokenOf(g.id)} onClick={() => join(g.id, g.stake > 0)}>{tokenOf(g.id) ? 'Yours' : 'Join'}</button></td></tr>)}
         </tbody></table>}
       <h2>Create a game</h2>
       <VariantPicker value={variant} onChange={setVariant} />
@@ -305,7 +309,11 @@ function Online() {
         <Field label="Seconds added a move"><input type="number" min={0} max={60} value={inc} onChange={e => setInc(e.target.value)} /></Field>
         <Position960 variant={variant} value={pos} onChange={setPos} />
         <label className="check"><input type="checkbox" checked={listed} onChange={e => setListed(e.target.checked)} /> List it in the lobby (otherwise only people with the link can join)</label>
+        <Field label="Stake" hint={key ? 'Each player stakes this; the winner takes both. A draw or an aborted game returns them. Needs a clock.' : 'Create a reward key on the Rewards page to play for points.'}>
+          <select value={stake} disabled={!key} onChange={e => setStake(Number(e.target.value))}><option value={0}>Casual (no points)</option>
+            {PLAY_STAKES.map(n => <option key={n} value={n}>{n} points</option>)}</select></Field>
       </div>
+      {stake > 0 && Number(minutes) === 0 && <p className="notice">A rated game needs a clock, so that a player who stops moving loses on time.</p>}
       <p className="actions"><button className="primary" disabled={busy} onClick={create}>Create game</button></p>
     </>
   );
@@ -344,7 +352,9 @@ function OnlineGame({ id }: { id: string }) {
     catch (x) { setError((x as Error).message); load(); }
   }
   async function join() {
-    try { const r = await api<{ token: string }>(`/play/games/${id}/join`, { method: 'POST', body: JSON.stringify(joinName ? { name: joinName } : {}) }); localStorage.setItem(seatKey(id), r.token); load(); }
+    const key = rewardKey();
+    if (g?.stake && !key) { setError('This game is rated. Create a reward key on the Rewards page first.'); return; }
+    try { const r = await api<{ token: string }>(`/play/games/${id}/join`, { method: 'POST', body: JSON.stringify({ ...(joinName ? { name: joinName } : {}), ...(g?.stake ? { rewardKey: key } : {}) }) }); localStorage.setItem(seatKey(id), r.token); load(); }
     catch (x) { setError((x as Error).message); }
   }
   if (!g) return error ? <div className="notice bad" role="alert"><p>{error}</p><a href="#/play">Back to Play</a></div> : <p className="muted" role="status">Loading the game…</p>;
@@ -372,6 +382,8 @@ function OnlineGame({ id }: { id: string }) {
         <aside>
           <h2>{v.name}</h2>
           <p className="muted">{v.description}{g.clock ? ` ${g.clock.initialMs / 60_000} minutes each, plus ${g.clock.incrementMs / 1000} s a move.` : ' No clock.'}</p>
+          {g.stake > 0 && <p className="stake">Rated: {g.stake} points each.{me && g.status === 'finished' ? (g.result === '1/2-1/2' ? ' Draw: your stake came back.'
+            : (g.result === '1-0') === (me === 'white') ? ` You won ${g.stake} points.` : ` You lost ${g.stake} points.`) : me && g.status === 'aborted' ? ' Your stake came back.' : ''}</p>}
           {error && <p className="notice bad" role="alert">{error}</p>}
           <p role="status">{g.status === 'open' ? (me ? 'Waiting for someone to join. Send them the link below.' : 'This game is waiting for a second player.')
             : g.status === 'active' ? (me ? (g.turn === me ? 'Your move.' : 'Their move.') : `${g.turn} to move.`)

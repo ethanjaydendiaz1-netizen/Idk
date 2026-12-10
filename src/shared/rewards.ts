@@ -6,15 +6,17 @@ import { MODEL_SETS } from './models3d.ts';
 /** Points for each accepted result (a game or an analysis), counted at most this many a day per reward account. */
 export const GAME_POINTS = 1;
 export const GAME_POINTS_PER_DAY = 300;
-/** For the author of a change that passed both stages of the site's test. */
-export const PATCH_PASSED_POINTS = 200;
-/** For the author of a change that the engine's own project merged. */
-export const UPSTREAM_ACCEPTED_POINTS = 2000;
+/** For the author of a change that passed both stages of the site's test. Raised from 200 in milestone 14: improving an engine is the hardest work here. */
+export const PATCH_PASSED_POINTS = 2500;
+/** For the author of a change that the engine's own project merged (raised from 2000). */
+export const UPSTREAM_ACCEPTED_POINTS = 15000;
+/** Stakes a rated online game may have. Points move from the loser to the winner; none are created. */
+export const PLAY_STAKES = [10, 25, 50, 100] as const;
 
-export type ItemKind = 'board' | 'pieces' | 'mod' | 'badge';
+export type ItemKind = 'board' | 'pieces' | 'finish' | 'mod' | 'badge';
 /** An item that is earned, never bought: owned once the account reaches the rank, or holds the badge (either is enough). */
 export interface Unlock { rank?: RankId; badge?: 'patch-author' | 'upstream' }
-export interface ShopItem { id: string; kind: ItemKind; name: string; price: number; description: string; unlock?: Unlock }
+export interface ShopItem { id: string; kind: ItemKind; name: string; price: number; description: string; unlock?: Unlock; category?: string }
 
 /**
  * Ranks, from every point ever earned (results plus points from changes; spending never lowers a rank). Each rank takes a shop
@@ -81,17 +83,91 @@ export const SHOP: ShopItem[] = [
   { id: 'board-lux-carrara', kind: 'board', name: 'Carrara marble', price: 750, description: 'Veined white Carrara and grey bardiglio.' },
   { id: 'board-lux-malachite', kind: 'board', name: 'Malachite and onyx', price: 900, description: 'Banded green malachite and white onyx.' },
   { id: 'board-lux-lapis', kind: 'board', name: 'Lapis lazuli', price: 1100, description: 'Deep blue lapis flecked with gold, on white marble.' },
-  { id: 'mod-finish-rose', kind: 'mod', name: 'Rose gold finish', price: 500, description: 'Rose gold and dark bronze pieces. For drawn piece sets; one finish at a time.' },
-  { id: 'mod-finish-jade', kind: 'mod', name: 'Jade finish', price: 700, description: 'Pale jade against violet obsidian. For drawn piece sets; one finish at a time.' },
-  { id: 'mod-finish-sapphire', kind: 'mod', name: 'Sapphire finish', price: 900, description: 'Ivory against deep sapphire. For drawn piece sets; one finish at a time.' },
+  { id: 'mod-finish-rose', kind: 'finish', name: 'Rose gold finish', price: 500, description: 'Rose gold and dark bronze pieces. Strongest on drawn piece sets.' },
+  { id: 'mod-finish-jade', kind: 'finish', name: 'Jade finish', price: 700, description: 'Pale jade against violet obsidian. Strongest on drawn piece sets.' },
+  { id: 'mod-finish-sapphire', kind: 'finish', name: 'Sapphire finish', price: 900, description: 'Ivory against deep sapphire. Strongest on drawn piece sets.' },
   // Earned only (see RANKS). Price 0 here means nothing: these are owned when unlocked, and the shop refuses to sell them.
-  { id: 'mod-finish-silver', kind: 'mod', name: 'Silver finish', price: 0, unlock: { rank: 'bronze' }, description: 'Polished silver and gunmetal pieces. For drawn piece sets.' },
-  { id: 'mod-finish-gilded', kind: 'mod', name: 'Gilded finish', price: 0, unlock: { rank: 'silver' }, description: 'Gold pieces, and ebony pieces with gold detail. For drawn piece sets.' },
+  { id: 'mod-finish-silver', kind: 'finish', name: 'Silver finish', price: 0, unlock: { rank: 'bronze' }, description: 'Polished silver and gunmetal pieces. Strongest on drawn piece sets.' },
+  { id: 'mod-finish-gilded', kind: 'finish', name: 'Gilded finish', price: 0, unlock: { rank: 'silver' }, description: 'Gold pieces, and ebony pieces with gold detail. For drawn piece sets.' },
   { id: 'board-lux-gold', kind: 'board', name: 'Gold leaf', price: 0, unlock: { rank: 'gold' }, description: 'Brushed gold leaf and dark stone in a gold border.' },
   { id: 'mod-aura', kind: 'mod', name: 'Royal aura', price: 0, unlock: { rank: 'platinum' }, description: 'A slow golden glow behind both kings. For drawn piece sets.' },
   { id: 'board-lux-grandmaster', kind: 'board', name: 'Grandmaster’s hall', price: 0, unlock: { rank: 'grandmaster', badge: 'upstream' }, description: 'Carrara and bardiglio marble, every square set in gold.' },
-  { id: 'mod-finish-ruby', kind: 'mod', name: 'Ruby finish', price: 0, unlock: { badge: 'patch-author' }, description: 'Ivory against deep ruby, for authors of a change that passed. For drawn piece sets.' },
+  { id: 'mod-finish-ruby', kind: 'finish', name: 'Ruby finish', price: 0, unlock: { badge: 'patch-author' }, description: 'Ivory against deep ruby, for authors of a change that passed. For drawn piece sets.' },
 ];
+
+// Milestone 14: tens more looks. Boards use the textures in src/web/looks/ (scripts/gen-looks.mjs); finishes are CSS treatments.
+const board = (id: string, name: string, price: number, category: string, description: string): ShopItem => ({ id: `board-lux-${id}`, kind: 'board', name, price, category, description });
+const finish = (id: string, name: string, price: number, category: string, description: string): ShopItem => ({ id: `mod-finish-${id}`, kind: 'finish', name, price, category, description });
+SHOP.push(
+  board('ebony', 'Ebony and boxwood', 700, 'Wood', 'Near-black ebony and pale yellow boxwood, the traditional pairing.'),
+  board('zebra', 'Zebrawood', 750, 'Wood', 'Bold dark stripes over golden wood, with ebony.'),
+  board('olive', 'Olive and walnut', 650, 'Wood', 'Swirling olive wood and dark walnut.'),
+  board('cherry', 'Cherry and birch', 550, 'Wood', 'Warm red cherry and creamy birch.'),
+  board('teak', 'Teak and bamboo', 500, 'Wood', 'Oiled teak and jointed bamboo.'),
+  board('travertine', 'Travertine and slate', 600, 'Stone & marble', 'Pitted Roman travertine and grey-blue slate.'),
+  board('granite', 'Granite', 650, 'Stone & marble', 'Speckled granite on white marble.'),
+  board('sandstone', 'Sandstone and slate', 550, 'Stone & marble', 'Layered desert sandstone and slate.'),
+  board('verde', 'Verde Alpi marble', 850, 'Stone & marble', 'Deep green marble with pale veins, on white.'),
+  board('rosso', 'Rosso Levanto marble', 850, 'Stone & marble', 'Red marble with cream veins, on white.'),
+  board('noir', 'Nero Marquina marble', 950, 'Stone & marble', 'Black marble veined with gold, on white.'),
+  board('terrazzo', 'Terrazzo', 600, 'Stone & marble', 'Coloured chips set in pale stone, with slate.'),
+  board('amethyst', 'Amethyst', 1200, 'Gemstone', 'Violet amethyst and pearl.'),
+  board('rosequartz', 'Rose quartz and obsidian', 1200, 'Gemstone', 'Soft pink quartz against black obsidian.'),
+  board('turquoise', 'Turquoise', 1100, 'Gemstone', 'Veined turquoise on white marble.'),
+  board('tigerseye', 'Tiger’s eye', 1150, 'Gemstone', 'Banded gold-brown tiger’s eye and boxwood.'),
+  board('emerald', 'Emerald', 1400, 'Gemstone', 'Clouded green emerald and pearl.'),
+  board('sapphire', 'Sapphire', 1400, 'Gemstone', 'Deep blue sapphire and pearl.'),
+  board('ruby', 'Ruby', 1400, 'Gemstone', 'Blood-red ruby and pearl.'),
+  board('obsidian', 'Obsidian and pearl', 1300, 'Gemstone', 'Glassy black obsidian and lustrous pearl.'),
+  board('baize', 'Club baize', 450, 'Cloth, leather & paper', 'Billiard-green felt, like a club table.'),
+  board('denim', 'Denim and linen', 450, 'Cloth, leather & paper', 'Indigo denim and natural linen.'),
+  board('navy', 'Navy leather', 700, 'Cloth, leather & paper', 'Navy and cream hide.'),
+  board('washi', 'Washi and slate', 550, 'Cloth, leather & paper', 'Fibrous Japanese paper and slate.'),
+  board('chalk', 'Chalk and paper', 400, 'Cloth, leather & paper', 'A schoolroom chalkboard and paper.'),
+  board('ice', 'Ice palace', 900, 'Colour & pattern', 'Frosted ice and glacier blue.'),
+  board('blueprint', 'Blueprint', 350, 'Colour & pattern', 'White grid lines on drafting blue.'),
+  board('neon', 'Neon grid', 500, 'Colour & pattern', 'Glowing magenta and cyan lines on black.'),
+  board('sunset', 'Sunset', 400, 'Colour & pattern', 'Peach and violet, like the sky at dusk.'),
+  board('mint', 'Mint and coral', 300, 'Colour & pattern', 'Soft pastel mint and coral.'),
+  board('contrast', 'High contrast', 150, 'Colour & pattern', 'Pure white and deep grey, for the clearest view of the pieces.'),
+  board('artdeco', 'Art deco', 1000, 'Royal', 'Black lacquer and champagne gold, with gilded lines.'),
+  finish('bronze', 'Bronze', 450, 'Metals', 'Warm cast bronze and dark patina.'),
+  finish('copper', 'Copper', 450, 'Metals', 'Bright copper and oxidised dark copper.'),
+  finish('brass', 'Brass', 400, 'Metals', 'Polished brass and blackened brass.'),
+  finish('platinum', 'Platinum', 1000, 'Metals', 'Cool bright platinum and dark steel.'),
+  finish('gunmetal', 'Gunmetal', 500, 'Metals', 'Bright steel against dark gunmetal.'),
+  finish('titanium', 'Anodised titanium', 700, 'Metals', 'Blue-violet anodised titanium.'),
+  finish('emerald', 'Emerald', 900, 'Gems', 'Ivory against deep emerald.'),
+  finish('amethyst', 'Amethyst', 900, 'Gems', 'Ivory against violet amethyst.'),
+  finish('topaz', 'Topaz', 800, 'Gems', 'Ivory against golden topaz.'),
+  finish('pearl', 'Pearl', 1000, 'Gems', 'White pearl and black pearl, with a soft sheen.'),
+  finish('opal', 'Opal', 1300, 'Gems', 'Colour plays slowly across both sides, like opal. Still with reduced motion.'),
+  finish('marble', 'Marble', 600, 'Stone & glass', 'White marble and grey bardiglio.'),
+  finish('frosted', 'Frosted glass', 800, 'Stone & glass', 'Translucent frosted glass, lit from within.'),
+  finish('smoked', 'Smoked glass', 800, 'Stone & glass', 'Clear and smoked glass.'),
+  finish('porcelain', 'Porcelain', 750, 'Stone & glass', 'Blue-and-white porcelain against cobalt.'),
+  finish('neon', 'Neon', 600, 'Glow', 'Cyan and magenta neon tubes.'),
+  finish('ember', 'Ember', 650, 'Glow', 'Pieces that smoulder like coals.'),
+  finish('frost', 'Frost', 650, 'Glow', 'An icy blue glow.'),
+  finish('shadow', 'Shadow', 550, 'Glow', 'A dark smoke around every piece.'),
+  finish('holo', 'Holographic', 1500, 'Glow', 'A shifting rainbow foil. Still with reduced motion.'),
+);
+/** Categories of the items from before categories existed. */
+const FIRST_CATEGORIES: Record<string, string> = {
+  'board-classic': 'Classic', 'board-tournament': 'Classic', 'board-walnut': 'Classic', 'board-marble': 'Classic', 'board-ocean': 'Classic', 'board-midnight': 'Classic',
+  'board-ivory': 'Royal', 'board-royal': 'Royal', 'board-throne': 'Royal', 'board-glass': 'Royal', 'board-lux-gold': 'Earned', 'board-lux-grandmaster': 'Earned',
+  'board-lux-diagram': 'Cloth, leather & paper', 'board-lux-leather': 'Cloth, leather & paper', 'board-lux-walnut': 'Wood', 'board-lux-rosewood': 'Wood',
+  'board-lux-carrara': 'Stone & marble', 'board-lux-malachite': 'Gemstone', 'board-lux-lapis': 'Gemstone',
+  'pieces-classic': 'Glyphs', 'pieces-letters': 'Glyphs', 'pieces-outline': 'Glyphs', 'pieces-gold': 'Glyphs', 'pieces-neon': 'Glyphs', 'pieces-royal': 'Glyphs',
+  'pieces-set-cburnett': 'Classic', 'pieces-set-merida': 'Classic', 'pieces-set-chessnut': 'Classic', 'pieces-set-mpchess': 'Classic',
+  'pieces-set-spatial': 'Artistic', 'pieces-set-celtic': 'Artistic', 'pieces-set-fantasy': 'Artistic', 'pieces-set-papercut': 'Artistic',
+  'pieces-set-pirouetti': 'Playful', 'pieces-set-totoy': 'Playful', 'pieces-set-kiwen-suwi': 'Playful',
+  'pieces-set-shapes': 'Minimal', 'pieces-set-rhosgfx': 'Retro', 'pieces-set-pixel': 'Retro',
+  'mod-finish-rose': 'Metals', 'mod-finish-jade': 'Gems', 'mod-finish-sapphire': 'Gems',
+  'mod-finish-silver': 'Earned', 'mod-finish-gilded': 'Earned', 'mod-finish-ruby': 'Earned',
+};
+for (const i of SHOP) i.category ??= i.unlock ? 'Earned' : FIRST_CATEGORIES[i.id] ?? (i.id.startsWith('board-tex-') ? 'Photo texture' : i.kind === 'pieces' ? 'More sets' : i.kind === 'mod' ? 'Mods' : 'Badges');
+
 /** Piece finishes recolour the same pieces, so only one is worn at a time. */
 export const isFinish = (id: string) => id.startsWith('mod-finish-');
 
@@ -102,8 +178,15 @@ export const EARNED_BADGES = {
   upstream: 'Upstream contributor: a change was merged by the engine’s own project',
 } as const;
 
-export interface Equipped { board: string; pieces: string; mods: string[] }
-export const DEFAULT_EQUIPPED: Equipped = { board: 'board-classic', pieces: 'pieces-classic', mods: [] };
+/** What is worn: one board, one piece set, at most one piece finish, and any board mods. */
+export interface Equipped { board: string; pieces: string; finish?: string | null; mods: string[] }
+export const DEFAULT_EQUIPPED: Equipped = { board: 'board-classic', pieces: 'pieces-classic', finish: null, mods: [] };
+/** Looks saved before finishes had their own slot kept them among the mods: move the first one over. */
+export function normalizeEquipped(e: Partial<Equipped> | null | undefined): Equipped {
+  const mods = (e?.mods ?? []).filter(m => typeof m === 'string');
+  const old = mods.find(isFinish);
+  return { board: e?.board ?? DEFAULT_EQUIPPED.board, pieces: e?.pieces ?? DEFAULT_EQUIPPED.pieces, finish: e?.finish ?? old ?? null, mods: mods.filter(m => !isFinish(m)) };
+}
 export const itemById = (id: string) => SHOP.find(i => i.id === id);
 
 /** A reward key is made in the browser and never leaves it except to prove ownership: 32 random bytes, base64url. */

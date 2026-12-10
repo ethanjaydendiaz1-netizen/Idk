@@ -1,10 +1,11 @@
 // Online games through the real server: seats, turns, rules checked on the server, fog of war hidden per player, clocks, draws.
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 // @ts-expect-error plain JS helper
-import { migrate, newState, remove, SECRETS, start } from './server.mjs';
+import { migrate, newState, remove, SECRETS, sql, start } from './server.mjs';
+import { newRewardKey } from '../src/shared/rewards.ts';
 
 let dir: string, srv: any;
-beforeAll(async () => { dir = newState(); migrate(dir); srv = await start(dir, 8960, { ...SECRETS, ENVIRONMENT: 'development' }); }, 90_000);
+beforeAll(async () => { dir = newState(); migrate(dir); srv = await start(dir, 8960, { ...SECRETS, ENVIRONMENT: 'development', PLAY_CREATE_PER_MINUTE: '100' }); }, 90_000);
 afterAll(() => { srv?.stop(); remove(dir); });
 
 async function call(path: string, body?: object, token?: string) {
@@ -88,4 +89,50 @@ describe('online play', () => {
     const c = await call('/play/games', { variant: 'chess960', position960: 0, color: 'black' });
     expect((await call(`/play/games/${c.body.id}`, undefined, c.body.token)).body.fen.split(' ')[0]).toBe('bbqnnrkr/pppppppp/8/8/8/8/PPPPPPPP/BBQNNRKR');
   });
+
+  it('rated games: both stakes are taken at the start, the winner takes both, a draw returns them, and points never count toward rank', async () => {
+    const rich = async (points: number) => {
+      const key = newRewardKey();
+      await call('/rewards/me', {}, key);
+      const acct = sql(dir, 'SELECT id FROM reward_accounts ORDER BY created_at DESC, rowid DESC LIMIT 1')[0].results[0].id;
+      if (points) sql(dir, `INSERT INTO reward_ledger(account_id,kind,points,ref,at) VALUES('${acct}','patch_passed',${points},'grant-${acct}',0)`);
+      return key;
+    };
+    const me = async (key: string) => (await call('/rewards/me', {}, key)).body;
+    const ada = await rich(100), bo = await rich(30), poor = await rich(5);
+
+    expect((await call('/play/games', { variant: 'standard', stake: 25, minutes: 0, rewardKey: ada })).status).toBe(422); // no clock
+    expect((await call('/play/games', { variant: 'standard', stake: 25 })).status).toBe(422); // no key
+    expect((await call('/play/games', { variant: 'standard', stake: 500, rewardKey: ada })).status).toBe(422); // not an allowed stake
+    const made = (await call('/play/games', { variant: 'standard', color: 'white', stake: 25, rewardKey: ada })).body;
+    expect((await call('/play/games')).body.items.find((i: any) => i.id === made.id).stake).toBe(25);
+    expect((await call(`/play/games/${made.id}/join`, {})).status).toBe(422);
+    expect((await call(`/play/games/${made.id}/join`, { rewardKey: ada })).body.error.code).toBe('same_account');
+    expect((await call(`/play/games/${made.id}/join`, { rewardKey: poor })).body.error.code).toBe('not_enough_points');
+    const joined = (await call(`/play/games/${made.id}/join`, { rewardKey: bo })).body;
+    expect(joined.seat).toBe('black');
+    expect((await me(ada)).balance).toBe(75); expect((await me(bo)).balance).toBe(5); // both stakes held while the game runs
+
+    const g = { id: made.id };
+    await mv(g, made.token, 'f2f3', 0); await mv(g, joined.token, 'e7e5', 1); await mv(g, made.token, 'g2g4', 2);
+    expect((await mv(g, joined.token, 'd8h4', 3)).body).toMatchObject({ result: '0-1', stake: 25 });
+    const winner = await me(bo), loser = await me(ada);
+    expect(winner).toMatchObject({ balance: 55, fromRatedGames: 25, lifetime: 30 }); // +25 net; the rank does not move
+    expect(loser).toMatchObject({ balance: 75, fromRatedGames: -25, lifetime: 100 });
+    await call(`/play/games/${g.id}`); // settling again changes nothing
+    expect((await me(bo)).balance).toBe(55);
+
+    const d = (await call('/play/games', { variant: 'standard', color: 'white', stake: 10, rewardKey: ada })).body;
+    const dj = (await call(`/play/games/${d.id}/join`, { rewardKey: bo })).body;
+    await mv(d, d.token, 'e2e4', 0); await mv(d, dj.token, 'e7e5', 1);
+    await call(`/play/games/${d.id}/draw`, { action: 'offer' }, d.token);
+    const acc = await call(`/play/games/${d.id}/draw`, { action: 'accept' }, dj.token);
+    expect(acc.body.result, JSON.stringify(acc.body)).toBe('1/2-1/2');
+    expect((await me(ada)).balance).toBe(75); expect((await me(bo)).balance).toBe(55);
+
+    const ab = (await call('/play/games', { variant: 'standard', color: 'white', stake: 10, rewardKey: ada })).body;
+    await call(`/play/games/${ab.id}/join`, { rewardKey: bo });
+    expect((await call(`/play/games/${ab.id}/resign`, {}, ab.token)).body.status).toBe('aborted'); // before both sides moved
+    expect((await me(ada)).balance).toBe(75); expect((await me(bo)).balance).toBe(55);
+  }, 60_000);
 });
