@@ -30,21 +30,37 @@ function setMode(watch) {
   $('modePlay').setAttribute('aria-pressed', String(!watch)); $('modeWatch').setAttribute('aria-pressed', String(watch));
   $('aisField').hidden = watch; $('tanksField').hidden = !watch; $('speedField').hidden = !watch;
   document.body.classList.toggle('watch', watch);
+  renderStyles();
   if (!S.running) {
     $('coverTitle').textContent = watch ? 'AI vs AI' : 'Ready when you are';
     $('coverText').textContent = watch ? 'Pick the rules and how many tanks, then watch them fight. P pauses.' : 'Arrow keys or WASD to drive, Space or M to fire. P pauses.';
     $('go').textContent = watch ? 'Start watching' : 'Start match';
   }
 }
+// Fighting style per computer tank (remembered per seat).
+let styles = [];
+try { styles = JSON.parse(load('styles', '[]')) || []; } catch { styles = []; }
+function renderStyles() {
+  const watch = S.watch, n = watch ? +$('tanks').value : +$('ais').value + 1;
+  const rows = [];
+  for (let i = watch ? 0 : 1; i < n; i++) {
+    const v = styles[i] || 'balanced', name = watch ? `Tank ${i + 1}` : n > 2 ? `AI ${i}` : 'AI';
+    rows.push(`<label><span><i style="background:${COLORS[i]}"></i>${name}</span><select data-i="${i}"><option value="balanced"${v === 'balanced' ? ' selected' : ''}>Balanced</option><option value="attack"${v === 'attack' ? ' selected' : ''}>All-out attack</option><option value="defense"${v === 'defense' ? ' selected' : ''}>Full defence</option></select></label>`);
+  }
+  $('styles').innerHTML = rows.join('');
+  for (const sel of $('styles').querySelectorAll('select')) sel.addEventListener('change', () => { styles[+sel.dataset.i] = sel.value; save('styles', JSON.stringify(styles)); });
+}
 $('modePlay').addEventListener('click', () => setMode(false));
 $('modeWatch').addEventListener('click', () => setMode(true));
-$('tanks').addEventListener('change', () => save('tanks', $('tanks').value));
+$('tanks').addEventListener('change', () => { save('tanks', $('tanks').value); renderStyles(); });
+$('ais').addEventListener('change', () => renderStyles());
 $('speed').addEventListener('change', () => { save('speed', $('speed').value); send({ type: 'speed', speed: +$('speed').value }); });
 function syncRules() {
   const r = RULESETS[$('rules').value];
   $('rulesNote').textContent = r.note;
   for (const o of $('ais').options) o.disabled = +o.value > r.maxTanks - 1;
   if (+$('ais').value > r.maxTanks - 1) $('ais').value = String(r.maxTanks - 1);
+  if (typeof renderStyles === 'function' && $('styles')) renderStyles();
   const types = r.cfg.powerups === false ? [] : r.cfg.powerupTypes;
   $('legend').innerHTML = types.length ? types.map((t) => `<dt>${esc(PU[t][0])}</dt><dd><b>${esc(PU[t][1])}</b>: ${esc(PU[t][2])}</dd>`).join('') : '<dd style="grid-column:1/-1">No power-ups in this preset.</dd>';
 }
@@ -102,7 +118,7 @@ function send(m) { if (S.host) S.host.send(m); }
 function start() {
   if (!S.host) S.host = makeHost();
   S.maze = null; S.snap = null;
-  const opts = { rules: $('rules').value, ais: +$('ais').value, difficulty: $('diff').value, flex: $('flex').checked, seed: (Math.random() * 1e9) | 0, watch: S.watch, tanks: +$('tanks').value };
+  const opts = { rules: $('rules').value, ais: +$('ais').value, difficulty: $('diff').value, flex: $('flex').checked, seed: (Math.random() * 1e9) | 0, watch: S.watch, tanks: +$('tanks').value, styles: styles.slice() };
   send({ type: 'thoughts', on: S.thoughts });
   send({ type: 'speed', speed: S.watch ? +$('speed').value : 1 });
   send({ type: 'start', opts });
@@ -149,8 +165,10 @@ for (const b of document.querySelectorAll('#pad [data-k]')) {
 
 // ---- drawing -----------------------------------------------------------------
 function onSnap(s) {
-  if (s.maze) S.maze = s.maze;
-  S.snap = s;
+  if (s.maze) { S.maze = s.maze; S.prev = null; }
+  const now = performance.now();
+  if (S.snap && !s.maze) { S.prev = S.snap; S.gap = S.gap ? 0.8 * S.gap + 0.2 * Math.min(now - S.tSnap, 100) : now - S.tSnap; }
+  S.snap = s; S.tSnap = now;
   renderSide(s);
 }
 function renderSide(s) {
@@ -204,7 +222,15 @@ function draw() {
   }
   for (const b of s.beams) line(b.pts, b.kind === 'deathray' ? 'rgba(229,48,74,.85)' : '#ff3d7f', (b.kind === 'deathray' ? 7 : 3) * sc / 2);
   const R = m.R;
-  s.tanks.forEach(([x, y, a, alive, shield, weapon, charge], i) => {
+  // Smooth motion: draw tanks between the last two updates.
+  const pv = S.prev, f = pv && S.gap ? Math.min(1, (performance.now() - S.tSnap) / S.gap) : 1;
+  s.tanks.forEach((tk, i) => {
+    let [x, y, a, alive, shield, weapon, charge] = tk;
+    const q = pv && pv.tanks[i];
+    if (q && q[3] && alive && f < 1 && Math.hypot(q[0] - x, q[1] - y) < 20) {
+      x = q[0] + (x - q[0]) * f; y = q[1] + (y - q[1]) * f;
+      let d = a - q[2]; d = Math.atan2(Math.sin(d), Math.cos(d)); a = q[2] + d * f;
+    }
     const c = COLORS[i];
     if (!alive) {
       ctx.strokeStyle = c; ctx.lineWidth = 2 * sc / 2; ctx.beginPath();

@@ -40,7 +40,7 @@ export class Tactics {
       const pressure = this.pressure;
 
       // attack
-      let att = 1.0 + 0.6 * pressure;
+      let att = 1.0 + 0.6 * pressure + (P.attackBias || 0);
       if (oppAmmo === 0) att += 0.5;
       if (ammo === 0) att -= 0.8;
       if (me.shieldT > 1) att += 0.8;
@@ -52,7 +52,7 @@ export class Tactics {
 
       // ambush: opponent is coming; we have ammo; we are not in a trap
       if (chaser && ammo >= 3 && !info.pocketSize[myCell] && dCells >= 2 && !oppShielded) {
-        const u = 1.15 + (oppProfile.pursue || 0) * 0.5 - 0.8 * pressure;
+        const u = 1.15 + (oppProfile.pursue || 0) * 0.5 - 0.8 * pressure + (P.ambushBias || 0);
         opts.push({ key: 'ambush', u, src: [{ x: me.x, y: me.y }], cost: (d) => 0.5 * d, wExp: P.wExposureRetreat, ambush: true });
       }
 
@@ -68,7 +68,7 @@ export class Tactics {
       }
 
       // retreat
-      const ret = 0.3 + (ammo === 0 && oppAmmo > 0 ? 1.0 : 0) + (oppShielded ? 1.6 : 0) + (deadly ? 0.6 : 0);
+      const ret = 0.3 + (ammo === 0 && oppAmmo > 0 ? 1.0 : 0) + (oppShielded ? 1.6 : 0) + (deadly ? 0.6 : 0) + (P.retreatBias || 0);
       opts.push({ key: 'retreat', u: ret, src: [{ x: opp.x, y: opp.y }], cost: (d) => Math.max(0, P.retreatDist - d), wExp: P.wExposureRetreat });
     }
 

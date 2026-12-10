@@ -393,6 +393,8 @@ export class World {
         // A close pass on an earlier tick that ends in a hit is not a near miss.
         if (p.near && p.near.has(hitTank.id)) hitTank.stats.nearMisses--;
         this.kill(hitTank, p.owner, p.kind, bouncesSoFar);
+        const ev = this.events[this.events.length - 1];
+        if (ev && ev.type === 'kill') ev.age = Math.round((p.age) * 100) / 100;
         if (p.kind === 'frag') this.detonateBomb(p);
         continue; // projectile consumed
       }

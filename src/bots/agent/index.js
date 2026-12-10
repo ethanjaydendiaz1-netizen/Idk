@@ -30,6 +30,7 @@ export const DEFAULT_PARAMS = Object.freeze({
   rcMaxCells: 6, mineSpacing: 2, wBlastDanger: 400,
   // storm hold: when many projectiles will sweep our area, stop advancing and
   // wait in the quietest reachable spot until a gap opens
+  reactTicks: 0,
   stormHold: true, stormCount: 5, stormRadius: 160, stormTicks: 90, holdRadius: 150, holdEvery: 6,
 });
 
@@ -37,6 +38,25 @@ export const DEFAULT_PARAMS = Object.freeze({
 // show-off dodges. Off by default (it is measurably riskier; see REPORT.md).
 export const STYLES = {
   flex: { comfort: 3, wClear: 0.25, safety: 0.5, wMove: 0.45 },
+  // All-out attack: always hunting, closes to point-blank range, fires on
+  // thin chances, takes tight gaps and pushes through storms. Collisions stay
+  // hard constraints in the planner, so it still dodges every shell it can:
+  // it only stops pushing when no way through exists.
+  attack: {
+    attackBias: 2, retreatBias: -3, ambushBias: -3, powerupGain: 0.8,
+    standoff: 45, wGoal: 2, wExposureAttack: 4, wPocket: 0, wMove: 0.05,
+    pressureDelay: 0, pressureRamp: 1,
+    fireThr: [0.15, 0.22, 0.35], doubleThr: 0.15, shotgunThr: 0.35, gatlingThr: 0.12, fragThr: 0.25, deathrayThr: 0.45, minAimScore: 0.08,
+    comfort: 4, wClear: 0.3, stormHold: false,
+  },
+  // Full defence: keeps its distance and cover, never gets impatient, fires
+  // only on high-probability shots, and gives every shell a wide berth.
+  defense: {
+    attackBias: -0.6, retreatBias: 0.7, ambushBias: 0.6,
+    standoff: 230, retreatDist: 320, wExposureAttack: 60, wExposureRetreat: 110,
+    pressureDelay: 1e9, fireThr: [0.4, 0.55, 0.7],
+    comfort: 14, wClear: 0.9, safety: 2, wOpen: 25,
+  },
 };
 
 const navCache = new WeakMap();
@@ -80,7 +100,10 @@ export class Agent {
     const oppAmmo = opp ? world.ammo(opp) : 0;
     const reach = (P.horizon + P.tail) * dt * cfg.tankSpeed + cfg.tankRadius + 20;
     const localWalls = world.walls.filter((w) => w.x1 > me.x - reach && w.x0 < me.x + reach && w.y1 > me.y - reach && w.y0 < me.y + reach);
-    const tracks = filterNear(predictThreats(world, this.id, P.horizon + P.tail), me.x, me.y, reach + 40);
+    // Reaction-time handicap (difficulty levels): enemy projectiles younger than
+    // reactTicks are not yet noticed. Our own shots are always known.
+    const seen = P.reactTicks > 0 ? world.projectiles.filter((p) => p.owner === this.id || p.age * 60 >= P.reactTicks) : world.projectiles;
+    const tracks = filterNear(predictThreats(world, this.id, P.horizon + P.tail, seen), me.x, me.y, reach + 40);
     this.lastTracks = tracks;
 
     // --- Tactics -------------------------------------------------------

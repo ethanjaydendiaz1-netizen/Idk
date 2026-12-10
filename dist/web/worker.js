@@ -12,7 +12,11 @@ function loop() {
   acc += Math.min(now - last, 100); last = now;
   if (match && !paused) {
     let n = 0;
-    while (acc >= DT / speed && n < 4 * speed) {
+    // Never build a backlog: if the AIs cannot keep up, the game slows down
+    // smoothly instead of freezing to catch up in bursts.
+    if (acc > 3 * DT / speed) acc = 3 * DT / speed;
+    const t0 = performance.now();
+    while (acc >= DT / speed && n < 4 * speed && (n === 0 || performance.now() - t0 < 12)) {
       // a tap of the fire key counts once even if it was released between ticks
       const t = match.world.tanks[0], gatling = t.weapon && t.weapon.type === 'gatling';
       match.step({ drive: input.drive, turn: input.turn, fire: fire || (input.hold && gatling) });

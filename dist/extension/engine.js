@@ -7,9 +7,9 @@ import { makeConfig } from './src/sim/config.js';
 import { RULESETS } from './src/sim/rulesets.js';
 import { hashSeed } from './src/sim/rng.js';
 import { LegacyBot } from './src/bots/baselines.js';
-import { Agent } from './src/bots/agent/index.js';
+import { Agent, STYLES } from './src/bots/agent/index.js';
 
-// Difficulty = which brain, and how late it reacts (ticks of 1/60 s).
+// Difficulty = which brain, and how late it notices new shells (ticks of 1/60 s).
 export const DIFFICULTY = {
   rookie: { label: 'Rookie', brain: 'legacy', delay: 6 },
   normal: { label: 'Normal', brain: 'agent', delay: 14 },
@@ -23,20 +23,19 @@ const KIND = { bullet: 0, double: 0, pellet: 1, missile: 2, gatling: 3, frag: 4,
 const BANNER_TICKS = 150;
 // With 5–6 computer tanks the frame budget is shared: each plans a little
 // less far ahead and samples fewer manoeuvres.
-// Watch mode is a show: the AIs get impatient quickly so rounds do not turn
-// into minute-long standoffs.
-export const SHOW = { pressureDelay: 2, pressureRamp: 6, standoff: 100, wExposureAttack: 10 };
+export const STYLE_NAMES = { balanced: 'Balanced', attack: 'Attack', defense: 'Defense' };
 const LIGHT = { horizon: 45, tail: 24, k1: [3, 10, 22, 36], k1Calm: [4, 16], hypTicks: 120, aimEvery: 5, emergencySamples: 120, beam: 4, k2: [8, 20] };
 
 export class Match {
   // watch: every tank is a computer tank (AI vs AI free-for-all, 2–6 tanks)
-  constructor({ rules = 'modern', ais = 1, difficulty = 'hard', flex = false, seed = Date.now() % 1e9, watch = false, tanks = 4 } = {}) {
+  constructor({ rules = 'modern', ais = 1, difficulty = 'hard', flex = false, seed = Date.now() % 1e9, watch = false, tanks = 4, styles = [] } = {}) {
     const R = RULESETS[rules] || RULESETS.modern;
     this.rules = rules;
     this.watch = watch;
     this.n = watch ? Math.max(2, Math.min(MAX_WATCH, tanks)) : Math.max(2, Math.min(R.maxTanks, 1 + ais));
     this.diff = DIFFICULTY[difficulty] || DIFFICULTY.hard;
     this.flex = flex;
+    this.styles = styles; // per tank: balanced | attack | defense
     this.cfg = makeConfig({ ...R.cfg, roundTimeLimit: 120 });
     this.seed = seed;
     this.round = 0;
@@ -54,7 +53,8 @@ export class Match {
     for (let i = 0; i < this.n; i++) {
       if (i === 0 && !this.watch) { this.bots.push(null); continue; }
       const s = hashSeed(this.seed, this.round, i);
-      const params = { ...(this.flex ? { style: 'flex' } : {}), ...(this.n >= 5 ? LIGHT : {}), ...(this.watch ? SHOW : {}) };
+      const st = this.styles[i] || 'balanced';
+      const params = { reactTicks: this.diff.delay, ...(STYLES[st] || {}), ...(this.flex ? STYLES.flex : {}), ...(this.n >= 4 ? LIGHT : {}) };
       this.bots.push(this.diff.brain === 'legacy' ? new LegacyBot(i, { seed: s }) : new Agent(i, params, s));
     }
     this.queues = this.bots.map(() => []);
@@ -86,7 +86,10 @@ export class Match {
       const a = this.bots[i].act(w) || {};
       const q = this.queues[i];
       q.push(a);
-      acts.push(q.length > this.diff.delay ? q.shift() : {});
+      // the planning AI has its reaction delay built into its perception
+      // (reactTicks); the rookie bot's commands are delayed instead
+      const delay = this.diff.brain === 'legacy' ? this.diff.delay : 0;
+      acts.push(q.length > delay ? q.shift() : {});
     }
     w.step(acts);
     this.events(w);
@@ -100,6 +103,7 @@ export class Match {
 
   name(i) {
     if (this.watch) return `Tank ${i + 1}`;
+    if (i > 0 && this.styles[i] && this.styles[i] !== 'balanced') return (this.n > 2 ? `AI ${i}` : 'AI') + ` (${STYLE_NAMES[this.styles[i]]})`;
     return i === 0 ? 'You' : this.n > 2 ? `AI ${i}` : 'AI';
   }
 
@@ -133,6 +137,7 @@ export class Match {
     const s = {
       round: this.round, time: r1(w.time), scores: this.scores, n: this.n, banner: this.banner, watch: this.watch,
       names: w.tanks.map((_, i) => this.name(i)),
+      styles: w.tanks.map((_, i) => (i === 0 && !this.watch ? '' : this.styles[i] || 'balanced')),
       tanks: w.tanks.map((t) => [r1(t.x), r1(t.y), Math.round(t.a * 1000) / 1000, t.alive ? 1 : 0, t.shieldT > 0 ? 1 : 0, t.weapon ? t.weapon.type : '', t.chargeT > 0 ? 1 : 0, t.rcId >= 0 ? 1 : 0, t.weapon && t.weapon.shots > 1 ? t.weapon.shots : 0]),
       p: w.projectiles.map((p) => [r1(p.x), r1(p.y), KIND[p.kind] ?? 0, p.owner]),
       u: w.powerups.map((b) => [b.x, b.y, b.type]),
