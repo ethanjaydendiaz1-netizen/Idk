@@ -1,6 +1,7 @@
 // Rewards: points earned by contributing, spent on looks for this site. They buy nothing else and have no money value.
 import { PIECE_SETS } from './piece-sets.ts';
 import { TEXTURE_BOARDS } from './textures.ts';
+import { MODEL_SETS } from './models3d.ts';
 
 /** Points for each accepted result (a game or an analysis), counted at most this many a day per reward account. */
 export const GAME_POINTS = 1;
@@ -36,6 +37,7 @@ export const SHOP: ShopItem[] = [
   { id: 'board-throne', kind: 'board', name: 'Throne room', price: 1200, description: 'Crimson and gold, fit for a coronation.' },
   { id: 'board-glass', kind: 'board', name: 'Crystal', price: 800, description: 'Frosted glass over light.' },
   { id: 'pieces-royal', kind: 'pieces', name: 'Crown jewels', price: 900, description: 'Gold against amethyst, with a gleam.' },
+  ...MODEL_SETS.map(m => ({ id: `mod-3dset-${m.id}`, kind: 'mod' as const, name: `${m.name} (3D pieces)`, price: m.price, description: `Real 3D pieces on the Play page’s 3D board (needs the 3D table). By ${m.author}, ${m.license}.` })),
   ...TEXTURE_BOARDS.map(t => ({ id: `board-tex-${t.id}`, kind: 'board' as const, name: t.name, price: t.price, description: `A board of real ${t.name.toLowerCase()} texture. ${t.authors.length ? `By ${t.authors.join(', ')}, ` : ''}CC0, from Poly Haven.` })),
   ...PIECE_SETS.map(s => ({ id: `pieces-set-${s.id}`, kind: 'pieces' as const, name: s.name, price: s.price, description: `${s.description} By ${s.author}, ${s.license}.` })),
   { id: 'mod-frame', kind: 'mod', name: 'Gilded frame', price: 350, description: 'A carved gold frame around the board.' },

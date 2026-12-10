@@ -233,6 +233,39 @@ What the jsDelivr command does:
 
 Neither API could be reached from the environment where this was written. The script was tested only against local stand-ins that answer in the documented shapes (`tests/fetch-assets.test.ts`), so the first real run is yours. If Poly Haven's file list ever stops naming the diffuse map, the script stops with a clear message instead of guessing.
 
+### Add 3D piece sets (owner, on your own computer)
+
+The 3D board on the Play page draws turned pieces of its own. You can add real models, for example from Sketchfab, and each becomes a shop item (`mod-3dset-<id>`) that replaces those pieces.
+
+1. **Check the licence on the model's page.** Allowed: CC0, CC BY 4.0, CC BY-SA 4.0, CC BY 3.0, MIT, Apache 2.0. Not allowed: NonCommercial (NC), NoDerivatives (ND), and Sketchfab Store "Standard" or "Editorial" licences. The site serves the file to visitors and sells it as a reward, so those licences forbid it.
+2. **Download it as glTF binary.** On Sketchfab, choose Download 3D Model, then the "glTF" format. If you get a zip with a `.gltf`, a `.bin` and textures, open it in Blender and export as "glTF Binary (.glb)". In the export, switch off Draco compression; the site refuses compressed files.
+3. **Add it:**
+
+```sh
+node scripts/add-model.mjs ~/Downloads/royal-chess.glb --list      # optional: see the object names in the file
+node scripts/add-model.mjs ~/Downloads/royal-chess.glb --id royal-chess --name "Royal chess" \
+  --author "<artist name as on the page>" --license CC-BY-4.0 \
+  --license-url https://creativecommons.org/licenses/by/4.0/ --source https://sketchfab.com/3d-models/<page> --price 1500
+npm run build && npm run dev    # open Play, equip "3D table" and the new set in the shop, and look
+```
+
+What the script does:
+- It reads only the file's description (JSON), never runs anything in it, and refuses files that point to outside files or need a decoder the site lacks.
+- It guesses which object is which piece from their names: English, German, French and Spanish piece names, and colour words such as white/black, light/dark or W/B.
+- It copies the file to `assets/models/<id>.glb` and records its SHA-256 in `assets/models/manifest.json`. The build refuses a file whose hash has changed.
+- The limit is 40 MB. Above 10 MB, it warns that phones will be slow.
+
+If the guess is wrong, edit `"pieces"` in `assets/models/manifest.json`, for example `"wN": "Knight_White_02"`. Use the names that `--list` prints.
+- A file with only one colour is fine: black pieces are drawn as darkened copies.
+- Pieces that face the wrong way need `--turn 90` (degrees).
+- If pieces are too tall or short, set `"kingHeight"` (default 1.5 squares).
+
+Credit the author: the shop text names the author and licence. For CC BY and CC BY-SA, keep that text.
+
+Models with a whole board, a scene or many figures, such as battle sets, work only if each piece is its own named object. If one merged mesh holds everything, separate it in Blender first, or the script finds no king and stops.
+
+The 3D board needs WebGL. Where WebGL isn't available, the flat board shows instead. Keyboard and screen-reader users get the flat board's buttons over the 3D view. The 3D code (three.js, MIT) is a separate file, `board3d.js`, loaded only when the 3D board is shown.
+
 ## Run locally
 
 ```sh

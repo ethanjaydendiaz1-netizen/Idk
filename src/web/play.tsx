@@ -4,7 +4,11 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { fogView, gameEnd, legalMoves, play, sideToMove, startFen, VARIANTS, variantOf, type GameEnd, type VariantId } from '../shared/variants.ts';
 import { useCosmetics } from './cosmetics.ts';
 import { api, Field } from './lib.tsx';
-import { PlayBoard } from './play/board.tsx';
+import { PlayBoard, type PlayBoardProps } from './play/board.tsx';
+import { Board3DView } from './play/board3d.tsx';
+
+/** The 3D board when it is switched on (not in Crazyhouse, whose pockets need the flat board), else the flat one. */
+const AnyBoard = ({ three, ...p }: PlayBoardProps & { three: boolean }) => (three ? <Board3DView {...p} /> : <PlayBoard {...p} />);
 import { Intro } from './play/intro.tsx';
 import { availableOpponents, checkedMove, plays, startOpponent, type IntroKind, type Mover, type OpponentSpec } from './play/opponents.ts';
 
@@ -122,7 +126,7 @@ function LocalGame({ setup, onExit }: { setup: LocalSetup; onExit: () => void })
     <div className="play-layout">
       <div>
         <div className="seat"><b>{names[other(orientation)]}</b>{thinking === other(orientation) && <span className="muted" role="status">thinking…</span>}</div>
-        <PlayBoard fen={shown.fen} orientation={orientation} legal={legal} onMove={uci => apply(uci)} lastMove={lastShown} visible={shown.visible} stand3d={on3d}
+        <AnyBoard three={on3d && setup.variant !== 'crazyhouse'} fen={shown.fen} orientation={orientation} legal={legal} onMove={uci => apply(uci)} lastMove={lastShown} visible={shown.visible}
           label={`${variantOf(setup.variant)!.name} board, ${turn} to move`} />
         <div className="seat"><b>{names[orientation]}</b>{thinking === orientation && <span className="muted" role="status">thinking…</span>}</div>
       </div>
@@ -360,8 +364,8 @@ function OnlineGame({ id }: { id: string }) {
       <div className="play-layout">
         <div>
           <div className="seat"><b>{name(other(orientation))}</b><Clock c={other(orientation)} /></div>
-          {g.fen ? <PlayBoard fen={g.fen} orientation={orientation} legal={g.legal} onMove={me ? uci => act('move', { uci, ply: g.ply }) : undefined} lastMove={g.lastMove ?? (g.variant === 'fog' && me ? lastOwn(g.moves, me) : null)}
-            visible={g.visible} stand3d={on3d} label={`${v.name} board`} />
+          {g.fen ? <AnyBoard three={on3d && g.variant !== 'crazyhouse'} fen={g.fen} orientation={orientation} legal={g.legal} onMove={me ? uci => act('move', { uci, ply: g.ply }) : undefined} lastMove={g.lastMove ?? (g.variant === 'fog' && me ? lastOwn(g.moves, me) : null)}
+            visible={g.visible} label={`${v.name} board`} />
             : <p className="notice">This is a fog-of-war game: only the two players can see the board until it ends.</p>}
           <div className="seat"><b>{name(orientation)}</b><Clock c={orientation} /></div>
         </div>

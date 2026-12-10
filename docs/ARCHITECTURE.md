@@ -53,6 +53,7 @@ One Worker, one D1 database, static assets. Chess search never runs on the serve
 | D9 | Publish the whole project as AGPL-3.0 | zerofish is AGPL-3.0-or-later; Stockfish.js and chessops are GPL-3.0. One open licence is the simplest way to meet them | Accepted 2026-12-04. If closed source is wanted, revisit before distributing engines |
 | D10 | Modular source, one bundled `worker.js`, engines as static files, one README | Keeps the owner's usual one-worker-plus-README packaging as far as possible; WASM binaries cannot sensibly live inside it | Accepted 2026-12-04 |
 | D11 | v1: anyone reads; only an administrator writes registry and experiments; anyone may opt in as a worker | Smallest attack surface, no user accounts | Outside researchers need to create experiments |
+| D12 | 3D board with three.js 0.187 (MIT) in its own bundle, `/board3d.js`, loaded on demand; owner-added `.glb` sets, hash-pinned | The main bundle stays small; WebGL is optional, and the flat board is the fallback | MIT is compatible with AGPL-3.0 |
 
 ## 5. Source layout
 

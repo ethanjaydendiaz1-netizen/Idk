@@ -9,7 +9,7 @@ mkdirSync('tests/shots', { recursive: true });
 const dir = newState();
 migrate(dir);
 const srv = await start(dir, 8990);
-const browser = await chromium.launch();
+const browser = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'] }); // software WebGL for the 3D board
 const problems = [];
 const step = name => console.log(`  ok  ${name}`);
 const watch = p => { p.on('pageerror', e => problems.push(String(e))); p.on('console', m => m.type() === 'error' && !/status of 4\d\d/.test(m.text()) && problems.push(m.text())); return p; };
@@ -99,6 +99,20 @@ try {
   assert(await phone.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), 'no sideways scrolling on a phone');
   await phone.screenshot({ path: 'tests/shots/44-play-phone.png', fullPage: true });
   step('a finished game reads on a phone without sideways scrolling');
+
+  const t = watch(await browser.newPage({ viewport: { width: 1280, height: 900 } }));
+  await t.addInitScript(() => { localStorage.setItem('ucrn-equipped', JSON.stringify({ board: 'classic', pieces: 'cburnett', mods: ['mod-3d'] })); localStorage.setItem('ucrn-play-intros', 'off'); });
+  await t.goto(`${srv.url}/#/play`);
+  await t.getByRole('button', { name: /^Variant bot/ }).click();
+  await t.getByLabel('You play').selectOption('white');
+  await t.getByRole('button', { name: 'Play Variant bot' }).click();
+  await t.waitForSelector('.board3d[data-ready="1"]', { timeout: 30000 });
+  const key = s => t.locator(`.board3d-access button[aria-label^="${s}"]`);
+  await key('e2').focus(); await t.keyboard.press('Enter'); await key('e4').focus(); await t.keyboard.press('Enter');
+  await t.waitForFunction(() => /^1\. e2e4 \S+/.test(document.querySelector('.movelist div')?.textContent ?? ''), null, { timeout: 20000 });
+  await t.evaluate(() => document.activeElement?.blur?.());
+  await t.locator('.board3d').screenshot({ path: 'tests/shots/45-play-3d.png' });
+  step('the 3D board draws with WebGL and is playable from the keyboard');
 
   assert.deepEqual(problems, [], problems.join('\n'));
   console.log('Play browser test: passed');

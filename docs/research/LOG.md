@@ -244,3 +244,14 @@ Results: `tests/proposals.test.ts` 9/9; `tests/patch-build.test.ts` 5/5; full `n
 - `tests/fetch-assets.test.ts` (5/5) runs the script against local stand-ins that use the documented response shapes.
 - A texture board made locally for testing rendered on the Play board and was then removed.
 - Full `npx vitest run --no-file-parallelism`: 353 passed, 5 skipped, 0 failed (28 files). `e2e`, `e2e-proposals` and `e2e-play` passed again.
+
+## 3D board and owner-added models
+
+- Added a three.js 3D board on the Play page. It is a separate bundle loaded on demand, with turned pieces of its own, click-to-move by raycast, an accessible flat board over it, and a fallback without WebGL.
+- Added `scripts/add-model.mjs`. The owner gives it a `.glb` they downloaded; it checks the file and licence, guesses piece names, and pins the hash in `assets/models/manifest.json`. Each set becomes the shop item `mod-3dset-<id>`.
+- No real model is included. Sketchfab is blocked from this environment, and the user chose to add models themselves.
+- `tests/add-model.test.ts` (3/3) uses a generated GLB shaped like a Sketchfab export, with a turned and scaled root and white pieces only.
+- Checked in Chromium (software WebGL) with that GLB as a temporary set: it loaded and scaled, black copies were darkened, and a move played. A bug was found and fixed: darkened copies were invisible because a material array was put on geometry without groups.
+- `e2e-play` now also checks the procedural 3D board, playing a move from the keyboard.
+- Full vitest: 356 passed, 5 skipped, 0 failed (29 files). `e2e`, `e2e-proposals` and `e2e-play` passed.
+

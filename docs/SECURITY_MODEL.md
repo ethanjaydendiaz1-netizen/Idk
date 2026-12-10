@@ -26,7 +26,7 @@ Everything from a browser is untrusted, including our own contributor page. The 
 | Replay or duplicate | Unique lease result; one accepted result per job; one open lease per job | |
 | Job hoarding | One open lease per worker, short leases, backoff for repeated expiry | |
 | Quota exhaustion (free plan) | Rate limits, body limits, backoff, bounded pages. Exceeding D1 daily writes stops the service until 00:00 UTC | A determined attacker can still deny service |
-| XSS through names, notes, engine output | React escaping; no raw HTML; CSP `default-src 'self'; img-src 'self' data:; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self' blob:; connect-src 'self' blob:; object-src 'none'; frame-ancestors 'none'` (verify each engine runs under it) | zerofish may need CSP changes |
+| XSS through names, notes, engine output | React escaping; no raw HTML; CSP `default-src 'self'; img-src 'self' data: blob:; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self' blob:; connect-src 'self' blob:; object-src 'none'; frame-ancestors 'none'` (verify each engine runs under it) | zerofish may need CSP changes |
 | CSRF on admin actions | SameSite=Strict cookie and `Origin` check | |
 | Secrets in logs | Never log tokens, cookies or authorization headers | |
 
@@ -107,6 +107,16 @@ Textures and piece sets from Poly Haven and jsDelivr are treated as untrusted do
   - A file is refused if it contains a script, an event handler, an embedded document, entities, or a link or style that points outside the file.
   - The pieces are shown in `<img>` tags, where browsers do not run scripts in any case.
 - The build checks every committed file against its recorded SHA-256 and stops on a mismatch.
+
+## 3D models (scripts/add-model.mjs)
+
+`.glb` files come from outside the project, so they are untrusted input.
+
+- The owner adds them by hand. The script never downloads anything.
+- The script parses only the file's JSON chunk, as data. It refuses outside file references (only `data:` is allowed) and compression extensions the browser bundle lacks (Draco, meshopt, Basis). It accepts only listed open licences, and the limit is 40 MB.
+- The build copies a model only if its SHA-256 matches the manifest and its name matches `^[a-z0-9-]+\.glb$`.
+- In the browser, three.js's GLTFLoader parses the file. A glTF file carries no code. Embedded textures are decoded as images from `blob:` URLs, which is why the CSP adds `img-src blob:`. No other directive changed.
+- three.js is a separate same-origin script (`/board3d.js`), loaded only when the 3D board is shown.
 
 ## Online games (milestone 13)
 

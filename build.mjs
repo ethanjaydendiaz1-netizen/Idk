@@ -46,6 +46,17 @@ for (const t of JSON.parse(readFileSync('assets/textures/manifest.json', 'utf8')
   writeFileSync(`public/textures/${t.id}.jpg`, bytes);
 }
 
+// The 3D board: three.js and the board, a separate file loaded only when someone turns the 3D board on.
+await build({ ...common, write: true, entryPoints: ['src/web/play/board3d-entry.ts'], outfile: 'public/board3d.js' });
+// 3D piece sets (src/shared/models3d.ts), each checked against the SHA-256 recorded by scripts/add-model.mjs.
+mkdirSync('public/models', { recursive: true });
+for (const m of JSON.parse(readFileSync('assets/models/manifest.json', 'utf8'))) {
+  if (!/^[a-z0-9-]+\.glb$/.test(m.file)) throw new Error(`assets/models/manifest.json: bad file name ${m.file}`);
+  const bytes = readFileSync(`assets/models/${m.file}`);
+  if (createHash('sha256').update(bytes).digest('hex') !== m.sha256) throw new Error(`assets/models/${m.file} does not match assets/models/manifest.json`);
+  writeFileSync(`public/models/${m.file}`, bytes);
+}
+
 await build({
   entryPoints: ['src/api/worker.ts'], bundle: true, format: 'esm', target: 'es2022', outfile: 'dist/worker.js', legalComments: 'eof',
   banner: { js: '// UCRN (Universal Chess Research Network) - AGPL-3.0-or-later. Generated from src/ by build.mjs; edit the source, not this file.' },
