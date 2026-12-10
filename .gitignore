@@ -5,3 +5,4 @@ __pycache__/
 .venv/
 runs/nn2/**/checkpoint.json
 runs/nn2/**/checkpoint.json.tmp
+export/
