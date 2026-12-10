@@ -118,3 +118,16 @@ but the suite contains 90), then made additive changes only. No existing identif
 ## Edition benchmarks and hard-replay A/B (simulator only)
 - TM2020 edition policy beats recipe C under TM2020 conditions (-0.86 s [-1.34, -0.42]); TMNF edition equals recipe C.
 - Hard-track replay A/B: no gain (failed hypothesis, recorded); `--hard-replay` stays off by default.
+
+## Route chain search, guided ES, expert iteration, efficiency round 3 (simulator only)
+New code:
+- `discovery/route_chain.py` + CLI `velocity route-chain`: shortcut chains, bruteforce refinement, fallback to an
+  optimised reference line.
+- `learning/distill.py`: replay observations, behaviour cloning with exact backprop.
+- `TrainConfig.guided_k` / `guided_alpha`: guided ES, off by default; checkpoint/resume stays bit-identical.
+
+Experiments:
+- Results: `runs/experiments/efficiency2/`, `runs/experiments/expert_iter/` (failed hypothesis).
+- Running: `runs/experiments/finetune_C/`.
+
+All changes are additive. Defaults are unchanged.

@@ -120,3 +120,13 @@ NN policies inside the research engine's generator/transfer, map geometry import
 Replacing 1 of 4 training tracks per generation with a recently failed one did not help: nominal +0.47 s [-0.20, +1.61]
 (slower trend), harsh walls +0.97 s [-1.04, +3.30], 2 seeds per arm, with the seeds disagreeing. Details in `docs/ENGINES.md`.
 Off by default.
+
+## Efficiency round 3 and expert iteration (simulator only)
+- A bigger ES population (192, 384) gave significantly faster held-out laps than 96, at the cost of more laps.
+- Wide wall-friction randomisation (0.10-0.90) made harsh-wall laps 2.25 s faster [-4.43, -0.44], with no nominal cost.
+- Guided ES (k=8): no significant gain; off by default.
+- Failed hypothesis: expert iteration made the policy slower in every round (+1.4 s after round 1, +18 to +29 s after
+  round 2). Behaviour cloning drifts off the labelled states.
+
+Details for all of these are in `docs/ENGINES.md`. A fine-tune of recipe C with population 192 + wide walls is in
+`runs/experiments/finetune_C/`.

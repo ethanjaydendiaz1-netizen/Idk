@@ -188,3 +188,53 @@ What this shows:
   flags them.
 - Abandoned shortcuts (the policy never got through) are not proven impossible. Training on shortcut-rich maps is the
   way to reach them.
+
+## Learning efficiency round 3 (simulator only) - `runs/experiments/efficiency2/`
+Setup:
+- Recipe-C settings trained from scratch for 150 generations, cosine schedule, 2 seeds per arm.
+- Every arm is compared with pop96 on the 21 held-out test tracks x 8 scenarios.
+- Paired bootstrap 95% CI over (track, seed) pairs where both finished. Negative = faster than pop96.
+- Laps used: pop96, guided8 and widewall 115,200; pop192 230,400; pop384 460,800.
+
+| arm | nominal (s) | harsh walls (s) | latency (s) | tracks not finished, harsh walls (arm / pop96) | verdict |
+|---|---|---|---|---|---|
+| pop192 | -0.77 [-1.40, -0.30] | -1.60 [-3.63, +0.40] | -0.77 [-1.30, -0.34] | 1 / 9 | faster, at 2x the laps |
+| pop384 | -1.25 [-2.06, -0.60] | -0.99 [-3.39, +1.45] | -1.08 [-1.80, -0.50] | 0 / 9 | faster, at 4x the laps |
+| guided8 (guided ES, k=8) | -0.38 [-0.89, +0.04] | +0.04 [-1.48, +1.58] | -0.36 [-0.86, +0.02] | 0 / 7 | not shown |
+| widewall (wall friction 0.10-0.90) | -0.28 [-1.12, +0.40] | **-2.25 [-4.43, -0.44]** | -0.16 [-1.00, +0.56] | 1 / 8 | better on harsh walls, no cost nominal |
+
+What this shows:
+- **A bigger population gives a faster final policy**, but only measured at the same number of generations, so the
+  bigger arms used 2x and 4x the laps. On the 6 validation tracks, pop384 after 30 generations (the same 115,200 laps as
+  pop96's whole run) already had a lower mean lap (24.8 / 25.2 s) than pop96's final (25.7 / 26.0 s). That hints the
+  bigger population is also better per lap, but it was NOT checked on the held-out tracks.
+- **Wide wall-friction randomisation** is the only change that made harsh walls significantly faster, with no
+  measurable cost on nominal conditions.
+- **Guided ES** shows no significant gain. It stays off by default.
+
+## Failed hypothesis: expert iteration (distil bruteforce-refined laps into the policy) - `runs/experiments/expert_iter/`
+Setup:
+- Start from recipe C.
+- Each round:
+  - drive 48 fresh training tracks with the policy;
+  - improve each lap with segment bruteforce;
+  - replay the improved inputs to get (observation, action) labels;
+  - fit by behaviour cloning with an L2 anchor to the previous weights.
+- 3 rounds per anchor strength (0.3 and 3.0). Judged against C on the held-out tracks.
+
+| anchor | round | bruteforce gain per lap (s) | label agreement before -> after fit | nominal vs C (s) | harsh walls vs C (s) | latency vs C (s) |
+|---|---|---|---|---|---|---|
+| 0.3 | 1 | 0.43 | 0.71 -> 0.83 | +1.41 [+0.79, +2.03] | +5.13 [+3.14, +6.95] | +2.02 [+1.31, +2.73] |
+| 0.3 | 2 | 0.95 | 0.90 -> 0.93 | +28.8 [+24.6, +33.3] | +35.7 [+23.5, +44.2] | +25.8 [+20.6, +30.7] |
+| 0.3 | 3 | 3.55 | 0.94 -> 0.96 | no paired tracks | no paired tracks | no paired tracks |
+| 3.0 | 1 | 0.43 | 0.71 -> 0.83 | +1.54 [+1.00, +2.10] | +5.71 [+3.35, +8.43] | +1.86 [+1.22, +2.52] |
+| 3.0 | 2 | 0.92 | 0.90 -> 0.92 | +18.2 [+14.3, +22.1] | +18.9 [+17.8, +19.9] | +19.6 [+15.3, +24.6] |
+
+Notes:
+- Anchor 3.0 round 3 was stopped. After round 2 had made the policy about 18 s slower, it could not change the verdict.
+- Every round made the policy **slower**, and the slowdown compounds round after round.
+- Agreement with the labels rises while lap times fall apart. Copying about 93% of the expert's actions is not enough:
+  the remaining errors put the car in states the labels never covered (classic behaviour-cloning drift). The growing
+  "bruteforce gain" is the optimiser repairing an ever-worse policy, not progress.
+- Bruteforce stays useful as a per-track optimiser (route chain search, segment optimiser). It is not a training signal
+  for this policy.

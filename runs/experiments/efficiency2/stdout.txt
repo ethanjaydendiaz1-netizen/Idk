@@ -1,0 +1,10 @@
+done pop384_s0
+done pop384_s1
+done pop192_s0
+done pop192_s1
+done pop96_s0
+done pop96_s1
+done guided8_s0
+done guided8_s1
+done widewall_s0
+done widewall_s1
