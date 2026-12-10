@@ -1,7 +1,7 @@
 // Bundles the interface, then embeds it into a single self-contained Worker: dist/worker.js
 import { build } from 'esbuild';
 import { createHash } from 'node:crypto';
-import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 
 const common = { bundle: true, minify: true, format: 'esm', target: 'es2022', write: false, define: { 'process.env.NODE_ENV': '"production"' }, legalComments: 'eof' };
 const [js] = (await build({ ...common, entryPoints: ['src/web/app.tsx'], jsx: 'automatic' })).outputFiles;
@@ -36,7 +36,15 @@ for (const [set, files] of Object.entries(pieceHashes)) {
     writeFileSync(`public/pieces/${set}/${name}`, bytes);
   }
 }
-for (const f of ['LICENSES.md', 'LICENSE-chess-art-MIT.txt', 'LICENSE-chessnut-Apache-2.0.txt']) writeFileSync(`public/pieces/${f}`, readFileSync(`assets/pieces/${f}`));
+for (const f of readdirSync('assets/pieces').filter(f => /^LICENSE/.test(f))) writeFileSync(`public/pieces/${f}`, readFileSync(`assets/pieces/${f}`));
+// Board textures from Poly Haven (src/shared/textures.ts), each checked against the SHA-256 recorded when it was fetched.
+mkdirSync('public/textures', { recursive: true });
+for (const t of JSON.parse(readFileSync('assets/textures/manifest.json', 'utf8'))) {
+  if (!/^[a-z0-9_]+$/.test(t.id)) throw new Error(`assets/textures/manifest.json: bad id ${t.id}`);
+  const bytes = readFileSync(`assets/textures/${t.id}.jpg`);
+  if (createHash('sha256').update(bytes).digest('hex') !== t.sha256) throw new Error(`assets/textures/${t.id}.jpg does not match assets/textures/manifest.json`);
+  writeFileSync(`public/textures/${t.id}.jpg`, bytes);
+}
 
 await build({
   entryPoints: ['src/api/worker.ts'], bundle: true, format: 'esm', target: 'es2022', outfile: 'dist/worker.js', legalComments: 'eof',

@@ -90,4 +90,5 @@ You do not need to delete anything. Rejected and failed proposals stay as a reco
   - Games nobody touches for a day end as abandoned.
   - At most 200 games can wait in the lobby at once.
   - The usual abuse answer is a Cloudflare rate-limiting rule on `POST /api/play/games`.
+- **Real textures and more piece sets.** Run `scripts/fetch-assets.mjs` on your own computer (see the README), commit what it writes, and deploy. Each texture or set becomes a shop item. Before you charge money for anything on the site, read Poly Haven's terms: the textures are CC0, but the API terms are theirs. Keep the "from Poly Haven" credit.
 - **The cinematic intros** are drawn live in the browser. Visitors can skip them or switch them off. People who ask their system for reduced motion get a still title card instead.

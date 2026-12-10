@@ -207,6 +207,32 @@ The shop sells:
 - Ivory, royal, throne and glass boards, royal pieces, a gold frame, and a royal patron badge.
 - **3D table.** It tilts boards in perspective. On the Play page, it gives a 3D board with standing pieces, which you can switch off there.
 
+### Add real textures and more piece sets (owner, on your own computer)
+
+`scripts/fetch-assets.mjs` uses two free APIs that need no key. You run it once on your own computer and commit what it writes. The website then serves only its own copies, checked against their hashes at every build. Visitors never contact a third party, and the page's security policy doesn't change.
+
+```sh
+# A board from a Poly Haven texture (CC0). Browse https://polyhaven.com/textures and use the id from the address.
+node scripts/fetch-assets.mjs polyhaven-board wood_table_001 --name "Oak table" --price 1000
+
+# A piece set from an npm package or a GitHub release, through jsDelivr (exact version; MIT, Apache, GPL, CC0, CC BY, CC BY-SA).
+node scripts/fetch-assets.mjs jsdelivr-pieces npm:<package>@<version> <folder with wK.svg … bP.svg> \
+  --set <id> --name "<name>" --author "<artist>" --license MIT --license-url <url> --license-file LICENSE
+npm run build   # copies them into public/ after checking every hash
+```
+
+What the Poly Haven command does:
+- It downloads the 1k diffuse JPEG, checks its size and the MD5 Poly Haven lists, and records the texture's authors.
+- The new board appears in the shop as `board-tex-<id>`.
+- The textures are CC0. Poly Haven asks API users to credit them, so the shop text says "from Poly Haven".
+
+What the jsDelivr command does:
+- It checks every file against the SHA-256 that jsDelivr's data API lists.
+- It refuses SVGs that contain scripts, event handlers or links to outside resources.
+- It refuses licences that forbid commercial use.
+
+Neither API could be reached from the environment where this was written. The script was tested only against local stand-ins that answer in the documented shapes (`tests/fetch-assets.test.ts`), so the first real run is yours. If Poly Haven's file list ever stops naming the diffuse map, the script stops with a clear message instead of guessing.
+
 ## Run locally
 
 ```sh

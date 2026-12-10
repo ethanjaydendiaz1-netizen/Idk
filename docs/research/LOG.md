@@ -237,3 +237,10 @@ Results: `tests/proposals.test.ts` 9/9; `tests/patch-build.test.ts` 5/5; full `n
 - Every e2e script passed: e2e, contribute, match, lab, datasets, library, native, engines, sprt, breakthroughs, proposals (rerun with the new policy) and the new play test.
 - `e2e-lc0` skipped its Leela parts because there is no Maia network, as at baseline.
 - No Elo is claimed for any opponent. The variant bot is a small depth-limited search.
+
+**Follow-up: owner asset fetcher.**
+- Added `scripts/fetch-assets.mjs`. It fetches Poly Haven texture boards (CC0, checked by MD5 and JPEG header) and jsDelivr piece sets (checked by SHA-256, with SVG safety checks and a licence allowlist). It is wired into the shop and the build, and the build checks hashes.
+- api.polyhaven.com, dl.polyhaven.org, data.jsdelivr.com and cdn.jsdelivr.net are blocked by this environment's proxy. A request to allow them was declined, so no real asset was fetched and nothing new was vendored.
+- `tests/fetch-assets.test.ts` (5/5) runs the script against local stand-ins that use the documented response shapes.
+- A texture board made locally for testing rendered on the Play board and was then removed.
+- Full `npx vitest run --no-file-parallelism`: 353 passed, 5 skipped, 0 failed (28 files). `e2e`, `e2e-proposals` and `e2e-play` passed again.

@@ -22,6 +22,11 @@ export const PIECE_SETS: PieceSet[] = [
   { id: 'pixel', name: 'Pixel', author: 'therealqtpi', license: 'AGPL-3.0-or-later', licenseUrl: 'https://www.gnu.org/licenses/agpl-3.0.txt', price: 100, description: '8-bit pixels.' },
 ];
 
+// Sets the site owner added with `node scripts/fetch-assets.mjs jsdelivr-pieces …` (checked against jsDelivr's hashes when fetched,
+// and against assets/pieces/hashes.json at every build).
+import extraSets from '../../assets/pieces/extra-sets.json';
+for (const s of extraSets as (PieceSet & { source?: string })[]) if (!PIECE_SETS.some(p => p.id === s.id)) PIECE_SETS.push({ id: s.id, name: s.name, author: s.author, license: s.license, licenseUrl: s.licenseUrl, price: s.price, description: s.description });
+
 export const pieceSetOf = (itemId: string) => itemId.startsWith('pieces-set-') ? PIECE_SETS.find(s => `pieces-set-${s.id}` === itemId) ?? null : null;
 /** File names used by every set: w or b, then K Q R B N P. */
 export const pieceFile = (set: string, piece: string) => `/pieces/${set}/${piece === piece.toUpperCase() ? 'w' : 'b'}${piece.toUpperCase()}.svg`;

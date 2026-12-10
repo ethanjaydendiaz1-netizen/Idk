@@ -165,3 +165,7 @@ a.button:hover { border-color:var(--brass); }
 .intro-still { height:100%; display:grid; place-content:center; text-align:center; animation:introStill 1.6s ease both; }
 .intro-still h2 { font-size:48px; margin:0; letter-spacing:.08em; } .intro-still p { color:#b8c2d0; text-transform:uppercase; letter-spacing:.2em; }
 @keyframes introStill { 0% { opacity:0; } 25%,75% { opacity:1; } 100% { opacity:0; } }
+/* Texture boards (Poly Haven, CC0): the same photo on every square, darkened on dark squares. */
+.board.look-tex .light { background:var(--tex) center/cover; }
+.board.look-tex .dark { background:linear-gradient(rgba(25,14,6,.58),rgba(25,14,6,.58)), var(--tex) center/cover; }
+.board.look-tex .dark i { color:#fff; }

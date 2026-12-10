@@ -3,7 +3,7 @@
 import { useState } from 'react';
 import { parseFen } from 'chessops/fen';
 import type { Equipped } from '../../shared/rewards.ts';
-import { boardClass, useCosmetics } from '../cosmetics.ts';
+import { boardClass, boardStyle, useCosmetics } from '../cosmetics.ts';
 import { pieceContent } from '../lib.tsx';
 
 const FILES = 'abcdefgh';
@@ -68,7 +68,7 @@ export function PlayBoard({ fen, orientation, legal, onMove, lastMove, visible, 
   return (
     <div className={`playboard${stand3d ? ' stage3d' : ''}`}>
       <Pocket color={orientation === 'white' ? 'black' : 'white'} />
-      <div className={`board play ${boardClass(e)}${stand3d ? ' stand3d' : ''}`} role="grid" aria-label={label ?? 'Chess board'}>
+      <div className={`board play ${boardClass(e)}${stand3d ? ' stand3d' : ''}`} style={boardStyle(e)} role="grid" aria-label={label ?? 'Chess board'}>
         {ranks.map(rank => files.map(file => {
           const sq = `${file}${rank}`, p = pieces.get(sq);
           const dark = (FILES.indexOf(file) + rank) % 2 === 0;

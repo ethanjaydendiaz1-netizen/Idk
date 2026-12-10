@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import type { Equipped } from '../shared/rewards.ts';
 import { pieceSetOf, pieceFile } from '../shared/piece-sets.ts';
-import { boardClass, useCosmetics } from './cosmetics.ts';
+import { boardClass, boardStyle, useCosmetics } from './cosmetics.ts';
 
 export class RequestError extends Error { constructor(message: string, public status: number) { super(message); } }
 
@@ -82,7 +82,7 @@ export function Board({ fen, highlight = [], looks }: { fen: string; highlight?:
   const letters = e.pieces === 'pieces-letters', hollow = e.pieces === 'pieces-outline', coords = e.mods.includes('mod-coordinates');
   const art = pieceSetOf(e.pieces); // a set of drawn pieces, served from /pieces/<set>/
   return (
-    <div className={`board ${boardClass(e)}`} role="img" aria-label={`Chess position ${fen}`}>
+    <div className={`board ${boardClass(e)}`} style={boardStyle(e)} role="img" aria-label={`Chess position ${fen}`}>
       {squares.map((p, i) => {
         const file = 'abcdefgh'[i % 8]!, rank = 8 - Math.floor(i / 8);
         const piece = !p ? '' : art ? <img src={pieceFile(art.id, p)} alt={p} draggable={false} /> : letters ? p.toUpperCase() : (hollow ? HOLLOW : GLYPH)[p.toLowerCase()] + '\uFE0E';

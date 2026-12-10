@@ -93,6 +93,21 @@ What this does **not** do: it does not sandbox the engine. A program you run can
 - The per-address limit of 5 a minute is per isolate and best effort. Use a Cloudflare rate-limiting rule for a firm limit (see `docs/OWNER_GUIDE.md`).
 - `maxWorkerShare` caps the games one worker may claim in a patch test (34% by default, at least 8 games). This stops a single worker token from playing a whole test. **It does not stop a Sybil attack.** One person who registers several workers can still play most games, so a pass remains evidence, not proof. The upstream maintainers' own testing is the real check.
 
+## Fetched cosmetics (scripts/fetch-assets.mjs)
+
+Textures and piece sets from Poly Haven and jsDelivr are treated as untrusted downloads.
+
+- They are fetched only by the owner, by hand, and never by the website or by visitors.
+- **Textures:**
+  - They must come from `dl.polyhaven.org` over HTTPS.
+  - The size and MD5 must match what the API lists, and the file must start with a JPEG header.
+  - A file may be at most 4 MB.
+- **SVG pieces:**
+  - Each file must match the SHA-256 that jsDelivr lists. A file may be at most 256 KB.
+  - A file is refused if it contains a script, an event handler, an embedded document, entities, or a link or style that points outside the file.
+  - The pieces are shown in `<img>` tags, where browsers do not run scripts in any case.
+- The build checks every committed file against its recorded SHA-256 and stops on a mismatch.
+
 ## Online games (milestone 13)
 
 - Players are anonymous. A seat token (`ucrn_pg_` plus 43 base64url characters) is returned once. Only its SHA-256 hash is stored, and the browser keeps the token in localStorage.

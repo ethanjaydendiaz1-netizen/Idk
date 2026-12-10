@@ -1,3 +1,5 @@
+import type { CSSProperties } from 'react';
+import { textureFile, textureOf } from '../shared/textures.ts';
 // The reward key and the looks it has equipped, kept in this browser. The key is the only proof of a reward account: it is
 // stored in localStorage (so it survives closing the tab) and sent only to this site, as a bearer token.
 import { useSyncExternalStore } from 'react';
@@ -30,4 +32,6 @@ export const forgetKey = () => write({ key: null, equipped: DEFAULT_EQUIPPED });
 export const setEquipped = (equipped: Equipped) => write({ equipped });
 
 /** Class names for a board with the equipped looks. */
-export const boardClass = (e: Equipped) => [`look-${e.board}`, `look-${e.pieces}`, ...e.mods.map(m => `look-${m}`)].join(' ');
+export const boardClass = (e: Equipped) => [`look-${e.board}`, ...(textureOf(e.board) ? ['look-tex'] : []), `look-${e.pieces}`, ...e.mods.map(m => `look-${m}`)].join(' ');
+/** Inline style for a texture board: the texture's address as a CSS variable, so one rule draws every texture board. */
+export const boardStyle = (e: Equipped): CSSProperties | undefined => { const t = textureOf(e.board); return t ? ({ '--tex': `url(${textureFile(t.id)})` } as CSSProperties) : undefined; };

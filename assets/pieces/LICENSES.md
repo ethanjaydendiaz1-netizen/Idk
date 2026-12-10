@@ -22,3 +22,8 @@ Only sets whose licence allows redistribution, including commercial use, were ta
 No changes were made to any file. Left out on purpose: sets under CC BY-NC-SA (no commercial use), sets marked only
 "freeware" or "free for personal use", sets with no stated licence, and the Şahî set (no modification allowed, and its
 licence is not a standard one).
+
+## Sets added with scripts/fetch-assets.mjs
+
+Sets fetched through jsDelivr are listed in `extra-sets.json`, with the source, author, licence and licence address of each. The licence text is saved as `LICENSE-<set>.txt` when the package includes one. They are added only under licences that allow redistribution, including commercial use.
+
