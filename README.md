@@ -124,7 +124,7 @@ Fixed-node, single-thread games usually repeat move for move, so playing more ga
 
 **Two-stage tests and breakthroughs (milestone 12).** With the sequential test on, choose **If A wins, confirm at a larger budget** (×2, ×4 or ×8) and optionally who proposed the change. When the test accepts H1, the server creates and starts a confirmation match by itself: same builds and test, every limit multiplied, a new seed (new openings when random moves are on). If the confirmation also accepts H1, the result is recorded as a **breakthrough** and listed on the Contribute page with the proposer and every contributor whose accepted games went into either match. A breakthrough is marked *major* when the confirmation's 95% interval lies wholly above +30 Elo; that is a label, the decision comes from the two tests. This mirrors fishtest's short-then-long time control stages; fishtest itself tests Stockfish patches with much tighter bounds (around 0 to 2 Elo), which need tens of thousands of games. Credit is recognition only: a contributor may give a public, unverified name when starting (`--credit-name` for the desktop worker); there is no money or prize. Submitted engine code runs only on desktop workers that opt in with `--community-patches`, inside a sandbox (see below).
 
-**Improve an engine: fork, test, send upstream (milestone 12c).** The Contribute page shows each engine's *main line*: for Stockfish, a commit of `official-stockfish/Stockfish` master that an administrator sets (with its bench), with links to fork it and to download that exact commit as a zip. This site does not host a fork of its own: each contributor forks the official repository. They change only files under `src` (`.cpp`/`.h`), build, put `Bench: N` in the commit message, push and submit the commit with its bench. The first change from a fork owner waits for a **reviewer** (an administrator hands out reviewer tokens in Settings); once a reviewer trusts that owner, later changes are tested at once. The test is automatic and strict by default (`PATCH_POLICY`, JSON): time per move 250 ms, SPRT [0, 5] Elo, α = β = 0.05, up to 2,000 games, then a confirmation 4× longer; both must pass. It is played only by **desktop workers started with `--community-patches`**, which fetch both commits, refuse any diff touching anything but ordinary `src/*.cpp|h` files, fetch named networks only from the official Stockfish addresses checked against their hash names, build with `make build` and check `bench` — all inside a bubblewrap sandbox with no network, no home folder and read-only system folders (Linux only). Browsers never run submitted code. A change that passes gets a button to open a pull request upstream; once the author links it, the server checks it (a GitHub token in `GITHUB_TOKEN` raises the rate limit) and when it is merged the proposal is marked accepted, the author is rewarded and the main line moves to the merge commit. Passing here is not fishtest and does not get anything into Stockfish: only the Stockfish maintainers decide that.
+**Improve an engine: fork, test, send upstream (milestone 12c).** The Contribute page shows each engine's *main line*: for Stockfish, a commit of `official-stockfish/Stockfish` master that an administrator sets (with its bench), with links to fork it and to download that exact commit as a zip. This site does not host a fork of its own: each contributor forks the official repository. They change only files under `src` (`.cpp`/`.h`), build, put `Bench: N` in the commit message, push and submit the commit with its bench. The first change from a fork owner waits for a **reviewer** (an administrator hands out reviewer tokens in Settings); once a reviewer trusts that owner, later changes are tested at once. The test is automatic and strict by default (`PATCH_POLICY`, JSON): time per move 250 ms, SPRT [0, 5] Elo, α = 0.025 and β = 0.05 per stage, up to 2,000 games, then a confirmation 4× longer; both must pass. No single worker may play more than 34% of a stage's games. Each fork owner may have at most 3 changes waiting or under test, the same commit cannot be submitted twice, and the owner can pause all submissions. **If you run this site, read [docs/OWNER_GUIDE.md](docs/OWNER_GUIDE.md)**: what to do after a change passes, and what to do in a flood. It is played only by **desktop workers started with `--community-patches`**, which fetch both commits, refuse any diff touching anything but ordinary `src/*.cpp|h` files, fetch named networks only from the official Stockfish addresses checked against their hash names, build with `make build` and check `bench` — all inside a bubblewrap sandbox with no network, no home folder and read-only system folders (Linux only). Browsers never run submitted code. A change that passes gets a button to open a pull request upstream; once the author links it, the server checks it (a GitHub token in `GITHUB_TOKEN` raises the rate limit) and when it is merged the proposal is marked accepted, the author is rewarded and the main line moves to the merge commit. Passing here is not fishtest and does not get anything into Stockfish: only the Stockfish maintainers decide that.
 
 **Rewards and shop (milestone 12c).** Points belong to an anonymous **reward key** kept in the browser (Rewards page; `--reward-key` for the desktop worker); the server stores only its hash. 1 point per accepted result (at most 300 a day), 200 when a change passes both stages, 2,000 when it is merged upstream. Points buy looks for this site only — boards, piece sets, board mods (coordinates, rounded corners, shadows) and a supporter badge — and have no money value. Results can be faked by a hostile worker (see the security model), which is why result points are capped and buy nothing but cosmetics.
 
@@ -172,6 +172,41 @@ node $T bench --engines catalog:stockfish-19,mini --limit nodes:200000
 
 `match` with `--sprt 0,10` stops on a decision. Every output records its seed, engine hashes and limits; runs resume after an interruption. Details, design choices and the threat model: `docs/TRAINING.md`. Engines that can be used and why: `docs/ENGINES.md`. Measured results: `docs/research/LOG.md`.
 
+## Play
+
+The **Play** page has three tabs:
+
+- **Against the computer:** play one of the computer opponents.
+- **Computer vs computer:** watch two engines play one game, move by move.
+- **Online:** play another person. There are no accounts: the browser that creates or joins a game keeps a secret seat key.
+
+There are ten modes: standard chess, Chess960, King of the Hill, Three-check, Atomic, Antichess, Horde, Racing Kings, Crazyhouse and Fog of war. The rules are in `src/shared/variants.ts`. The browser and the server share the same rules, and the server checks every online move. Fog of war is implemented in this project: there is no check, you capture the king to win, and the server sends each player only the squares their side can see.
+
+The opponents:
+
+- **The Variant bot** plays every mode. It is a small alpha-beta search at depth 1 to 4, so it is weak to medium strength. In fog, it searches only what its own side can see.
+- **The UCRN Student** plays standard chess only.
+- **Stockfish** appears after a Stockfish browser build is approved. It plays standard chess and Chess960.
+- **Leela** appears when its network is installed. It plays standard chess only.
+
+Every move an engine returns is checked. An illegal move or an engine failure loses the game. Local games are not saved.
+
+Each opponent has a short **cinematic intro**, drawn live on a canvas:
+
+- **Leela:** inside a neural network, pulling back to a brain that folds into a board.
+- **Stockfish:** a search tree in deep water, with branches pruned, diving down the main line.
+- **Student:** a blueprint.
+- **Variant bot:** clockwork.
+- **Online:** a globe.
+
+You can skip an intro with the button, Esc or a click, or switch intros off. With reduced motion turned on in the system, a still title card shows instead.
+
+The shop sells:
+
+- 14 drawn piece sets from the lichess project, under permissive licences. They are listed in `assets/pieces/LICENSES.md` and checked against their hashes at build time.
+- Ivory, royal, throne and glass boards, royal pieces, a gold frame, and a royal patron badge.
+- **3D table.** It tilts boards in perspective. On the Play page, it gives a 3D board with standing pieces, which you can switch off there.
+
 ## Run locally
 
 ```sh
@@ -186,7 +221,7 @@ npm run dev
 ```sh
 npm run typecheck
 npm test             # unit tests, then API tests against the built worker and a local D1
-npm run test:e2e     # eight end-to-end tests (the Leela parts are skipped without networks/maia-1500.pb, the native test without native/stockfish); needs Chromium for Playwright
+npm run test:e2e     # the end-to-end tests (the Leela parts are skipped without networks/maia-1500.pb, the native test without native/stockfish); needs Chromium for Playwright
 ```
 
 ## Known limitations

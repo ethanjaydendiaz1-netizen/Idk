@@ -50,7 +50,8 @@ export function phaseOf(pos: Chess): number {
 }
 export const phaseBucket = (phase: number) => (phase >= 46 ? 'opening' : phase >= 20 ? 'middlegame' : 'endgame');
 
-export interface ExtractOptions { skipPlies: number; maxAbsCp: number; quietOnly: boolean; skipInCheck: boolean }
+/** `allowUnscored` keeps positions whose move carries no engine score (games imported from the server store none); a teacher labels them anyway. */
+export interface ExtractOptions { skipPlies: number; maxAbsCp: number; quietOnly: boolean; skipInCheck: boolean; allowUnscored?: boolean }
 export const DEFAULT_EXTRACT: ExtractOptions = { skipPlies: 8, maxAbsCp: 2500, quietOnly: true, skipInCheck: true };
 
 /** Positions worth learning a static evaluation from: not in check, the move played was quiet, the score not a mate or extreme. */
@@ -71,7 +72,7 @@ export function extractPositions(games: GameRecord[], o: ExtractOptions = DEFAUL
         const them = pos.board[pos.turn === 'white' ? 'black' : 'white'];
         if (!m || m.promotion || them.has(m.to) || (pos.board.getRole(m.from) === 'pawn' && m.to === pos.epSquare)) { stats.skippedNoisy++; return; }
       }
-      if (p.mate !== null || p.cp === null || Math.abs(p.cp) > o.maxAbsCp) { stats.skippedScore++; return; }
+      if (p.mate !== null || (p.cp === null ? !o.allowUnscored : Math.abs(p.cp) > o.maxAbsCp)) { stats.skippedScore++; return; }
       const key = positionKey(fens[i]!);
       const seen = byKey.get(key);
       if (seen) { seen.occurrences++; stats.duplicates++; if (!seen.groups.includes(group)) seen.groups.push(group); return; }

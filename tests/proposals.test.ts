@@ -15,7 +15,7 @@ const forced = forcedGames(24);
 const byFen = new Map(forced.map(f => [f.fen, f]));
 const SF = 'https://github.com/official-stockfish/Stockfish';
 const hex = (c: string) => c.repeat(40);
-const POLICY = { movetimeMs: 100, games: 40, elo0: 0, elo1: 100, confirmFactor: 2, randomPlies: 0, positions: forced.slice(0, 20).map(f => f.fen) };
+const POLICY = { movetimeMs: 100, games: 40, elo0: 0, elo1: 100, alpha: 0.05, confirmFactor: 2, randomPlies: 0, maxWorkerShare: 0.25, perOwnerOpen: 3, positions: forced.slice(0, 20).map(f => f.fen) };
 /** What the stand-in GitHub answers, by path. */
 const github = new Map<string, unknown>();
 
@@ -47,16 +47,24 @@ const screeningOf = async (id: string) => (await proposal(id)).screeningId as st
 /** Plays every available game, slot A (the candidate) winning or losing every pair. */
 async function playAll(aWins: boolean, rewardKey?: string) {
   const builds = (await a.call('/builds')).body.items.filter((b: any) => b.source).map((b: any) => b.id).slice(0, 20);
-  const w = await protocolWorker(srv.url, builds[0], { buildsSupported: builds, ...(rewardKey ? { rewardKey } : {}) });
+  // No worker may take more than a quarter of one experiment's 40 games (maxWorkerShare 0.25 → 10), so new workers join until none
+  // finds work: the games of each stage are spread over at least four of them.
   let played = 0;
   for (;;) {
-    const c = (await w.post('claim', { buildsSupported: builds, jobTypes: ['game'] })).body;
-    if (!c.job) return played;
-    const f = byFen.get(c.job.payload.startFen)!;
-    const whiteWins = c.job.payload.whiteSlot === 0 ? aWins : !aWins;
-    const r = await w.submit(c, { completion: 'complete', moves: whiteWins ? [f.mate] : [...f.blunder] });
-    expect(r.body, JSON.stringify(r.body)).toMatchObject({ status: 'accepted' });
-    played++;
+    const w = await protocolWorker(srv.url, builds[0], { buildsSupported: builds, ...(rewardKey ? { rewardKey } : {}) });
+    const mine = new Map<string, number>();
+    for (;;) {
+      const c = (await w.post('claim', { buildsSupported: builds, jobTypes: ['game'] })).body;
+      if (!c.job) break;
+      mine.set(c.job.experimentId, (mine.get(c.job.experimentId) ?? 0) + 1);
+      const f = byFen.get(c.job.payload.startFen)!;
+      const whiteWins = c.job.payload.whiteSlot === 0 ? aWins : !aWins;
+      const r = await w.submit(c, { completion: 'complete', moves: whiteWins ? [f.mate] : [...f.blunder] });
+      expect(r.body, JSON.stringify(r.body)).toMatchObject({ status: 'accepted' });
+      played++;
+    }
+    for (const n of mine.values()) expect(n).toBeLessThanOrEqual(10);
+    if (mine.size === 0) return played;
   }
 }
 
@@ -222,5 +230,18 @@ describe('rewards shop', () => {
     expect((await rewards(key)).equipped.board).toBe('board-walnut');
     expect((await post('/rewards/equip', { board: 'pieces-classic', pieces: 'pieces-classic', mods: [] }, auth)).status).toBe(422);
     expect((await a.call('/rewards/catalog')).body.items.length).toBeGreaterThan(10);
+  });
+
+  it('holds back floods: the same commit twice, and more than three open changes from one fork', async () => {
+    const repoUrl = 'https://github.com/flood/Stockfish';
+    for (const c of ['1', '2', '3']) expect((await submit({ repoUrl, commit: hex(c), title: `Change ${c}` })).status).toBe(201);
+    expect((await submit({ repoUrl, commit: hex('1'), title: 'Again' })).body.error.code).toBe('owner_busy');
+    const busy = await submit({ repoUrl, commit: hex('4'), title: 'Change 4' });
+    expect(busy.status).toBe(429);
+    expect(busy.body.error.message).toMatch(/limit is 3/);
+    const one = (await a.call('/proposals')).body.items.find((p: any) => p.owner === 'flood' && p.commit === hex('1'));
+    expect((await a.call(`/proposals/${one.id}/reject`, { note: "Spam" })).status).toBe(200);
+    expect((await submit({ repoUrl, commit: hex('2'), title: 'Again' })).body.error.code).toBe('duplicate');
+    expect((await submit({ repoUrl, commit: hex('5'), title: 'Change 5' })).status).toBe(201);
   });
 });

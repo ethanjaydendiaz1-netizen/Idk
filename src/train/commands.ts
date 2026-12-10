@@ -11,6 +11,9 @@ import { ModelRegistry } from './registry.ts';
 import { deriveSeed, rng, shuffle } from './rng.ts';
 import { DEFAULT_TRAIN, encode, evaluateLoss, train, type TrainConfig } from './trainer.ts';
 import { dropTornLine, hardware, readGames } from './match.ts';
+import { movesHashOf, validateGame, type GameRecord } from './games.ts';
+
+interface ServerGame { gameNo: number; pairNo: number; whiteSlot: 0 | 1; opening: string | null; startFen: string; openingPlies: number; moves: string; result: GameRecord['result']; termination: GameRecord['termination'] }
 import { EngineFactory } from './engines.ts';
 import { bench } from './bench.ts';
 
@@ -27,14 +30,14 @@ const say = (s: string) => console.error(s);
 
 export const commands: Record<string, Command> = {
   extract: {
-    help: '--games a.jsonl[,b.jsonl] --out positions.jsonl [--skip-plies 8] [--max-cp 2500] [--all-moves]   quiet positions from validated games',
+    help: '--games a.jsonl[,b.jsonl] --out positions.jsonl [--skip-plies 8] [--max-cp 2500] [--all-moves] [--allow-unscored]   quiet positions from validated games',
     async run(args) {
-      const { values: v } = parseArgs({ args, options: { games: { type: 'string' }, out: { type: 'string' }, 'skip-plies': { type: 'string' }, 'max-cp': { type: 'string' }, 'all-moves': { type: 'boolean' } } });
+      const { values: v } = parseArgs({ args, options: { games: { type: 'string' }, out: { type: 'string' }, 'skip-plies': { type: 'string' }, 'max-cp': { type: 'string' }, 'all-moves': { type: 'boolean' }, 'allow-unscored': { type: 'boolean' } } });
       if (!v.games || !v.out) throw new Error('extract needs --games and --out.');
       const games = [], invalid = [];
       for (const f of v.games.split(',')) { const r = readGames(f); games.push(...r.games); invalid.push(...r.invalid.map(x => ({ file: f, ...x }))); }
       if (invalid.length) say(`${invalid.length} game lines failed validation and were left out: ${invalid.slice(0, 3).map(x => `${x.file}:${x.line} ${x.reason}`).join('; ')}`);
-      const { samples, stats } = extractPositions(games, { ...DEFAULT_EXTRACT, skipPlies: Number(v['skip-plies'] ?? DEFAULT_EXTRACT.skipPlies), maxAbsCp: Number(v['max-cp'] ?? DEFAULT_EXTRACT.maxAbsCp), quietOnly: !v['all-moves'] });
+      const { samples, stats } = extractPositions(games, { ...DEFAULT_EXTRACT, skipPlies: Number(v['skip-plies'] ?? DEFAULT_EXTRACT.skipPlies), maxAbsCp: Number(v['max-cp'] ?? DEFAULT_EXTRACT.maxAbsCp), quietOnly: !v['all-moves'], allowUnscored: !!v['allow-unscored'] });
       mkdirSync(dirname(resolve(v.out)), { recursive: true });
       writeFileSync(v.out, samples.map(s => JSON.stringify(s)).join('\n') + '\n');
       console.log(JSON.stringify({ ...stats, invalidGames: invalid.length, sources: v.games.split(',').map(f => fileInfo(f)) }));
@@ -124,10 +127,12 @@ export const commands: Record<string, Command> = {
     },
   },
   gate: {
-    help: '--registry DIR --candidate ID [--limit nodes:20000] [--pairs 300] [--sprt 0,20] [--seed S] [--random-plies 4] [--slots N]   promote only on an SPRT win in real games',
+    help: '--registry DIR --candidate ID [--limit nodes:20000] [--pairs 300] [--sprt 0,20] [--seed S] [--random-plies 4] [--confirm-factor 2] [--slots N]   promote only on SPRT wins in real games: a screening match, then a confirmation at a larger budget (--confirm-factor 1 for one stage)',
     async run(args) {
-      const { values: v } = parseArgs({ args, options: { registry: { type: 'string' }, candidate: { type: 'string' }, limit: { type: 'string', default: 'nodes:20000' }, pairs: { type: 'string', default: '300' }, sprt: { type: 'string', default: '0,20' }, seed: { type: 'string', default: '1000' }, 'random-plies': { type: 'string', default: '4' }, slots: { type: 'string' } } });
+      const { values: v } = parseArgs({ args, options: { registry: { type: 'string' }, candidate: { type: 'string' }, limit: { type: 'string', default: 'nodes:20000' }, pairs: { type: 'string', default: '300' }, sprt: { type: 'string', default: '0,20' }, seed: { type: 'string', default: '1000' }, 'random-plies': { type: 'string', default: '4' }, slots: { type: 'string' }, 'confirm-factor': { type: 'string', default: '2' } } });
       if (!v.registry || !v.candidate) throw new Error('gate needs --registry and --candidate.');
+      const factor = Number(v['confirm-factor']);
+      if (!Number.isInteger(factor) || factor < 1 || factor > 16) throw new Error('--confirm-factor must be a whole number from 1 (no confirmation) to 16.');
       const reg = new ModelRegistry(v.registry);
       const r = reg.read();
       if (!r.champion) throw new Error('There is no champion yet; set one with "champion".');
@@ -135,20 +140,31 @@ export const commands: Record<string, Command> = {
       const [elo0, elo1, alpha, beta] = v.sprt.split(',').map(Number) as [number, number, number?, number?];
       const sprt = { elo0, elo1, alpha: alpha ?? 0.05, beta: beta ?? 0.05 };
       const cand = `mini:${reg.pathOf(v.candidate)}`, champ = `mini:${reg.pathOf(r.champion)}`;
-      const tag = `gate-${v.candidate}-vs-${r.champion}-s${v.seed}`;
-      const out = join(v.registry, 'gates', `${tag}.jsonl`), reportFile = join(v.registry, 'gates', `${tag}.report.json`);
-      mkdirSync(dirname(out), { recursive: true });
       const l = limit(v.limit);
-      const report = await runMatch({ run: tag, a: cand, b: champ, limitA: l, limitB: l, pairs: Number(v.pairs), seed: Number(v.seed), randomPlies: Number(v['random-plies']), sprt, out, slots: v.slots ? Number(v.slots) : undefined }, { log: say });
-      json(reportFile, report);
-      const verdict = report.sprt?.decidedVerdict ?? 'inconclusive';
-      const accepted = verdict === 'h1';
-      const st = report.stats;
-      const reason = accepted
-        ? `SPRT accepted H1 (candidate at least ${elo1} Elo better) after ${report.sprt!.decidedAtPairs} pairs; score ${st.all.score?.toFixed(3)} over ${st.all.games} games.`
-        : verdict === 'h0' ? `SPRT accepted H0 (candidate not more than ${elo0} Elo better) after ${report.sprt!.decidedAtPairs} pairs; score ${st.all.score?.toFixed(3)}.`
-        : `Inconclusive after ${report.sprt?.pairs} pairs (LLR ${report.sprt?.llr.toFixed(2)}); the champion stays. Score ${st.all.score?.toFixed(3)}.`;
-      reg.record({ candidate: v.candidate, champion: r.champion, accepted, verdict, reason, report: reportFile });
+      // Stage 1 screens at the given budget. Stage 2 (when factor > 1) confirms at factor × the budget with new openings; only H1
+      // in every stage promotes. Each stage writes its own games and report, and both reports are recorded with the decision.
+      const stages = factor > 1 ? [{ name: 'screen', l, seed: Number(v.seed) }, { name: 'confirm', l: { ...l, value: l.value * factor } as SearchLimit, seed: deriveSeed(Number(v.seed), 'confirm') }] : [{ name: 'screen', l, seed: Number(v.seed) }];
+      const reports: string[] = [];
+      let accepted = false, verdict = 'inconclusive', reason = '';
+      for (const [i, stage] of stages.entries()) {
+        const tag = `gate-${v.candidate}-vs-${r.champion}-s${v.seed}${i ? `-${stage.name}` : ''}`;
+        const out = join(v.registry, 'gates', `${tag}.jsonl`), reportFile = join(v.registry, 'gates', `${tag}.report.json`);
+        mkdirSync(dirname(out), { recursive: true });
+        const report = await runMatch({ run: tag, a: cand, b: champ, limitA: stage.l, limitB: stage.l, pairs: Number(v.pairs), seed: stage.seed, randomPlies: Number(v['random-plies']), sprt, out, slots: v.slots ? Number(v.slots) : undefined }, { log: say });
+        json(reportFile, report);
+        reports.push(reportFile);
+        verdict = report.sprt?.decidedVerdict ?? 'inconclusive';
+        accepted = verdict === 'h1';
+        const st = report.stats, at = `${stage.name} at ${stage.l.type} ${stage.l.value}`;
+        reason = accepted
+          ? `${at}: SPRT accepted H1 (candidate at least ${elo1} Elo better) after ${report.sprt!.decidedAtPairs} pairs; score ${st.all.score?.toFixed(3)} over ${st.all.games} games.`
+          : verdict === 'h0' ? `${at}: SPRT accepted H0 (candidate not more than ${elo0} Elo better) after ${report.sprt!.decidedAtPairs} pairs; score ${st.all.score?.toFixed(3)}.`
+          : `${at}: inconclusive after ${report.sprt?.pairs} pairs (LLR ${report.sprt?.llr.toFixed(2)}); the champion stays. Score ${st.all.score?.toFixed(3)}.`;
+        say(reason);
+        if (!accepted) break;
+      }
+      if (accepted && stages.length > 1) reason = `Both stages accepted H1. ${reason}`;
+      reg.record({ candidate: v.candidate, champion: r.champion, accepted, verdict, reason, report: reports.join(',') });
       console.log(`${accepted ? 'ACCEPTED' : 'REJECTED'}: ${reason}`);
     },
   },
@@ -164,6 +180,49 @@ export const commands: Record<string, Command> = {
         console.log(`${spec.padEnd(34)} threads ${t}  nps ${String(r.nps).padStart(9)}  depth ${r.meanDepth}  ebf ${r.ebf ?? '-'}  rss ${r.rssMb ?? '-'} MB  (${r.positions} positions, ${(r.ms / 1000).toFixed(1)} s)`);
       }
       if (v.report) json(v.report, { format: 'ucrn-bench-1', hardware: hardware(), limit: limit(v.limit), rows });
+    },
+  },
+  'import-server': {
+    help: '--server URL --experiment ID[,ID] --out games.jsonl   games played on a UCRN server, re-checked here, as training games (no engine scores)',
+    async run(args) {
+      const { values: v } = parseArgs({ args, options: { server: { type: 'string' }, experiment: { type: 'string' }, out: { type: 'string' } } });
+      if (!v.server || !v.experiment || !v.out) throw new Error('import-server needs --server, --experiment and --out.');
+      const base = new URL(v.server);
+      if (!['http:', 'https:'].includes(base.protocol)) throw new Error('--server must be an http or https address.');
+      const have = new Set<string>();
+      if (existsSync(v.out)) for (const g of readGames(v.out).games) have.add(g.id);
+      let added = 0, refused = 0, skipped = 0;
+      for (const id of v.experiment.split(',')) {
+        if (!/^exp_[a-f0-9]+$/.test(id)) throw new Error(`"${id}" is not an experiment id.`);
+        const res = await fetch(new URL(`/api/experiments/${id}/games`, base));
+        if (!res.ok) throw new Error(`${id}: the server answered ${res.status}.`);
+        const body = await res.json() as { items: ServerGame[] };
+        const x = await (await fetch(new URL(`/api/experiments/${id}`, base))).json() as { engines?: { slot: number; engine: string; label: string; limit: SearchLimit }[] };
+        const slot = (n: number) => x.engines?.find(e => e.slot === n);
+        const lines: string[] = [];
+        for (const g of body.items ?? []) {
+          const gid = `${id}:${g.gameNo}`;
+          if (have.has(gid)) { skipped++; continue; }
+          // The server's game is untrusted input like any other: rebuilt here and validated from scratch.
+          const all = typeof g.moves === 'string' && g.moves ? g.moves.split(' ') : [];
+          const openingMoves = all.slice(0, g.openingPlies), played = all.slice(g.openingPlies);
+          const w = slot(g.whiteSlot), b = slot(1 - g.whiteSlot);
+          const rec: GameRecord = {
+            format: 'ucrn-game-1', id: gid, run: `server:${base.host}:${id}`, pair: g.pairNo, gameNo: g.gameNo,
+            white: w ? `${w.engine} (${w.label})` : `slot ${g.whiteSlot}`, black: b ? `${b.engine} (${b.label})` : `slot ${1 - g.whiteSlot}`,
+            limits: { white: w?.limit ?? { type: 'nodes', value: 1 }, black: b?.limit ?? { type: 'nodes', value: 1 } },
+            opening: g.opening ?? 'server', startFen: g.startFen, openingMoves,
+            plies: played.map(m => ({ m, cp: null, mate: null, depth: null, nodes: null, wdl: null, ms: 0 })),
+            result: g.result, termination: g.termination, movesHash: await movesHashOf(g.startFen, all), seed: 0, wallMs: 0,
+          } as GameRecord;
+          const bad = validateGame(rec);
+          if (bad) { refused++; say(`${gid}: refused, ${bad}`); continue; }
+          lines.push(JSON.stringify(rec)); have.add(gid); added++;
+        }
+        mkdirSync(dirname(resolve(v.out)), { recursive: true });
+        if (lines.length) appendFileSync(v.out, lines.join('\n') + '\n');
+      }
+      console.log(JSON.stringify({ added, refused, alreadyPresent: skipped, note: 'no per-move scores; extract with --allow-unscored and label with a teacher' }));
     },
   },
   registry: {

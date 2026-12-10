@@ -42,7 +42,8 @@ export async function badges(env: Env, accountIds: string[]): Promise<Map<string
   const marks = ids.map(() => '?').join(',');
   const rows = (await env.DB.prepare(`SELECT account_id a, CASE kind WHEN 'patch_passed' THEN 'patch-author' WHEN 'upstream_accepted' THEN 'upstream' END b
       FROM reward_ledger WHERE account_id IN (${marks}) AND kind <> 'purchase'
-    UNION SELECT account_id, 'supporter' FROM reward_items WHERE item_id='badge-supporter' AND account_id IN (${marks})`).bind(...ids, ...ids).all<{ a: string; b: string }>()).results;
+    UNION SELECT account_id, CASE item_id WHEN 'badge-royal' THEN 'royal' ELSE 'supporter' END FROM reward_items
+      WHERE item_id IN ('badge-supporter','badge-royal') AND account_id IN (${marks})`).bind(...ids, ...ids).all<{ a: string; b: string }>()).results;
   for (const r of rows) if (!out.get(r.a)!.includes(r.b)) out.get(r.a)!.push(r.b);
   return out;
 }
@@ -57,12 +58,12 @@ async function state(env: Env, id: string) {
   ]);
   const p = pts!.results[0]!;
   const owned = [...SHOP.filter(i => i.price === 0).map(i => i.id), ...items!.results.map(r => r.item_id as string)];
-  const earned = (await badges(env, [id])).get(id)!.filter(b => b !== 'supporter');
+  const earned = (await badges(env, [id])).get(id)!.filter(b => b !== 'supporter' && b !== 'royal');
   return {
     balance: p.games + p.ledger,
     earnedFromResults: p.games, earnedFromChanges: p.earned,
     owned, equipped: { ...DEFAULT_EQUIPPED, ...JSON.parse(acct!.results[0]!.equipped) } as Equipped,
-    badges: [...(p.games > 0 ? ['contributor'] : []), ...earned, ...(owned.includes('badge-supporter') ? ['supporter'] : [])],
+    badges: [...(p.games > 0 ? ['contributor'] : []), ...earned, ...(owned.includes('badge-supporter') ? ['supporter'] : []), ...(owned.includes('badge-royal') ? ['royal'] : [])],
     proposals: props!.results.map(r => ({ id: r.id, title: r.title, status: r.status, updatedAt: r.updated_at })),
   };
 }

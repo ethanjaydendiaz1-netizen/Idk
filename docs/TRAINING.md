@@ -80,6 +80,15 @@ Labelling is resumable and can label a seeded subsample (`--max`).
 - `gate` plays the candidate against the champion: paired, colour-swapped games from seeded random openings, equal node limits, SPRT (default H0 = 0, H1 = 20 Elo, α = β = 0.05). **Only an H1 decision promotes the candidate.** H0 or an inconclusive result rejects it, with the reason and the match report recorded. The former champion keeps its checkpoint and record. If the champion changed while the gate ran, the decision is refused.
 - Training loss never promotes a model.
 
+### Two-stage gate, server import and unscored positions
+
+- `gate --confirm-factor N` (default 2) works like the site's two-stage test. After the first SPRT accepts H1, a second match runs with every limit multiplied by N and a seed of its own, and it must also accept H1 before the candidate is promoted. `--confirm-factor 1` gives the old single stage.
+- `import-server --server URL --experiment ID[,ID] --out games.jsonl` adds a server's finished match games to a local games file.
+  - Each game is rebuilt from its moves and checked with the same validator as self-play games. A game whose moves, result or hash do not agree is refused and counted.
+  - Games already in the file are skipped.
+  - Imported plies carry no engine scores.
+- `extract --allow-unscored` keeps positions that have no score, for example imported games. Label them with `label` before training.
+
 ## Threat model for training data
 
 Training is a new trust boundary: data and checkpoints may one day come from other computers.

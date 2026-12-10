@@ -415,6 +415,9 @@ export async function claim(req: Request, env: Env) {
           AND COALESCE(json_extract(j.payload,'$.hashMb'),16) <= COALESCE((SELECT json_extract(capabilities,'$.maxHashMb') FROM workers WHERE id=?3),16)
           AND NOT EXISTS (SELECT 1 FROM job_leases l JOIN jobs k ON k.id=l.job_id WHERE l.worker_id=?3
             AND k.experiment_id=j.experiment_id AND k.payload_hash=j.payload_hash AND (l.outcome IN ('submitted','error') OR l.ended_at IS NULL))
+          AND (json_extract(x.config,'$.maxWorkerShare') IS NULL OR (SELECT COUNT(*) FROM job_leases l2 JOIN jobs k2 ON k2.id=l2.job_id
+            WHERE l2.worker_id=?3 AND k2.experiment_id=j.experiment_id AND (l2.outcome='submitted' OR l2.ended_at IS NULL))
+            < MAX(8, json_extract(x.config,'$.maxWorkerShare') * COALESCE(json_extract(x.config,'$.games'), 0)))
         ORDER BY j.priority DESC, j.created_at, COALESCE(json_extract(j.payload,'$.gameNo'), 0), j.id LIMIT 1)
       AND (SELECT COUNT(*) FROM job_leases WHERE worker_id=?3 AND ended_at IS NULL) < COALESCE((SELECT json_extract(capabilities,'$.slots') FROM workers WHERE id=?3),1)`).bind(leaseId, JSON.stringify(buildsSupported), w.id, JSON.stringify(jobTypes)),
     env.DB.prepare(`INSERT INTO job_leases(id,job_id,worker_id,attempt,token_hash,leased_at,expires_at)

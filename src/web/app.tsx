@@ -5,12 +5,13 @@ import { createRoot } from 'react-dom/client';
 import { api, Field, Loaded, useLoad } from './lib.tsx';
 import { Analyse } from './analyse.tsx';
 import { Rewards } from './rewards.tsx';
+import { Play } from './play.tsx';
 import { Reviewers } from './reviewers.tsx';
 import { Contribute, ContributionBar } from './contribute.tsx';
 import { EngineDetail, Engines } from './engines.tsx';
 import { ExperimentDetail, Experiments, ExperimentTable, type Experiment } from './experiments.tsx';
 
-const NAV = [['', 'Overview'], ['engines', 'Engines'], ['analyse', 'Analyse'], ['experiments', 'Experiments'], ['datasets', 'Datasets'], ['library', 'Library'], ['contribute', 'Contribute'], ['rewards', 'Rewards'], ['docs', 'Documentation'], ['settings', 'Settings']] as const;
+const NAV = [['', 'Overview'], ['engines', 'Engines'], ['play', 'Play'], ['analyse', 'Analyse'], ['experiments', 'Experiments'], ['datasets', 'Datasets'], ['library', 'Library'], ['contribute', 'Contribute'], ['rewards', 'Rewards'], ['docs', 'Documentation'], ['settings', 'Settings']] as const;
 
 // The loop UCRN is meant to run, with what actually works in this release.
 const LOOP = [
@@ -105,6 +106,7 @@ function App() {
 
   const page = !section ? <Overview />
     : section === 'engines' ? (id ? <EngineDetail key={id} id={id} admin={session.admin} /> : <Engines admin={session.admin} />)
+    : section === 'play' ? <Play key={id ?? ''} id={id} />
     : section === 'analyse' ? <Analyse admin={session.admin} />
     : section === 'contribute' ? <Contribute admin={session.admin} />
     : section === 'experiments' ? (id ? <ExperimentDetail key={id} id={id} admin={session.admin} /> : <Experiments admin={session.admin} />)

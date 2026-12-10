@@ -7,7 +7,7 @@ interface Mainline {
   engineId: string; engine: string; buildId: string; build: string; repoUrl: string; commit: string; bench: number; upstreamUrl: string;
   proposalId: string | null; title: string | null; author: string | null; note: string; setAt: number;
 }
-interface Policy { movetimeMs: number; games: number; elo0: number; elo1: number; alpha: number; beta: number; confirmFactor: number; randomPlies: number }
+interface Policy { movetimeMs: number; games: number; elo0: number; elo1: number; alpha: number; beta: number; confirmFactor: number; randomPlies: number; maxWorkerShare: number; perOwnerOpen: number; paused: boolean }
 type State = 'submitted' | 'testing' | 'rejected' | 'failed' | 'passed' | 'upstream' | 'accepted' | 'declined';
 interface Proposal {
   id: string; engineId: string; engine: string; title: string; description: string; author: string | null; badges: string[]; repoUrl: string; owner: string;
@@ -136,12 +136,13 @@ export function Proposals({ admin }: { admin: boolean }) {
       <h3>3. The test</h3>
       <Loaded q={mains}>{m => m.policy ? <p className="muted">Each change plays the main line at {m.policy.movetimeMs} ms a move, up to {m.policy.games} games, as a sequential test
         that stops when it is sure: is the change at least {m.policy.elo1} Elo stronger, or no stronger than {m.policy.elo0}? Error rates {m.policy.alpha} and {m.policy.beta}.
-        A pass starts a confirmation {m.policy.confirmFactor} times longer, and both must pass. A clean-up that plays no stronger will not pass; this test only looks for gains. This is stricter in one way than Stockfish’s own testing and looser in another: fewer games, at one time control.
+        A pass starts a confirmation {m.policy.confirmFactor} times longer, and both must pass.{m.policy.maxWorkerShare < 1 && <> No single computer may play more than {Math.round(m.policy.maxWorkerShare * 100)}% of a stage’s games, so several volunteers must agree.</>} A clean-up that plays no stronger will not pass; this test only looks for gains. This is stricter in one way than Stockfish’s own testing and looser in another: fewer games, at one time control.
         It is not <a href="https://tests.stockfishchess.org" {...ext}>fishtest</a>, and passing here does not get a change into Stockfish.</p>
         : <p className="notice bad">The test settings on this server are not valid, so tests cannot start.</p>}</Loaded>
       <p className="muted">Only desktop workers started with <code>--community-patches</code> build and run submitted code, inside a sandbox with no network and no access to
         their files. The first change from a fork waits until a reviewer has looked at that fork; after that, its changes are tested at once.</p>
       <h3>4. Submit</h3>
+      <Loaded q={mains}>{m => m.policy?.paused ? <p className="notice bad" role="status">Submissions are paused by the site owner for now.</p> : m.policy ? <p className="muted">At most {m.policy.perOwnerOpen} changes per fork can wait or be tested at once.</p> : null}</Loaded>
       <Loaded q={mains}>{m => m.current.length > 0 ? <SubmitForm mains={m.current} done={list.reload} /> : <p className="muted">Waiting for a main line.</p>}</Loaded>
       {admin && <SetMainline done={reload} />}
       <h3>Changes</h3>

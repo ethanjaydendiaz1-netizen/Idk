@@ -337,3 +337,23 @@ describe('reading interrupted files', async () => {
     expect(readFileSync(f, 'utf8')).toBe('{"a":1}\n');
   });
 });
+
+describe('two-stage gate', () => {
+  it('promotes only after the screening and the larger-budget confirmation both accept H1, and records both reports', async () => {
+    const { commands } = await import('../src/train/commands.ts');
+    const dirPath = tmp(), reg = new ModelRegistry(dirPath);
+    // Champion: a model that values nothing (it only finds mates). Candidate: plain material values. Material wins clearly.
+    const blind = reg.add(materialModel([0, 0, 0, 0, 0, 0]), { parent: null, dataset: null, train: null, metrics: null, note: 'blind' });
+    reg.seedChampion(blind.id, 'test');
+    const cand = reg.add(materialModel(), { parent: blind.id, dataset: null, train: null, metrics: null, note: 'material' });
+    const log = console.log, err = console.error; let said = '';
+    console.log = (s: string) => { said += s; }; console.error = () => {};
+    try { await commands.gate!.run(['--registry', dirPath, '--candidate', cand.id, '--limit', 'nodes:300', '--pairs', '60', '--sprt', '0,150', '--confirm-factor', '2', '--slots', '2']); }
+    finally { console.log = log; console.error = err; }
+    const r = reg.read();
+    const d = r.decisions.at(-1)!;
+    expect(said, d.reason).toMatch(/^ACCEPTED: Both stages accepted H1\. confirm at nodes 600/);
+    expect(r.champion).toBe(cand.id);
+    expect(String(d.report).split(',')).toHaveLength(2);
+  }, 300_000);
+});

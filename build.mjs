@@ -26,6 +26,18 @@ for (const p of RELEASE_PACKAGES) {
   }
   writeFileSync(`public/engines/${p.id}/SOURCE.txt`, `${p.engine.name} ${p.version} (${p.build.provenance}), licensed ${p.engine.license}; see the licence file in this folder.\nCorresponding source: ${p.source}\n`);
 }
+// Piece sets by other artists (src/shared/piece-sets.ts): copied unchanged, each file checked against its pinned hash.
+const pieceHashes = JSON.parse(readFileSync('assets/pieces/hashes.json', 'utf8'));
+for (const [set, files] of Object.entries(pieceHashes)) {
+  mkdirSync(`public/pieces/${set}`, { recursive: true });
+  for (const [name, sha256] of Object.entries(files)) {
+    const bytes = readFileSync(`assets/pieces/${set}/${name}`);
+    if (createHash('sha256').update(bytes).digest('hex') !== sha256) throw new Error(`assets/pieces/${set}/${name} does not match assets/pieces/hashes.json`);
+    writeFileSync(`public/pieces/${set}/${name}`, bytes);
+  }
+}
+for (const f of ['LICENSES.md', 'LICENSE-chess-art-MIT.txt', 'LICENSE-chessnut-Apache-2.0.txt']) writeFileSync(`public/pieces/${f}`, readFileSync(`assets/pieces/${f}`));
+
 await build({
   entryPoints: ['src/api/worker.ts'], bundle: true, format: 'esm', target: 'es2022', outfile: 'dist/worker.js', legalComments: 'eof',
   banner: { js: '// UCRN (Universal Chess Research Network) - AGPL-3.0-or-later. Generated from src/ by build.mjs; edit the source, not this file.' },

@@ -8,14 +8,22 @@ import * as lib from './library.ts';
 import * as bt from './breakthroughs.ts';
 import * as pr from './proposals.ts';
 import * as rw from './rewards.ts';
+import * as pl from './play.ts';
 // Replaced at build time with the bundled interface, so deployment is a single file.
 import { APP_CSS, APP_HTML, APP_JS } from 'virtual:assets';
 
-const SCHEMA_VERSION = 9;
+const SCHEMA_VERSION = 10;
 const ID = '([a-z]+_[a-f0-9]+)';
 type Handler = (req: Request, env: Env, url: URL, id: string) => Promise<Response>;
 const routes: [method: string, path: RegExp, admin: boolean, handler: Handler][] = [
   ['GET', /^\/health$/, false, (_r, env) => health(env)],
+  ['GET', /^\/play\/games$/, false, (_r, env) => pl.lobby(env)],
+  ['POST', /^\/play\/games$/, false, (r, env) => pl.createGame(r, env)],
+  ['GET', new RegExp(`^/play/games/${ID}$`), false, (r, env, _u, id) => pl.getGame(r, env, id)],
+  ['POST', new RegExp(`^/play/games/${ID}/join$`), false, (r, env, _u, id) => pl.joinGame(r, env, id)],
+  ['POST', new RegExp(`^/play/games/${ID}/move$`), false, (r, env, _u, id) => pl.move(r, env, id)],
+  ['POST', new RegExp(`^/play/games/${ID}/resign$`), false, (r, env, _u, id) => pl.resign(r, env, id)],
+  ['POST', new RegExp(`^/play/games/${ID}/draw$`), false, (r, env, _u, id) => pl.draw(r, env, id)],
   ['GET', /^\/overview$/, false, (_r, env) => reg.overview(env)],
   ['GET', /^\/engines$/, false, (_r, env, url) => reg.listEngines(env, url)],
   ['POST', /^\/engines$/, true, (r, env) => reg.createEngine(r, env)],
@@ -104,6 +112,7 @@ export default {
   async scheduled(_event: unknown, env: Env): Promise<void> {
     await co.scheduled(env);
     await pr.sweep(env).catch(e => console.error(JSON.stringify({ event: 'proposals.sweep_failed', error: String(e) })));
+    await pl.sweep(env).catch(e => console.error(JSON.stringify({ event: 'play.sweep_failed', error: String(e) })));
   },
   async fetch(req: Request, env: Env): Promise<Response> {
     const url = new URL(req.url);

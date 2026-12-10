@@ -83,6 +83,28 @@ The hardest rule of the project is that no user-supplied code runs on a contribu
 
 What this does **not** do: it does not sandbox the engine. A program you run can read your files and use your network. The guarantee is only that the program is the exact file the administrator approved, so the risk lies in the administrator approving a hash of something untrustworthy and in the contributor getting a genuine copy. The documentation says to get engines from official sources. Approval runs on the administrator's own computer with the administrator secret in an environment variable, over the same sign-in as the website; the secret is not written anywhere. Results from native workers are validated like any other and are tagged `ucrn-cli node N native`, but, as always, accepted means well formed and legal, not that the engine really computed it.
 
+## Patch-test flood controls and worker share (milestone 13)
+
+- The following limits are counted in the database:
+  - at most 300 proposals waiting for review;
+  - at most `perOwnerOpen` (3) open proposals per fork owner;
+  - the same commit from the same fork is refused;
+  - an owner-controlled `paused` switch refuses all new submissions.
+- The per-address limit of 5 a minute is per isolate and best effort. Use a Cloudflare rate-limiting rule for a firm limit (see `docs/OWNER_GUIDE.md`).
+- `maxWorkerShare` caps the games one worker may claim in a patch test (34% by default, at least 8 games). This stops a single worker token from playing a whole test. **It does not stop a Sybil attack.** One person who registers several workers can still play most games, so a pass remains evidence, not proof. The upstream maintainers' own testing is the real check.
+
+## Online games (milestone 13)
+
+- Players are anonymous. A seat token (`ucrn_pg_` plus 43 base64url characters) is returned once. Only its SHA-256 hash is stored, and the browser keeps the token in localStorage.
+- Each move is checked with the shared rules and stored with a conditional update on the ply number, so two requests cannot both move.
+- **Fog privacy.** The server never sends the full position of a running fog game:
+  - each player gets only their side's masked view and their own moves;
+  - spectators get no board at all until the game ends.
+
+  A player who reads the network traffic learns nothing more than the page shows.
+- Names are limited to letters, digits, spaces, dots, dashes and underscores, and React escapes them when it shows them.
+- Open games expire after 2 hours and idle games after a day. At most 200 games can be open at once.
+
 ## Training pipeline (Milestone 11, local tools)
 
 The training tools run only on a computer the operator controls; nothing in them is reachable from the website or from contributors.

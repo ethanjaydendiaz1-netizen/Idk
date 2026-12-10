@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import type { Equipped } from '../shared/rewards.ts';
+import { pieceSetOf, pieceFile } from '../shared/piece-sets.ts';
 import { boardClass, useCosmetics } from './cosmetics.ts';
 
 export class RequestError extends Error { constructor(message: string, public status: number) { super(message); } }
@@ -66,16 +67,25 @@ export const Status = ({ value }: { value: string }) => <span className={`status
 
 const HOLLOW: Record<string, string> = { k: '♔', q: '♕', r: '♖', b: '♗', n: '♘', p: '♙' };
 const GLYPH: Record<string, string> = { k: '♚', q: '♛', r: '♜', b: '♝', n: '♞', p: '♟' };
+/** How one piece is drawn with the given looks: a drawn set's image, a letter, or a chess glyph. */
+export function pieceContent(p: string, e: Equipped): ReactNode {
+  const art = pieceSetOf(e.pieces);
+  if (art) return <img src={pieceFile(art.id, p)} alt="" draggable={false} />;
+  if (e.pieces === 'pieces-letters') return p.toUpperCase();
+  return (e.pieces === 'pieces-outline' ? HOLLOW : GLYPH)[p.toLowerCase()] + '\uFE0E';
+}
+
 export function Board({ fen, highlight = [], looks }: { fen: string; highlight?: string[]; looks?: Equipped }) {
   const mine = useCosmetics().equipped;
   const e = looks ?? mine; // a shop preview passes its own looks; everywhere else shows what this browser has equipped
   const squares = fen.split(' ')[0]!.split('/').flatMap(rank => [...rank].flatMap(c => (/\d/.test(c) ? Array<string>(Number(c)).fill('') : [c])));
   const letters = e.pieces === 'pieces-letters', hollow = e.pieces === 'pieces-outline', coords = e.mods.includes('mod-coordinates');
+  const art = pieceSetOf(e.pieces); // a set of drawn pieces, served from /pieces/<set>/
   return (
     <div className={`board ${boardClass(e)}`} role="img" aria-label={`Chess position ${fen}`}>
       {squares.map((p, i) => {
         const file = 'abcdefgh'[i % 8]!, rank = 8 - Math.floor(i / 8);
-        const piece = !p ? '' : letters ? p.toUpperCase() : (hollow ? HOLLOW : GLYPH)[p.toLowerCase()] + '\uFE0E';
+        const piece = !p ? '' : art ? <img src={pieceFile(art.id, p)} alt={p} draggable={false} /> : letters ? p.toUpperCase() : (hollow ? HOLLOW : GLYPH)[p.toLowerCase()] + '\uFE0E';
         return <span key={i} className={`${(i + Math.floor(i / 8)) % 2 ? 'dark' : 'light'} ${p && (p === p.toUpperCase() ? 'white' : 'black')} ${highlight.includes(file + rank) ? 'hl' : ''}`}>
           {piece}{coords && rank === 1 && <i className="cf" aria-hidden>{file}</i>}{coords && file === 'a' && <i className="cr" aria-hidden>{rank}</i>}</span>;
       })}

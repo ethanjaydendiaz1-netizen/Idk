@@ -104,6 +104,8 @@ export async function submitProposal(req: Request, env: Env, start: Start) {
   const perMinute = env.ENVIRONMENT === 'development' && env.PROPOSALS_PER_MINUTE ? Number(env.PROPOSALS_PER_MINUTE) : 5;
   rateLimit(`proposal:${req.headers.get('cf-connecting-ip') ?? 'local'}`, perMinute);
   const input = await readBody(req, proposalInput);
+  const pol = policy(env);
+  if (pol.paused) throw new ApiError(503, 'submissions_paused', 'Submissions are paused by the site owner. Try again later.');
   if (!(await env.DB.prepare('SELECT 1 FROM engines WHERE id=?').bind(input.engineId).first())) throw new ApiError(404, 'not_found', 'There is no such engine.');
   const main = await currentMainline(env, input.engineId);
   if (!main) throw new ApiError(409, 'no_mainline', 'This engine has no main line yet, so there is nothing to test a change against.');
@@ -111,6 +113,10 @@ export async function submitProposal(req: Request, env: Env, start: Start) {
   const waiting = await env.DB.prepare("SELECT COUNT(*) n FROM proposals WHERE status='submitted'").first<{ n: number }>();
   if ((waiting?.n ?? 0) >= MAX_WAITING) throw new ApiError(503, 'queue_full', 'Too many proposals are waiting for review. Try again later.');
   const { host, owner } = repoOwner(input.repoUrl);
+  const open = await env.DB.prepare("SELECT COUNT(*) n FROM proposals WHERE repo_host=? AND repo_owner=? AND status IN ('submitted','testing')").bind(host, owner).first<{ n: number }>();
+  if ((open?.n ?? 0) >= pol.perOwnerOpen) throw new ApiError(429, 'owner_busy', `This fork already has ${open!.n} changes waiting or under test; the limit is ${pol.perOwnerOpen}. Submit again when one finishes.`);
+  const dup = await env.DB.prepare("SELECT 1 FROM proposals WHERE repo_host=? AND repo_owner=? AND commit_sha=? AND status NOT IN ('rejected','failed','declined')").bind(host, owner, input.commit).first();
+  if (dup) throw new ApiError(409, 'duplicate', 'This commit from this fork was already submitted.');
   const account = input.rewardKey ? await accountFor(env, input.rewardKey) : null;
   const id = newId('prp'), now = Date.now();
   await env.DB.batch([
@@ -161,6 +167,7 @@ async function startPatchTest(env: Env, id: string, by: string, start: Start) {
     researchQuestion: 'Does this change make the engine stronger at this time per move?',
     engines: [cand.id, main.build_id].map(buildId => ({ buildId, limit: { type: 'movetime', value: pol.movetimeMs } })),
     sprt: { elo0: pol.elo0, elo1: pol.elo1, alpha: pol.alpha, beta: pol.beta }, confirm: { factor: pol.confirmFactor },
+    ...(pol.maxWorkerShare < 1 ? { maxWorkerShare: pol.maxWorkerShare } : {}),
     ...(p.author ? { author: p.author } : {}),
   });
   if (!parsed.success) return fail(`The test could not be configured: ${parsed.error.issues.map(i => `${i.path.join('.')} ${i.message}`).join('; ')}`);

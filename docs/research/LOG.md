@@ -208,3 +208,32 @@ Replaced 12b's "ships to the main line" with the flow the project owner asked fo
 What was and was not tested. No real Stockfish was fetched or built: running downloaded engine binaries was refused earlier in this session, so the pipeline was exercised with a toy C++ UCI engine laid out like Stockfish (`tests/toy-engine.ts`) in a local git repository that git's `insteadOf` maps the GitHub addresses to. GitHub's API was a local stand-in. The sandbox test checks that a sandboxed program cannot read a host file, write to the host or open a network connection.
 
 Results: `tests/proposals.test.ts` 9/9; `tests/patch-build.test.ts` 5/5; full `npx vitest run --no-file-parallelism` 330 passed, 5 skipped, 1 failed — the failure was `tests/match.test.ts` still expecting 501 games to be refused, which this milestone changed on purpose (over 500 only with SPRT, up to 2,000); after updating it, 12/12, and the full run is **331 passed, 5 skipped, 0 failed** (24 files). `tests/e2e-proposals.mjs` passed with the real desktop worker CLI (48 accepted results earned 48 points). `e2e`, `e2e-breakthroughs`, `e2e-sprt` first failed on a 403 from the administrator-only reviewer list loading during sign-out; fixed by loading it only when opened, then passed, as did `e2e-contribute`, `e2e-match`, `e2e-lab`, `e2e-datasets`, `e2e-library`, `e2e-native`, `e2e-engines`. `e2e-lc0` skipped (no Maia network), as at baseline.
+
+## 2026-12-10: Milestone 13, Play, stricter patch test, owner guide
+
+**What was added:**
+- **Play page:** against the computer, computer vs computer, and online, in ten modes. It includes fog of war with server-side masking.
+- **Cinematic intros:** one per opponent, drawn on a canvas.
+- **Stricter patch test:**
+  - α is 0.025 per stage.
+  - No worker may play more than 34% of a stage's games.
+  - Each fork owner may have at most 3 changes waiting or under test.
+  - Duplicate commits are refused.
+  - The owner can pause all submissions.
+- **Training:** a two-stage gate, `import-server` and `--allow-unscored`.
+- **Cosmetics:** 14 lichess piece sets, vendored with their licences and hashes, plus luxury and 3D cosmetics.
+- **Owner guide:** `docs/OWNER_GUIDE.md`.
+
+**Keyless API research:**
+- The Poly Haven API (CC0 3D models) and jsDelivr's data API were refused by this environment's network proxy. Neither was used or tested.
+- The 3D view is made with CSS perspective, not with downloaded models.
+
+**What was checked:**
+- The intros were checked by screenshots at fixed times, with a paused clock, for all five kinds. The Leela and Stockfish intros were only seen in a standalone preview, because no approved Stockfish build or Leela network exists here.
+
+**Results:**
+- `npm run typecheck` is clean.
+- The full `npx vitest run --no-file-parallelism`: **348 passed, 5 skipped, 0 failed** (27 files).
+- Every e2e script passed: e2e, contribute, match, lab, datasets, library, native, engines, sprt, breakthroughs, proposals (rerun with the new policy) and the new play test.
+- `e2e-lc0` skipped its Leela parts because there is no Maia network, as at baseline.
+- No Elo is claimed for any opponent. The variant bot is a small depth-limited search.

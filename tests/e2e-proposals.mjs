@@ -39,7 +39,7 @@ const github = new Map();
 const gh = createServer((req, res) => { const b = github.get(req.url); res.writeHead(b ? 200 : 404, { 'content-type': 'application/json' }).end(JSON.stringify(b ?? { message: 'Not Found' })); }).listen(8978, '127.0.0.1');
 
 const dir = newState(); migrate(dir);
-const policy = { movetimeMs: 50, games: 40, elo0: 0, elo1: 100, confirmFactor: 2, randomPlies: 0, positions: forced.map(f => f.fen) };
+const policy = { movetimeMs: 50, games: 40, elo0: 0, elo1: 100, alpha: 0.05, confirmFactor: 2, maxWorkerShare: 0.5, randomPlies: 0, positions: forced.map(f => f.fen) };
 const srv = await start(dir, 8985, { ...SECRETS, ENVIRONMENT: 'development', REGISTER_PER_MINUTE: '100', PROPOSALS_PER_MINUTE: '100',
   PATCH_POLICY: JSON.stringify(policy), GITHUB_API: 'http://127.0.0.1:8978', UPSTREAM_CHECK_MS: '1' }, ['--test-scheduled']);
 const browser = await chromium.launch();
@@ -135,7 +135,7 @@ try {
 
   // The desktop worker builds both commits in its sandbox and plays both stages.
   let out = '';
-  for (let i = 0; i < 6 && !['passed', 'failed'].includes((await status()).status); i++) out += await worker(key);
+  for (let i = 0; i < 10 && !['passed', 'failed'].includes((await status()).status); i++) out += await worker(key);
   const p = await status();
   assert.equal(p.status, 'passed', `${JSON.stringify(p)}\n${out}`);
   assert.match(out, /Community patches: on/);

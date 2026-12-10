@@ -1,4 +1,5 @@
 // Rewards: points earned by contributing, spent on looks for this site. They buy nothing else and have no money value.
+import { PIECE_SETS } from './piece-sets.ts';
 
 /** Points for each accepted result (a game or an analysis), counted at most this many a day per reward account. */
 export const GAME_POINTS = 1;
@@ -28,6 +29,16 @@ export const SHOP: ShopItem[] = [
   { id: 'mod-rounded', kind: 'mod', name: 'Rounded board', price: 50, description: 'Soft corners on the board.' },
   { id: 'mod-shadows', kind: 'mod', name: 'Piece shadows', price: 100, description: 'A drop shadow under every piece.' },
   { id: 'badge-supporter', kind: 'badge', name: 'Supporter', price: 1000, description: 'A badge shown with your proposals.' },
+  // Milestone 13: luxury and royal looks, a 3D view, and piece sets by other artists (src/shared/piece-sets.ts).
+  { id: 'board-ivory', kind: 'board', name: 'Ivory and ebony', price: 600, description: 'Polished ivory and black ebony.' },
+  { id: 'board-royal', kind: 'board', name: 'Royal velvet', price: 900, description: 'Purple velvet and gold leaf.' },
+  { id: 'board-throne', kind: 'board', name: 'Throne room', price: 1200, description: 'Crimson and gold, fit for a coronation.' },
+  { id: 'board-glass', kind: 'board', name: 'Crystal', price: 800, description: 'Frosted glass over light.' },
+  { id: 'pieces-royal', kind: 'pieces', name: 'Crown jewels', price: 900, description: 'Gold against amethyst, with a gleam.' },
+  ...PIECE_SETS.map(s => ({ id: `pieces-set-${s.id}`, kind: 'pieces' as const, name: s.name, price: s.price, description: `${s.description} By ${s.author}, ${s.license}.` })),
+  { id: 'mod-frame', kind: 'mod', name: 'Gilded frame', price: 350, description: 'A carved gold frame around the board.' },
+  { id: 'mod-3d', kind: 'mod', name: '3D table', price: 700, description: 'Tilts the board onto a table in perspective; the Play page also gets a full 3D board.' },
+  { id: 'badge-royal', kind: 'badge', name: 'Royal patron', price: 2500, description: 'A crowned badge shown with your proposals.' },
 ];
 
 /** Badges that are earned, never sold. */

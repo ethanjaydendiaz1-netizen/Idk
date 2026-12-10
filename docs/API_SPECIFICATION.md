@@ -51,10 +51,10 @@ Endpoints for milestones 1 to 8 are built and tested; only those marked 10 are d
 | POST /workers/register | public | 5 | 3 | Optional `creditName` (milestone 12): 2–32 letters, digits, spaces, `._-`; public and unverified. Optional `rewardKey` (12c): accepted results earn points for that key |
 | POST /workers/credit | worker | 30 | 12 | `{workerId, creditName, acceptedGames, breakthroughs:[{id, createdAt, games}]}` for the token's own worker |
 | GET /breakthroughs | public | none | 12 | Newest first, at most 100: candidate and base build names, author, confirmation Elo with interval (or null), `major` (interval above `majorElo` = 30), pairs, games, named credits (top 10) and anonymous games |
-| GET /mainline | public | none | 12c | `{current, history, policy}`: per engine the main line commit, its repository, bench and upstream repository, and the proposal it came from (if any); `policy` is the patch test (`null` if `PATCH_POLICY` is invalid) |
+| GET /mainline | public | none | 12c | `{current, history, policy}`: per engine the main line commit, its repository, bench and upstream repository, and the proposal it came from (if any); `policy` is the patch test without its positions (`null` if `PATCH_POLICY` is invalid), including `maxWorkerShare`, `perOwnerOpen` and `paused` |
 | POST /mainline | admin | none | 12c | `{engineId, repoUrl, commit, bench, upstreamUrl, note?}`: set an engine's main line. Creates a source build (native, approved, built by community-patch workers). 201 |
 | GET /proposals | public | none | 12c | Newest first, at most 100: title, engine, author and their badges, fork address and owner, commit, bench, screening/confirmation ids, status (`submitted`, `testing`, `rejected`, `failed`, `passed`, `upstream`, `accepted`, `declined`), note, upstream address and pull request number |
-| POST /proposals | public (same Origin) | 5 per address | 12c | `{engineId, title, repoUrl, commit, bench, author?, description?, rewardKey?}`. Address on github.com, gitlab.com or codeberg.org; full 40-character commit. If the fork owner is trusted, the strict test starts at once (`status: testing`). 409 `no_mainline`; 503 `queue_full` past 300 waiting |
+| POST /proposals | public (same Origin) | 5 per address | 12c | `{engineId, title, repoUrl, commit, bench, author?, description?, rewardKey?}`. Address on github.com, gitlab.com or codeberg.org; full 40-character commit. If the fork owner is trusted, the strict test starts at once (`status: testing`). 409 `no_mainline`; 503 `queue_full` past 300 waiting; 503 `submissions_paused` when `PATCH_POLICY.paused`; 429 `owner_busy` when the fork owner already has `perOwnerOpen` changes waiting or under test; 409 `duplicate` for the same commit from the same fork unless it was rejected, failed or declined |
 | POST /proposals/:id/approve | reviewer or admin | none | 12c | Trusts the fork owner (host, owner) and starts the test |
 | POST /proposals/:id/reject | reviewer or admin | none | 12c | `{note}`, from `submitted` |
 | POST /proposals/:id/accept | reviewer or admin | none | 12c | `{note}`: record an upstream merge by hand, from `passed`, `upstream` or `declined`; awards the points |
@@ -64,6 +64,13 @@ Endpoints for milestones 1 to 8 are built and tested; only those marked 10 are d
 | GET, POST /reviewers | admin | none | 12c | POST `{name}` returns the token (`ucrn_rv_…`) once; only its hash is stored |
 | POST /reviewers/:id/revoke | admin | none | 12c | |
 | POST /reviewers/me | reviewer or admin | none | 12c | Checks a token |
+| GET /play/games | public | 240 reads/min per address | 13 | Open, listed games waiting for an opponent (newest 50, at most 2 h old) and the number being played |
+| POST /play/games | public (same Origin) | 10/min per address | 13 | `{variant, color: white\|black\|random, minutes 0–60, incrementSeconds 0–60, name?, listed, position960?}` → 201 `{id, seat, token}`. The seat token (`ucrn_pg_…`) is shown once; only its hash is stored. 503 `lobby_full` at 200 open games |
+| GET /play/games/:id | public; `Authorization: Bearer ucrn_pg_…` makes you a player | 240/min | 13 | The game as that seat may see it: clocks, moves, `legal` (for the side to move). Fog: a player gets a masked FEN, the squares they see, and only their own moves; spectators get `fen: null` until the game ends. A side whose clock ran out loses on this read |
+| POST /play/games/:id/join | public (same Origin) | 20/min | 13 | `{name?}` → `{id, seat, token}`; 409 `not_open` |
+| POST /play/games/:id/move | seat token | 120/min per seat | 13 | `{uci, ply}`. The ply must equal the number of moves played (409 `stale`); 422 `illegal_move`; 409 `not_your_turn` |
+| POST /play/games/:id/resign | seat token | | 13 | Cancels an open game; aborts before both sides moved; otherwise resigns |
+| POST /play/games/:id/draw | seat token | | 13 | `{action: offer\|accept\|decline}` |
 | GET /rewards/catalog | public | none | 12c | Shop items, earned badges and how points are earned |
 | POST /rewards/me | reward key | 60 per address | 12c | `Authorization: Bearer ucrn_rk_…`. Balance, points from results and from changes, owned and equipped items, badges, proposals. Creates the account on first use |
 | POST /rewards/buy | reward key | 60 per address | 12c | `{itemId}`. 409 `not_enough_points`; the debit and the item are written together |

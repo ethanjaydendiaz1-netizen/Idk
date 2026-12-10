@@ -12,7 +12,7 @@ interface Catalog { earning: { perResult: number; perDayCap: number; patchPassed
 /** A position that shows every kind of piece, for previews. */
 const PREVIEW = 'r1bqkb1r/pppp1ppp/2n2n2/4p3/2B1P3/5N2/PPPP1PPP/RNBQK2R w KQkq - 4 4';
 const KIND_TITLE: Record<ShopItem['kind'], string> = { board: 'Boards', pieces: 'Pieces', mod: 'Board mods', badge: 'Badges' };
-export const BADGE_NAMES: Record<string, string> = { contributor: 'Contributor', 'patch-author': 'Patch author', upstream: 'Upstream contributor', supporter: 'Supporter' };
+export const BADGE_NAMES: Record<string, string> = { contributor: 'Contributor', 'patch-author': 'Patch author', upstream: 'Upstream contributor', supporter: 'Supporter', royal: '♛ Royal patron' };
 
 /** Calls a rewards endpoint with this browser's key. */
 const rewards = <T,>(path: string, body: object = {}) =>

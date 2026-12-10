@@ -115,6 +115,11 @@ export const experimentInput = z.strictObject({
   confirm: z.strictObject({ factor: z.number().int().min(2).max(16) }).optional(),
   /** Who proposed the change being tested, shown with a breakthrough. Free text, not verified. */
   author: z.string().trim().min(1).max(80).regex(/^[^<>\u0000-\u001f]*$/, 'must not contain < > or control characters').optional(),
+  /**
+   * The largest share of this experiment's games one worker may take (0.05 to 1). Absent means no limit, as before. Below 1, the
+   * games need several workers, so no single machine decides the result. Each worker may always take at least 8 games.
+   */
+  maxWorkerShare: z.number().min(0.05).max(1).optional(),
   /** Threads and hash memory for every search. Only desktop workers whose owner allows that much will take such jobs. */
   resources: resourcesInput.default({ threads: DEFAULT_RESOURCES.threads, hashMb: DEFAULT_RESOURCES.hashMb }),
 });
@@ -301,11 +306,38 @@ export const patchPolicy = z.strictObject({
   games: z.number().int().min(2).max(2000).default(2000),
   elo0: z.number().min(-50).max(50).default(0),
   elo1: z.number().min(-50).max(200).default(5),
-  alpha: z.number().min(0.001).max(0.2).default(0.05),
+  /** False-pass rate of each stage. 0.025 is half fishtest's 0.05: with two stages, a change with no gain passes about 1 time in 1,600. */
+  alpha: z.number().min(0.001).max(0.2).default(0.025),
   beta: z.number().min(0.001).max(0.2).default(0.05),
   confirmFactor: z.number().int().min(2).max(16).default(4),
+  /** No worker may play more than this share of a stage's games, so at least two machines (here: 1 / 0.34 → three) take part. */
+  maxWorkerShare: z.number().min(0.05).max(1).default(0.34),
+  /** At most this many proposals per fork owner may wait or be under test at once. */
+  perOwnerOpen: z.number().int().min(1).max(50).default(3),
+  /** Set true to refuse new submissions (for example during a flood); existing tests carry on. */
+  paused: z.boolean().default(false),
   randomPlies: z.number().int().min(0).max(8).default(2),
   /** Starting positions; empty uses the built-in opening set. */
   positions: z.array(z.string().max(120)).max(100).default([]),
 }).refine(p => p.elo1 > p.elo0, { message: 'elo1 must be above elo0' });
 export type PatchPolicy = z.infer<typeof patchPolicy>;
+
+// ---- online play (milestone 13) ----
+
+const VARIANT_IDS = ['standard', 'chess960', 'kingofthehill', 'threecheck', 'atomic', 'antichess', 'horde', 'racingkings', 'crazyhouse', 'fog'] as const;
+const playerName = z.string().trim().min(1).max(32).regex(/^[\p{L}\p{N} ._-]+$/u, 'may use letters, digits, spaces, dots, dashes and underscores');
+export const playCreateInput = z.strictObject({
+  variant: z.enum(VARIANT_IDS),
+  color: z.enum(['white', 'black', 'random']).default('random'),
+  /** Minutes on each clock; 0 means no clock. */
+  minutes: z.number().min(0).max(60).default(5),
+  incrementSeconds: z.number().int().min(0).max(60).default(3),
+  name: playerName.optional(),
+  /** Shown in the lobby; otherwise only people with the link can join. */
+  listed: z.boolean().default(true),
+  /** Chess960 only: the starting position number; random when absent. */
+  position960: z.number().int().min(0).max(959).optional(),
+});
+export const playJoinInput = z.strictObject({ name: playerName.optional() });
+export const playMoveInput = z.strictObject({ uci: z.string().regex(/^([a-h][1-8][a-h][1-8][qrbnk]?|[PNBRQ]@[a-h][1-8])$/, 'is not a move'), ply: z.number().int().min(0).max(1000) });
+export const playDrawInput = z.strictObject({ action: z.enum(['offer', 'accept', 'decline']) });
