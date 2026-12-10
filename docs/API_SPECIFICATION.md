@@ -41,14 +41,17 @@ Endpoints for milestones 1 to 8 are built and tested; only those marked 10 are d
 | POST /builds/:id/approve | admin | 30 | 2 | Body `{idName, uciOptions[], capabilities{multipv, searchmoves, wdl, limits[], repeatable}}`. `409 not_in_release` unless a browser build's path, size and hash all match the release, or a native build is exactly one binary (licence files allowed). The desktop worker's `--approve-build` runs the self-test on the real program and posts this body as the administrator a shipped package; planned and revoked builds refused |
 | GET /release/engines | public | none | 2 | Known packages with pinned hashes and `available` (false when a supplied file was not in the build). Approval and `runtime` need an available package |
 | GET /experiments, /experiments/:id | public | 120 | 1 | |
-| POST /experiments | admin | 30 | 1 | `Idempotency-Key`. A limit above the engine package's maximum is `422`. Match config may carry `randomPlies` (1 to 8, optional, milestone 11): each pair starts from its opening plus that many legal moves chosen from `seed` and the pair number, both games of a pair from the same position. Absent means unchanged behaviour, and the config hash is unchanged. Any other kind with `randomPlies` is saved as a draft whose `missing` list says so, and cannot start |
+| POST /experiments | admin | 30 | 1 | `Idempotency-Key`. A limit above the engine package's maximum is `422`. Match config may carry `randomPlies` (1 to 8, optional, milestone 11): each pair starts from its opening plus that many legal moves chosen from `seed` and the pair number, both games of a pair from the same position. Absent means unchanged behaviour, and the config hash is unchanged. Any other kind with `randomPlies` is saved as a draft whose `missing` list says so, and cannot start. Match config may also carry `confirm: {factor: 2..16}` (needs `sprt`) and `author` (≤ 80 characters): when the sequential test accepts H1, the server creates (`created_by` `auto`) and starts a confirmation experiment with every limit ×factor, a new seed and `confirmationOf` set; if that accepts H1, a breakthrough is recorded. Neither field is in the config hash |
 | POST /experiments/:id/start | admin | 10 | 3 | Creates all jobs in one transaction (max 500); repeat calls never duplicate. Analysis and match; self-play returns `409 not_supported` |
 | POST /experiments/:id/cancel | admin | 10 | 3 | Idempotent |
 | GET /experiments/:id/results | public | 60 | 3 | `{jobs:{state:count}, items, nextOffset}`, 20 per page with `?offset=`. Accepted only unless admin |
 | GET /experiments/:id/games | public | 60 | 5 | `{jobs, items, stats}`: every accepted game (max 500) with space-separated UCI moves. PGN is built by the client |
 | GET /jobs/:id, /jobs/:id/status | public | 120 | 3 | No worker identity or lease data |
 | POST /jobs/:id/cancel | admin | 30 | 3 | |
-| POST /workers/register | public | 5 | 3 | |
+| POST /workers/register | public | 5 | 3 | Optional `creditName` (milestone 12): 2–32 letters, digits, spaces, `._-`; public and unverified |
+| POST /workers/credit | worker | 30 | 12 | `{workerId, creditName, acceptedGames, breakthroughs:[{id, createdAt, games}]}` for the token's own worker |
+| GET /breakthroughs | public | none | 12 | Newest first, at most 100: candidate and base build names, author, confirmation Elo with interval (or null), `major` (interval above `majorElo` = 30), pairs, games, named credits (top 10) and anonymous games |
+| GET /contributors | public | none | 12 | Accepted results and breakthroughs per credit name (case ignored, names added together), plus an anonymous total |
 | POST /workers/renew | worker | 5 | 3 | Rotates the token (added to the spec's list) |
 | POST /workers/heartbeat | worker | 6 | 3 | |
 | POST /workers/claim | worker | 60 | 3 | One open lease per worker |

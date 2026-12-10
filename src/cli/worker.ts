@@ -20,6 +20,7 @@ const HELP = `UCRN command-line worker
                       It runs only if it is exactly a build the site's administrator registered and approved.
   --hash FILE         print the SHA-256 and size of a file, for registering it, and exit
   --slots N           compute N jobs at once, each with its own engine process (default 1, at most 8).
+  --credit-name NAME  public name to credit this worker's games under (optional; 2 to 32 letters, digits, spaces, . _ -).
                       One worker to the server however many slots it has. Match it to your CPU cores, and mind the memory:
                       each slot holds its engines' hash (a game needs two engines).
   --max-threads N     let one search use up to N threads (default 1, at most 8). Only experiments that ask for more will use it.
@@ -51,7 +52,7 @@ async function adminCookie(origin: string, secret: string): Promise<string> {
 }
 
 async function main() {
-  const { values } = parseArgs({ options: { server: { type: 'string' }, native: { type: 'string', multiple: true }, hash: { type: 'string' }, 'approve-build': { type: 'string' }, drain: { type: 'boolean' }, 'max-jobs': { type: 'string' }, slots: { type: 'string' }, 'max-threads': { type: 'string' }, 'max-hash': { type: 'string' }, 'no-confine': { type: 'boolean' }, 'require-confinement': { type: 'boolean' }, engines: { type: 'string' }, help: { type: 'boolean' } } });
+  const { values } = parseArgs({ options: { server: { type: 'string' }, native: { type: 'string', multiple: true }, hash: { type: 'string' }, 'approve-build': { type: 'string' }, drain: { type: 'boolean' }, 'max-jobs': { type: 'string' }, slots: { type: 'string' }, 'max-threads': { type: 'string' }, 'max-hash': { type: 'string' }, 'credit-name': { type: 'string' }, 'no-confine': { type: 'boolean' }, 'require-confinement': { type: 'boolean' }, engines: { type: 'string' }, help: { type: 'boolean' } } });
   if (values.hash) {
     const b = await readBinary(values.hash, false).catch(e => fail(e.message));
     console.log(JSON.stringify({ path: 'engine', role: 'binary', sizeBytes: b.sizeBytes, sha256: b.sha256 }, null, 2));
@@ -149,6 +150,7 @@ async function main() {
   };
   const totals = await runContributor({
     server: url.origin, kind: 'desktop', buildIds: runnable.map(b => b.id).slice(0, 20),
+    ...(values['credit-name'] ? { creditName: values['credit-name'] } : {}),
     // A native build runs only from the local file whose hash it names; anything else goes through the shipped-engine check.
     loadEngine: build => {
       const bin = nativeBuilds.get(build.id);

@@ -299,6 +299,47 @@ UPDATE schema_meta SET version = 6;
 
 Differences from the plan: no stored `verification` column (the one check UCRN can make, a hash match with a registered file, is computed when read); `redistributable` has no default; a link is allowed only when redistributable (a CHECK); a version may point at a dataset; versions can be withdrawn; `UNIQUE (kind, name)` on resources; `compatibility` is plain text.
 
+## Migration 0007: worker slots (milestone 11, built)
+
+See `migrations/0007_slots.sql`: a worker may hold as many open leases as the slots it registered, enforced by a trigger.
+
+## Migration 0008: breakthroughs (milestone 12, built; copy of `migrations/0008_breakthroughs.sql`)
+
+```sql
+-- Milestone 12: two-stage tests (screening, then an automatic confirmation at a larger budget) and credit for what they find.
+-- A breakthrough is written only by the server, when the confirmation match's sequential test accepts H1. Nothing here is
+-- editable through the API; a wrong row would have to be withdrawn by an administrator, not changed.
+
+-- An optional, public, unverified name a contributor types when starting. NULL means anonymous.
+ALTER TABLE workers ADD COLUMN credit_name TEXT CHECK (credit_name IS NULL OR length(credit_name) BETWEEN 2 AND 32);
+
+CREATE TABLE breakthroughs (
+  id TEXT PRIMARY KEY,
+  screening_id TEXT NOT NULL REFERENCES experiments(id),
+  confirmation_id TEXT NOT NULL UNIQUE REFERENCES experiments(id),
+  candidate_build_id TEXT NOT NULL REFERENCES engine_builds(id),
+  base_build_id TEXT NOT NULL REFERENCES engine_builds(id),
+  author TEXT,
+  -- From the confirmation match only (its games are independent of the screening that selected the candidate).
+  -- NULL when too few distinct pairs for an estimate.
+  elo REAL, elo_low REAL, elo_high REAL,
+  pairs INTEGER NOT NULL CHECK (pairs > 0), games INTEGER NOT NULL CHECK (games > 0),
+  created_at INTEGER NOT NULL);
+CREATE INDEX breakthroughs_recent ON breakthroughs(created_at);
+
+-- Accepted games each worker played in either stage of a breakthrough.
+CREATE TABLE breakthrough_credits (
+  breakthrough_id TEXT NOT NULL REFERENCES breakthroughs(id),
+  worker_id TEXT NOT NULL REFERENCES workers(id),
+  games INTEGER NOT NULL CHECK (games > 0),
+  PRIMARY KEY (breakthrough_id, worker_id));
+CREATE INDEX breakthrough_credits_worker ON breakthrough_credits(worker_id);
+
+UPDATE schema_meta SET version = 8;
+```
+
+Rows are written only by the server: a breakthrough when a confirmation match (an experiment whose config has `confirmationOf`) accepts H1, and its credits in the same batch from `games → results (accepted) → job_leases.worker_id`, over both the screening and the confirmation. There is no API to edit or delete them.
+
 ## Retention (proposed)
 
 Expired or stopped workers with no results: delete after 7 days. Rejected raw output: 30 days. Accepted results, games and analyses: kept. Review when the database passes 300 MB of the 500 MB free limit.

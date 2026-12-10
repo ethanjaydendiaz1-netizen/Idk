@@ -35,6 +35,12 @@ Server-side training backends, GPU workers, server-side self-play, release signi
 
 - M9 note: Leela via zerofish, network supplied by the operator. Exit test met in headless Chromium (`tests/e2e-lc0.mjs`) except production isolation, which needs a real deployment.
 
+## Milestone 12 (in progress): two-stage tests, breakthroughs, credit
+
+Built and tested locally, not deployed: `confirm` and `author` on match experiments; automatic confirmation at a larger budget when the sequential test accepts H1 (`src/api/breakthroughs.ts`, called once per decision from `stopIfDecided`); breakthroughs and per-worker credit (migration 0008); `GET /breakthroughs`, `GET /contributors`, `POST /workers/credit`; optional public credit name for browser and desktop workers; Contribute page sections. Tests: `tests/breakthroughs.test.ts`, `tests/e2e-breakthroughs.mjs`.
+
+**Not built:** accounts (credit names are unverified and per worker), monetary or any other material reward, submission of engine changes by visitors (changes enter only as administrator-approved builds), a third stage, automatic tuning of SPRT bounds.
+
 ## Milestone 11 (in progress): matches, SPRT, local training pipeline
 
 Built and tested, not yet deployed:
