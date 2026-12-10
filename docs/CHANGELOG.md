@@ -131,3 +131,18 @@ Experiments:
 - Running: `runs/experiments/finetune_C/`.
 
 All changes are additive. Defaults are unchanged.
+
+## PC-strength presets and population chunking
+New:
+- `learning/hardware.py` and `velocity hardware`: training presets by core count (population 96 -> 1536).
+- `learn2 --pc auto|laptop2|quad|desktop8|workstation16|server32`, plus `--chunks` and `--guided-k`.
+- `TrainConfig.chunks`: splits each track's population across worker processes, so a strong PC uses all its cores.
+  - The default of 1 is bit-identical to before.
+  - Results never depend on `workers`.
+  - Tests: `tests/test_hardware.py`.
+
+Changed:
+- `learn2 --popsize/--workers` default to None. When no `--pc` is given, they resolve to the old defaults (192, and the
+  CPU count capped at 8).
+
+Populations above 384 are untested until `runs/experiments/bigpop/` reports.

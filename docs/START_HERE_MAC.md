@@ -104,6 +104,26 @@ the 4-core cloud machine used for development (3 workers). A 2-core laptop shoul
 about 3 hours (an estimate, not a measurement on your Mac). Run it overnight, plugged in. **Do not train and play at the same time**: both need the CPU. Copy the
 resulting `policy.json` to Windows for step 5.
 
+### Stronger PC? Use a bigger population
+Training uses only the CPU (NumPy); a GPU does not help. On a PC with more cores, let the engine pick a preset:
+```
+python -m velocity hardware                  # shows the presets and which one your machine gets
+python -m velocity learn2 --pc auto --mode digital --reverse 8 --recover --exact-rotation --wall-fric 0.1,0.9 --schedule cosine --contact-w 4 --out runs/nn2/my_policy
+```
+| preset | cores | population | workers | chunks per track | evidence (simulator only) |
+|---|---|---|---|---|---|
+| laptop2 | 2 | 96 | 2 | 1 | baseline (recipe C) |
+| quad | 4 | 192 | 4 | 1 | faster than 96 on held-out tracks |
+| desktop8 | 8 | 384 | 8 | 2 | faster than 96 on held-out tracks |
+| workstation16 | 16 | 768 | 16 | 4 | being tested (`runs/experiments/bigpop/`) |
+| server32 | 32 | 1536 | 32 | 8 | untested extrapolation |
+
+Notes:
+- "Chunks" splits each track's population into parallel tasks, so more than 4 cores can work at once. It costs about
+  15% per core and changes the random noise streams, but never makes results depend on the worker count.
+- Any flag you give explicitly (`--popsize`, `--workers`, `--chunks`) overrides the preset.
+- `--wall-fric 0.1,0.9` is the wide wall-friction setting. It made harsh-wall laps faster in the efficiency test.
+
 ## The TMNF route (lighter game, original backend)
 Everything above has a TMNF equivalent: TMNF (Steam app 11020) + TMLoader + TMInterface 2.1 + Linesight's `Python_Link.as`
 plugin in `Documents\TMInterface\Plugins\`, launched with `/configstring="set custom_port 8478"`. Use the same commands

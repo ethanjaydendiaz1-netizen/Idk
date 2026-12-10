@@ -315,7 +315,14 @@ def cmd_learn2(a):
     sim_dt, hold = a.sim_dt or 0.02, a.hold or 1
     spec = PolicySpec(hidden=tuple(int(h) for h in a.hidden.split(",")), action_mode=a.mode, decision_dt=round(sim_dt * hold, 9),
                       features=a.features, symmetric=a.symmetric)
-    cfg = TrainConfig(spec=spec, generations=a.generations, popsize=a.popsize, tracks_per_gen=a.tracks_per_gen, workers=a.workers, seed=a.seed,
+    tier = None
+    if a.pc:                                          # PC-strength preset (velocity/learning/hardware.py); explicit flags still win
+        from .learning import hardware
+        tier = hardware.get(a.pc)
+    popsize = a.popsize if a.popsize is not None else (tier.popsize if tier else 192)
+    workers = a.workers if a.workers is not None else (tier.workers if tier else min(os.cpu_count() or 1, 8))
+    chunks = a.chunks if a.chunks is not None else (tier.chunks if tier else 1)
+    cfg = TrainConfig(spec=spec, generations=a.generations, popsize=popsize, tracks_per_gen=a.tracks_per_gen, workers=workers, seed=a.seed,
                       dr=DRConfig(enabled=not a.no_dr, wall_fric=tuple(float(v) for v in a.wall_fric.split(",")), wall_e=tuple(float(v) for v in a.wall_e.split(",")),
                                   delay_p=0.5 if a.delay_p is None else a.delay_p),
                       sigma=a.sigma, lr=a.lr, contact_w=a.contact_w, schedule=a.schedule, dt=sim_dt, hold=hold)
@@ -338,6 +345,12 @@ def cmd_learn2(a):
         log("exact rotation on: no Euler speed gain while yawing (recommended for new training)")
     cfg.recover = a.recover
     cfg.hard_replay = a.hard_replay
+    cfg.chunks, cfg.guided_k = chunks, a.guided_k
+    if tier:
+        from .learning import hardware
+        e = hardware.estimate(tier, cfg.generations, cfg.tracks_per_gen, cfg.scenarios)
+        log(f"PC tier '{tier.key}': population {popsize}, {workers} workers, {chunks} chunk(s) per track ({tier.tested}); "
+            f"{e['laps']:,} laps, roughly {e['hours_est']:.1f} h on {e['cores_used']} cores (estimate)")
     cfg.track_gen = a.tracks or ("v3" if a.features == "v3" else "v2")
     if a.recover:
         log("stuck recovery (velocity.learning.recovery) is in the training loop")
@@ -647,12 +660,17 @@ def main(argv=None):
     s = sub.add_parser("learn"); s.add_argument("--train", default="random:100-105"); s.add_argument("--val", default="random:200-202"); s.add_argument("--out", default="runs/nn_policy")
     s.add_argument("--generations", type=int, default=120); s.add_argument("--popsize", type=int, default=48); s.add_argument("--seed", type=int, default=1); s.set_defaults(f=cmd_learn)
     s = sub.add_parser("learn-eval"); s.add_argument("policy"); s.add_argument("--test", default="random:300-304,tech"); s.add_argument("--tune-generations", type=int, default=12); s.set_defaults(f=cmd_learn_eval)
+    s = sub.add_parser("hardware", help="training presets by PC strength (bigger populations for stronger PCs)"); s.add_argument("--generations", type=int, default=300)
+    s.set_defaults(f=lambda a: print(__import__("velocity.learning.hardware", fromlist=["table"]).table(a.generations)))
     s = sub.add_parser("deploy-check"); s.add_argument("policy"); s.add_argument("--test", default="random:300-301,tech"); s.set_defaults(f=cmd_deploy_check)
     s = sub.add_parser("airtime"); s.add_argument("--generations", type=int, default=15); s.set_defaults(f=cmd_airtime)
     s = sub.add_parser("calibrate"); s.add_argument("--generations", type=int, default=40); s.set_defaults(f=cmd_calibrate)
     s = sub.add_parser("learn2", help="robust v2 neural-network training (see docs/LEARNING.md)"); s.add_argument("--out", default="runs/nn2_policy")
     s.add_argument("--mode", choices=["analog", "digital"], default="digital"); s.add_argument("--generations", type=int, default=300)
-    s.add_argument("--popsize", type=int, default=192, help="ES population (antithetic pairs); bigger = better gradient, slower"); s.add_argument("--tracks-per-gen", type=int, default=4); s.add_argument("--workers", type=int, default=min(os.cpu_count() or 1, 8), help="worker processes (default: CPU count, max 8; on a 2-core Mac this is 2)")
+    s.add_argument("--popsize", type=int, default=None, help="ES population (antithetic pairs); bigger = better gradient, slower (default 192, or the --pc tier's)"); s.add_argument("--tracks-per-gen", type=int, default=4); s.add_argument("--workers", type=int, default=None, help="worker processes (default: CPU count, max 8, or the --pc tier's; on a 2-core Mac this is 2)")
+    s.add_argument("--pc", default=None, help="PC-strength preset: auto, laptop2, quad, desktop8, workstation16, server32 (sets population, workers, chunks; see `velocity hardware`)")
+    s.add_argument("--chunks", type=int, default=None, help="split each track's population into this many parallel tasks (lets more than 4 cores work)")
+    s.add_argument("--guided-k", type=int, default=0, help="guided ES subspace size (0 = off; no gain shown in the A/B)")
     s.add_argument("--seed", type=int, default=0); s.add_argument("--hidden", default="64,64"); s.add_argument("--no-dr", action="store_true")
     s.add_argument("--sigma", type=float, default=0.05); s.add_argument("--lr", type=float, default=0.02)
     s.add_argument("--wall-fric", default="0.1,0.5", help="training wall-friction range (recipe B: 0.3,0.9)"); s.add_argument("--wall-e", default="0,0", help="wall bounce range (recipe B: 0,0.3)")

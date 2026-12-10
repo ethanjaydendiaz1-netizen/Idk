@@ -90,6 +90,9 @@ class TrainConfig:
     guided_k: int = 0                        # guided ES (Maheswaranathan et al. 2019): perturbations are drawn partly from the subspace
                                              # spanned by the last k gradient estimates; 0 = off (plain isotropic OpenAI-ES)
     guided_alpha: float = 0.5                # share of perturbation variance kept isotropic (the rest goes to the gradient subspace)
+    chunks: int = 1                          # split each track's population into this many worker tasks, so more than
+                                             # tracks_per_gen cores can be used (strong PCs). Results depend on `chunks`
+                                             # (obs-noise streams are per task) but never on `workers`; 1 = previous behaviour
 
     def to_dict(self):
         d = asdict(self); d["spec"] = self.spec.to_dict()
@@ -320,8 +323,16 @@ def train_es2(cfg: TrainConfig, theta0=None, checkpoint=None, log=print):
                 scen = Scenarios.make(cfg.scenarios, seed=int(rng.integers(1 << 30)))
                 hw = float(np.mean(track_for(key)[1].halfw))           # computed in the parent: results do not depend on `workers`
                 d = cfg.dr.sample(cfg.scenarios, rng, hw)
-                tasks.append((cand, key, spec.to_dict(), scen, d, dict(kw, noise_seed=int(rng.integers(1 << 30)))))
+                ns = int(rng.integers(1 << 30))
+                if cfg.chunks <= 1:
+                    tasks.append((cand, key, spec.to_dict(), scen, d, dict(kw, noise_seed=ns)))
+                else:
+                    for c, part in enumerate(np.array_split(cand, cfg.chunks)):
+                        tasks.append((part, key, spec.to_dict(), scen, d, dict(kw, noise_seed=ns + c)))
             results = list(pool.map(_task, tasks)) if pool else [_task(t) for t in tasks]
+            if cfg.chunks > 1:                                         # reassemble each track's population from its chunks
+                results = [{k: np.concatenate([r[k] for r in results[i:i + cfg.chunks]], 0) for k in results[i]}
+                           for i in range(0, len(results), cfg.chunks)]
             ranks = np.mean([centred_ranks(r["fitness"].mean(1)) for r in results], 0)       # per-track ranks: hard tracks don't dominate
             grad = (ranks @ eps) / (len(eps) * sigma)
             theta = theta * (1 - cfg.weight_decay) + _adam(adam, grad, lr)
