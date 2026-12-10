@@ -78,13 +78,18 @@ export function splitSpec(spec: string): [string, string] {
   return i < 0 ? [spec, ''] : [spec.slice(0, i), spec.slice(i + 1)];
 }
 
+// One exit listener for every engine process, rather than one each: a league keeps several engines per slot alive at once.
+const live = new Set<() => void>();
+let exitHook = false;
+
 /** A UCI transport over a child process's standard streams, with an empty environment. */
 export function spawnTransport(program: string, args: string[]): Transport {
   const child = spawn(program, args, { env: {}, stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true });
   let tail = '', closing = false;
   child.stderr.on('data', d => { tail = (tail + d).slice(-400); });
   const kill = () => { child.kill('SIGKILL'); };
-  process.once('exit', kill);
+  live.add(kill);
+  if (!exitHook) { exitHook = true; process.once('exit', () => { for (const k of live) k(); }); }
   return {
     post: command => { child.stdin.write(`${command}\n`); },
     listen(onLine, onFail) {
@@ -93,6 +98,6 @@ export function spawnTransport(program: string, args: string[]): Transport {
       child.on('error', e => onFail(`The engine could not start: ${e.message}`));
       child.on('close', (code, signal) => { if (!closing) onFail(`The engine process ended (${signal ?? code}). ${tail.trim()}`); });
     },
-    terminate: () => { closing = true; process.removeListener('exit', kill); kill(); },
+    terminate: () => { closing = true; live.delete(kill); kill(); },
   };
 }

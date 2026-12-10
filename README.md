@@ -126,7 +126,7 @@ Fixed-node, single-thread games usually repeat move for move, so playing more ga
 
 **Improve an engine: fork, test, send upstream (milestone 12c).** The Contribute page shows each engine's *main line*: for Stockfish, a commit of `official-stockfish/Stockfish` master that an administrator sets (with its bench), with links to fork it and to download that exact commit as a zip. This site does not host a fork of its own: each contributor forks the official repository. They change only files under `src` (`.cpp`/`.h`), build, put `Bench: N` in the commit message, push and submit the commit with its bench. The first change from a fork owner waits for a **reviewer** (an administrator hands out reviewer tokens in Settings); once a reviewer trusts that owner, later changes are tested at once. The test is automatic and strict by default (`PATCH_POLICY`, JSON): time per move 250 ms, SPRT [0, 5] Elo, α = 0.025 and β = 0.05 per stage, up to 2,000 games, then a confirmation 4× longer; both must pass. No single worker may play more than 34% of a stage's games. Each fork owner may have at most 3 changes waiting or under test, the same commit cannot be submitted twice, and the owner can pause all submissions. **If you run this site, read [docs/OWNER_GUIDE.md](docs/OWNER_GUIDE.md)**: what to do after a change passes, and what to do in a flood. It is played only by **desktop workers started with `--community-patches`**, which fetch both commits, refuse any diff touching anything but ordinary `src/*.cpp|h` files, fetch named networks only from the official Stockfish addresses checked against their hash names, build with `make build` and check `bench` — all inside a bubblewrap sandbox with no network, no home folder and read-only system folders (Linux only). Browsers never run submitted code. A change that passes gets a button to open a pull request upstream; once the author links it, the server checks it (a GitHub token in `GITHUB_TOKEN` raises the rate limit) and when it is merged the proposal is marked accepted, the author is rewarded and the main line moves to the merge commit. Passing here is not fishtest and does not get anything into Stockfish: only the Stockfish maintainers decide that.
 
-**Rewards and shop (milestone 12c).** Points belong to an anonymous **reward key** kept in the browser (Rewards page; `--reward-key` for the desktop worker); the server stores only its hash. 1 point per accepted result (at most 300 a day), 200 when a change passes both stages, 2,000 when it is merged upstream. Points buy looks for this site only — boards, piece sets, board mods (coordinates, rounded corners, shadows) and a supporter badge — and have no money value. Results can be faked by a hostile worker (see the security model), which is why result points are capped and buy nothing but cosmetics.
+**Rewards and shop (milestone 12c).** Points belong to an anonymous **reward key** kept in the browser (Rewards page; `--reward-key` for the desktop worker); the server stores only its hash. 1 point per accepted result (at most 300 a day), **2,500 when a change passes both stages, 15,000 when it is merged upstream** (raised from 200 and 2,000: improving an engine is the hardest thing to do here). Points buy looks for this site only — boards, piece sets, board mods (coordinates, rounded corners, shadows) and a supporter badge — and have no money value. Results can be faked by a hostile worker (see the security model), which is why result points are capped and buy nothing but cosmetics.
 
 ## Compare two engines (disagreement lab)
 
@@ -209,8 +209,8 @@ The shop sells:
 
 ### Luxury boards, piece finishes and ranks
 
-- **Boards.** Book diagram, Maple and walnut, Tooled leather, Rosewood and maple, Carrara marble, Malachite and onyx, and Lapis lazuli have real-looking materials. The textures are drawn by this project with SVG noise filters (`src/web/looks/`) and built into the stylesheet, so no image is downloaded from anywhere.
-- **Piece finishes.** Rose gold, Jade and Sapphire recolour drawn piece sets, and the plain pieces too. You wear one finish at a time.
+- **Boards (51).** Filed by category in the shop: Classic, Royal, Wood, Stone & marble, Gemstone, Cloth, leather & paper, Colour & pattern, Earned. Most have real-looking materials (ebony, zebrawood, travertine, verde marble, terrazzo, amethyst, turquoise, tiger's eye, obsidian, baize, denim, washi paper, …). The textures are drawn by this project with SVG noise filters (`scripts/gen-looks.mjs` writes `src/web/looks/`) and built into the stylesheet, so no image is downloaded from anywhere.
+- **Piece finishes (26).** A separate purchase from boards and piece sets, in their own shop section and categories: Metals (bronze, copper, brass, platinum, gunmetal, titanium, …), Gems (emerald, amethyst, topaz, pearl, opal, …), Stone & glass (marble, frosted, smoked, porcelain) and Glow (neon, ember, frost, shadow, holographic). They recolour drawn piece sets and the plain pieces too. You wear one finish at a time, with any board and set.
 - **Ranks.** Every point you earn counts, and spending never lowers your rank. Results earn at most 300 a day, so the top ranks take months of contributing, or changes that pass the test.
 
 | Rank | Points earned | Shop discount | Unlocks (never sold) |
@@ -221,7 +221,11 @@ The shop sells:
 | Platinum | 20,000 | 20% | Royal aura (a glow behind both kings) |
 | Grandmaster | 75,000 | 25% | Grandmaster's hall board (also with the Upstream contributor badge) |
 
-The Patch author badge unlocks the Ruby finish. The 3D board on the Play page is still there for anyone who owns the 3D table, but no 3D models are planned.
+The Patch author badge unlocks the Ruby finish.
+
+### Rated online games
+
+When you create an online game on the Play page with a clock and a reward key, you can put points on it: 10, 25, 50 or 100 each. Both players stake the same amount when the second one joins (each needs the points). The winner takes both stakes; a draw, or a game aborted before both sides moved, gives each stake back. It is settled once per game on the server, which checked every move. Stakes move points between players, so they never count toward rank. Games against the computer carry no points: they are played in your browser, and the server cannot tell who made the moves. The 3D board on the Play page is still there for anyone who owns the 3D table, but no 3D models are planned.
 
 ### Add real textures and more piece sets (owner, on your own computer)
 

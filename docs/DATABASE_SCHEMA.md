@@ -462,6 +462,10 @@ CREATE INDEX play_games_updated ON play_games(status, updated_at);
 UPDATE schema_meta SET version = 10;
 ```
 
+## Migration 0011: rated online games (built; see `migrations/0011_stakes.sql`)
+
+`reward_ledger` is rebuilt (rows copied) so its `kind` check also allows `game_stake` (negative, when the second player joins), `game_payout` (`2 × stake` to the winner) and `game_refund` (a stake back after a draw or abort); the `UNIQUE (account_id, kind, ref)` with the game id as `ref` makes each happen at most once. `play_games` gains `stake INTEGER NOT NULL DEFAULT 0 CHECK (stake >= 0)`, `white_account` and `black_account` (references to `reward_accounts`), `settled INTEGER NOT NULL DEFAULT 0`, and the partial index `play_games_unsettled ON play_games(settled, status) WHERE stake > 0`. Schema version 11.
+
 ## Retention (proposed)
 
 Expired or stopped workers with no results: delete after 7 days. Rejected raw output: 30 days. Accepted results, games and analyses: kept. Review when the database passes 300 MB of the 500 MB free limit.

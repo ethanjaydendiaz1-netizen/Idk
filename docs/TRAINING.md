@@ -44,6 +44,14 @@ All are subcommands of `node dist/ucrn-train.mjs` (built by `npm run build`). `n
 - Every game is validated (`validateGame`: legal moves, hash, result derived from the moves) before it is written, and again when read. Games are appended one line at a time; an interrupted run resumes and skips games already present. A torn last line is reported and skipped.
 - Optional adjudication (`--adjudicate`): win when both sides' scores stay beyond 1000 cp for 4 moves each, draw when within 10 cp for 8 moves after ply 80. Adjudicated games are marked as such, and validation checks the game was still in progress.
 
+### Leagues
+
+`league --engines SPEC,SPEC[,…] --out games.jsonl [--gauntlet] [--limit nodes:N] [--pairs N] [--seed S] [--random-plies K] [--slots N] [--adjudicate] [--report FILE]` plays several engines or models against each other in **one** pool: round robin (every pairing) or `--gauntlet` (the first engine against each of the others, to test one candidate against a field). Every pairing plays the same seeded openings, paired with colours swapped; pairs are scheduled pair 0 of every pairing, then pair 1, … so the table is fair if you stop early, and all cores stay busy until the last game instead of between matches. Same game records, validation and resume as `match` (each pairing is its own run in the file). It prints points per engine, each pairing's paired score and Elo interval (the same statistics as `match`), and one Bradley–Terry rating per engine fitted to all games, relative to the first engine. Ratings hold only for those engines, that limit and those openings; an engine that won or lost every game has none. Adjudication is off unless you ask. `src/train/league.ts`, tests in `tests/league.test.ts`.
+
+### Student engine speed
+
+The student engine searches on its own board (`src/mini/board.ts`): legal moves in exactly chessops' order, make and unmake in place, and an incrementally updated hash. Its search visits the same nodes and returns the same moves, scores and depths as before (same fingerprint over the 28 bench positions; 32 of 32 self-play games identical), about 3.7× faster per node and 3× more self-play games per minute (see `docs/research/LOG.md`). `tests/mini-board.test.ts` checks perft counts on six standard positions, and the move order, positions and hashes against chessops over 150 random games.
+
 - **Self-play of one engine against itself at equal fixed nodes repeats every game:** with a deterministic engine, the colour-swapped game of a pair is the same game (measured: 300 of 300 pairs). Half the games then add nothing; `match` prints a warning. Use different node limits, two different models, or accept the cost.
 
 ### Extraction

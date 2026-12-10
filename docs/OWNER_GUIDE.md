@@ -98,7 +98,9 @@ You do not need to delete anything. Rejected and failed proposals stay as a reco
 
 Ranks, discounts and earned items are in `src/shared/rewards.ts` (`RANKS` and the items with `unlock`).
 - You can change thresholds or discounts at any time. Ranks are worked out from points when they are asked for, so nothing in the database needs changing.
-- Never rename an item id: owned items are stored by id.
+- Never rename an item id: owned items are stored by id. The piece finishes keep their old `mod-finish-*` ids although they are now their own kind (`finish`).
+- Points for engine changes are `PATCH_PASSED_POINTS` (2,500) and `UPSTREAM_ACCEPTED_POINTS` (15,000). Changing them affects only awards made afterwards.
+- Rated online games (stakes of 10–100 points) only move points between players and never count toward rank. If you want them off, take the stake choice out of the Play page and refuse `stake` > 0 in `playCreateInput`; games already staked still settle.
 - Never turn an earned item into a sold one or back. Accounts that already own it keep it either way, but the rule you announced would change.
 - If you raise a threshold, some people's rank drops. Tell them first.
 

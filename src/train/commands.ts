@@ -16,6 +16,7 @@ import { movesHashOf, validateGame, type GameRecord } from './games.ts';
 interface ServerGame { gameNo: number; pairNo: number; whiteSlot: 0 | 1; opening: string | null; startFen: string; openingPlies: number; moves: string; result: GameRecord['result']; termination: GameRecord['termination'] }
 import { EngineFactory } from './engines.ts';
 import { bench } from './bench.ts';
+import { runLeague } from './league.ts';
 
 export interface Command { help: string; run(args: string[]): Promise<void> }
 
@@ -166,6 +167,35 @@ export const commands: Record<string, Command> = {
       if (accepted && stages.length > 1) reason = `Both stages accepted H1. ${reason}`;
       reg.record({ candidate: v.candidate, champion: r.champion, accepted, verdict, reason, report: reports.join(',') });
       console.log(`${accepted ? 'ACCEPTED' : 'REJECTED'}: ${reason}`);
+    },
+  },
+  league: {
+    help: '--engines SPEC,SPEC[,..] --out games.jsonl [--gauntlet] [--limit nodes:10000] [--pairs 20] [--seed 1] [--random-plies 0]\n'
+      + '            [--slots N] [--adjudicate] [--report FILE] [--run NAME]   every pairing in one pool; standings, pairwise Elo, ratings',
+    async run(args) {
+      const { values: v } = parseArgs({ args, options: {
+        engines: { type: 'string' }, out: { type: 'string' }, gauntlet: { type: 'boolean' }, limit: { type: 'string', default: 'nodes:10000' },
+        pairs: { type: 'string', default: '20' }, seed: { type: 'string', default: '1' }, 'random-plies': { type: 'string', default: '0' },
+        slots: { type: 'string' }, adjudicate: { type: 'boolean' }, report: { type: 'string' }, run: { type: 'string' }, hash: { type: 'string', default: '16' },
+      } });
+      if (!v.engines || !v.out) throw new Error('league needs --engines and --out.');
+      const engines = v.engines.split(',');
+      const lim = limit(v.limit);
+      const schedule = v.gauntlet ? 'gauntlet' as const : 'round-robin' as const;
+      const r = await runLeague({
+        run: v.run ?? `league|${engines.join(',')}|${JSON.stringify(lim)}|${v.seed}|${v['random-plies']}`,
+        engines, schedule, limit: lim, pairs: Number(v.pairs), seed: Number(v.seed), randomPlies: Number(v['random-plies']),
+        slots: v.slots ? Number(v.slots) : undefined, options: [['Threads', 1], ['Hash', Number(v.hash)]], out: v.out,
+        adjudication: v.adjudicate ? { winCp: 1000, winMoves: 4, drawCp: 10, drawMoves: 8, drawAfter: 80 } : null,
+      }, { log: say });
+      console.log(`${r.games} games (${r.newGames} new, ${r.gamesPerMinute.toFixed(1)}/min${r.adjudicated ? `, ${r.adjudicated} adjudicated` : ''})`);
+      const w = Math.max(8, ...engines.map(e => e.length)) + 2;
+      console.log('Engine'.padEnd(w) + 'Games   +    =    -   Points  Rating');
+      for (const s of r.standings) console.log(`${s.engine.padEnd(w)}${String(s.games).padStart(5)} ${String(s.wins).padStart(4)} ${String(s.draws).padStart(4)} ${String(s.losses).padStart(4)} ${s.points.toFixed(1).padStart(8)}  ${s.rating === null ? '   -' : s.rating.toFixed(0).padStart(5)}`);
+      for (const p of r.pairings) console.log(`${p.a} v ${p.b}: score ${p.stats.all.score?.toFixed(3) ?? '-'}, ${p.stats.elo ? `Elo ${p.stats.elo.value.toFixed(0)} [${p.stats.elo.low?.toFixed(0)}, ${p.stats.elo.high?.toFixed(0)}]` : p.stats.eloNote}`);
+      console.log(r.ratingNote);
+      if (r.failures.length) console.log(`${r.failures.length} pairs failed: ${r.failures.map(f => f.error).join('; ')}`);
+      if (v.report) json(v.report, r);
     },
   },
   bench: {
