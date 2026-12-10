@@ -1,0 +1,86 @@
+{
+ "world": "cut",
+ "environment": "sim",
+ "category": "glitchless (map geometry + normal driving inputs)",
+ "reference": {
+  "ids": [],
+  "lap_median": 21.07091136175893,
+  "finish_rate": 1.0,
+  "times": [
+   21.346278579224172,
+   20.918072199404467,
+   21.07888669340975,
+   21.282058537040385,
+   21.06293603010811,
+   20.9084984061322,
+   21.252539177528316,
+   20.480093248600713
+  ],
+  "parent": null,
+  "refined": 20.820986765187612,
+  "policy_lap_nominal": 21.346278579224172,
+  "verdict": ""
+ },
+ "candidates": [
+  {
+   "id": "seg1:area1",
+   "segment": 1,
+   "kind": "offroad",
+   "area_cells": 616,
+   "geometric_m": 219.1575136891713,
+   "reference_geometric_m": 513.0991837969763,
+   "min_halfwidth": 1.4142135381698608,
+   "optimistic_s": 5.921534088488411,
+   "status": "driven",
+   "reason": "",
+   "segment_time": null,
+   "reference_segment_time": null,
+   "gain_s": null,
+   "p_value": null,
+   "finish_rate": 1.0,
+   "category": "route"
+  }
+ ],
+ "chains_ranked": [
+  {
+   "ids": [
+    "seg1:area1"
+   ],
+   "lap_median": 16.708080349687243,
+   "finish_rate": 1.0,
+   "times": [
+    15.401381778905085,
+    15.432242430025191,
+    19.782394159728213,
+    16.737801194846657,
+    16.678359504527833,
+    19.351610669322888,
+    19.412251931333795,
+    16.642187419452924
+   ],
+   "parent": [],
+   "refined": 15.24602288523506,
+   "policy_lap_nominal": 15.401381778905085,
+   "verdict": "faster than optimised reference"
+  }
+ ],
+ "decisions": [
+  "stop at depth 1: no extension improves any chain",
+  "accept seg1:area1: refined 15.246s beats refined reference 20.821s"
+ ],
+ "choice": "chain",
+ "chosen_ids": [
+  "seg1:area1"
+ ],
+ "chosen_refined_lap": 15.24602288523506,
+ "policy_scenarios_check": {
+  "verdict": "A_faster",
+  "median_gain_s": 4.3628310120716876,
+  "p_value": 0.0004695528495585953
+ },
+ "refine_start": {
+  "reference": "nominal",
+  "seg1:area1": "nominal"
+ },
+ "note": "refined laps are one deterministic input sequence (nominal start); policy laps are medians over S scenarios"
+}

@@ -1,0 +1,16 @@
+reference road: policy lap median 21.07s (finish 100%)
+1 shortcut candidate(s) survive pruning; 0 pruned with reasons
+  seg1:area1: lap 16.71s (-4.36s vs road, finish 100%)
+reference road refined: 21.346s -> 20.821s
+chain seg1:area1 refined: 15.401s -> 15.246s (reference 20.821s)
+
+cut [glitchless (map geometry + normal driving inputs)] choice: chain seg1:area1 -> refined lap 15.246s (simulator)
+  * stop at depth 1: no extension improves any chain
+  * accept seg1:area1: refined 15.246s beats refined reference 20.821s
+wrote runs/route_chain/route_chain_cut.json
+reference road: policy lap median 28.13s (finish 100%)
+2 shortcut candidate(s) survive pruning; 1 pruned with reasons
+  seg0:area2: lap 27.05s (-1.08s vs road, finish 100%)
+  seg3:area3: lap 24.03s (-4.11s vs road, finish 100%)
+depth 2: best chain seg0:area2+seg3:area3 23.87s
+reference road refined: 26.454s -> 25.473s
