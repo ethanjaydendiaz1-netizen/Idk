@@ -1,0 +1,33 @@
+// The reward key and the looks it has equipped, kept in this browser. The key is the only proof of a reward account: it is
+// stored in localStorage (so it survives closing the tab) and sent only to this site, as a bearer token.
+import { useSyncExternalStore } from 'react';
+import { DEFAULT_EQUIPPED, newRewardKey, REWARD_KEY, type Equipped } from '../shared/rewards.ts';
+
+const KEY = 'ucrn-reward-key', LOOKS = 'ucrn-equipped';
+const listeners = new Set<() => void>();
+const read = <T,>(name: string, fallback: T): T => { try { const v = localStorage.getItem(name); return v ? JSON.parse(v) as T : fallback; } catch { return fallback; } };
+let snapshot = { key: read<string | null>(KEY, null), equipped: read<Equipped>(LOOKS, DEFAULT_EQUIPPED) };
+function write(next: Partial<typeof snapshot>) {
+  snapshot = { ...snapshot, ...next };
+  try {
+    if (snapshot.key) localStorage.setItem(KEY, JSON.stringify(snapshot.key)); else localStorage.removeItem(KEY);
+    localStorage.setItem(LOOKS, JSON.stringify(snapshot.equipped));
+  } catch { /* storage off: the key lasts for this page only */ }
+  for (const l of listeners) l();
+}
+addEventListener('storage', () => { snapshot = { key: read(KEY, null), equipped: read(LOOKS, DEFAULT_EQUIPPED) }; for (const l of listeners) l(); });
+
+export const rewardKey = () => snapshot.key;
+export const useCosmetics = () => useSyncExternalStore(l => { listeners.add(l); return () => listeners.delete(l); }, () => snapshot);
+export const createKey = () => write({ key: newRewardKey() });
+/** Uses a key from another browser or a backup. Returns false if it is not a reward key. */
+export function useKey(key: string): boolean {
+  if (!REWARD_KEY.test(key.trim())) return false;
+  write({ key: key.trim(), equipped: DEFAULT_EQUIPPED });
+  return true;
+}
+export const forgetKey = () => write({ key: null, equipped: DEFAULT_EQUIPPED });
+export const setEquipped = (equipped: Equipped) => write({ equipped });
+
+/** Class names for a board with the equipped looks. */
+export const boardClass = (e: Equipped) => [`look-${e.board}`, `look-${e.pieces}`, ...e.mods.map(m => `look-${m}`)].join(' ');

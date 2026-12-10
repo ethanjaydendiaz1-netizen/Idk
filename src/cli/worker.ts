@@ -1,13 +1,16 @@
 // Command-line worker. Computes jobs for one UCRN server on this machine, with the shipped engines and with native engine binaries you point it at.
-import { existsSync } from 'node:fs';
-import { dirname, resolve } from 'node:path';
+import { existsSync, mkdirSync, readFileSync } from 'node:fs';
+import { homedir } from 'node:os';
+import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { runContributor, type WorkerEvent } from '../engine/contributor.ts';
 import { selfTest } from '../engine/selftest.ts';
 import { matchPackage } from '../shared/release.ts';
 import { DEFAULT_RESOURCES, RESOURCE_MAX } from '../shared/resources.ts';
-import { detectConfinement, NO_CONFINEMENT } from './confine.ts';
+import { detectConfinement, detectSandbox, findOnPath, NO_CONFINEMENT, type Sandbox } from './confine.ts';
+import { inspectProgram } from './native-engine.ts';
+import { buildPatch, type PatchSource } from './patch-build.ts';
 import { loadNodeEngine } from './node-engine.ts';
 import { matches, NATIVE_OPTIONS, readBinary, startNative, type LocalBinary, type RegisteredNative } from './native-engine.ts';
 
@@ -21,6 +24,14 @@ const HELP = `UCRN command-line worker
   --hash FILE         print the SHA-256 and size of a file, for registering it, and exit
   --slots N           compute N jobs at once, each with its own engine process (default 1, at most 8).
   --credit-name NAME  public name to credit this worker's games under (optional; 2 to 32 letters, digits, spaces, . _ -).
+  --reward-key KEY    your reward key from the site's Rewards page, so accepted results earn points (or set UCRN_REWARD_KEY).
+  --community-patches also test engine changes people submitted, built here from source (Linux, needs bubblewrap, git,
+                      make and a C++ compiler). Off unless you give this. A reviewer approved each fork's owner first; a patch may
+                      change only C++ files of the engine, and is built and run in a sandbox with no network and none of
+                      your files. It still uses your CPU, memory and disk, and a sandbox can have bugs.
+  --patch-cache DIR   where patch sources and builds are kept (default ~/.cache/ucrn-patches)
+  --patch-jobs N      compile jobs when building a patch (default 2)
+  --patch-arch ARCH   Stockfish ARCH to build for (default native)
                       One worker to the server however many slots it has. Match it to your CPU cores, and mind the memory:
                       each slot holds its engines' hash (a game needs two engines).
   --max-threads N     let one search use up to N threads (default 1, at most 8). Only experiments that ask for more will use it.
@@ -43,7 +54,7 @@ Ctrl+C stops the worker and returns the current job.`;
 const MAX_SLOTS = 8;
 function fail(message: string): never { console.error(message); process.exit(1); }
 
-interface BuildItem { id: string; status: string; engine: string; version: string; label: string; environment: string; native: RegisteredNative | null; runtime: { files: { path: string; sha256: string; sizeBytes: number }[] } | null }
+interface BuildItem { id: string; status: string; engine: string; version: string; label: string; environment: string; native: RegisteredNative | null; runtime: { files: { path: string; sha256: string; sizeBytes: number }[] } | null; source?: PatchSource | null }
 
 async function adminCookie(origin: string, secret: string): Promise<string> {
   const res = await fetch(`${origin}/api/admin/session`, { method: 'POST', headers: { 'content-type': 'application/json', origin }, body: JSON.stringify({ secret }) });
@@ -52,7 +63,7 @@ async function adminCookie(origin: string, secret: string): Promise<string> {
 }
 
 async function main() {
-  const { values } = parseArgs({ options: { server: { type: 'string' }, native: { type: 'string', multiple: true }, hash: { type: 'string' }, 'approve-build': { type: 'string' }, drain: { type: 'boolean' }, 'max-jobs': { type: 'string' }, slots: { type: 'string' }, 'max-threads': { type: 'string' }, 'max-hash': { type: 'string' }, 'credit-name': { type: 'string' }, 'no-confine': { type: 'boolean' }, 'require-confinement': { type: 'boolean' }, engines: { type: 'string' }, help: { type: 'boolean' } } });
+  const { values } = parseArgs({ options: { server: { type: 'string' }, native: { type: 'string', multiple: true }, hash: { type: 'string' }, 'approve-build': { type: 'string' }, drain: { type: 'boolean' }, 'max-jobs': { type: 'string' }, slots: { type: 'string' }, 'max-threads': { type: 'string' }, 'max-hash': { type: 'string' }, 'credit-name': { type: 'string' }, 'reward-key': { type: 'string' }, 'community-patches': { type: 'boolean' }, 'patch-cache': { type: 'string' }, 'patch-jobs': { type: 'string' }, 'patch-arch': { type: 'string' }, 'no-confine': { type: 'boolean' }, 'require-confinement': { type: 'boolean' }, engines: { type: 'string' }, help: { type: 'boolean' } } });
   if (values.hash) {
     const b = await readBinary(values.hash, false).catch(e => fail(e.message));
     console.log(JSON.stringify({ path: 'engine', role: 'binary', sizeBytes: b.sizeBytes, sha256: b.sha256 }, null, 2));
@@ -127,8 +138,40 @@ async function main() {
     return;
   }
 
+  const rewardKey = values['reward-key'] ?? process.env.UCRN_REWARD_KEY;
+  if (rewardKey && !/^ucrn_rk_[A-Za-z0-9_-]{43}$/.test(rewardKey)) fail('That is not a reward key. Copy it from the Rewards page of the site.');
+
+  // Community patches: only with the strong sandbox and the tools to build; otherwise refused outright, never run unconfined.
+  let sandbox: Sandbox | null = null;
+  const sourceBuilds = new Map<string, PatchSource>();
+  const built = new Map<string, Promise<string>>();
+  const learn = (list: BuildItem[]) => { for (const b of list) if (b.source && b.status === 'approved' && b.environment === 'native') sourceBuilds.set(b.id, b.source); };
+  const patchOptions = { cacheDir: resolve(values['patch-cache'] ?? join(process.env.XDG_CACHE_HOME ?? join(homedir(), '.cache'), 'ucrn-patches')),
+    jobs: whole('patch-jobs', values['patch-jobs'], 2, 1, 64), arch: values['patch-arch'] ?? 'native' };
+  if (values['patch-arch'] && !/^[A-Za-z0-9_-]{1,40}$/.test(values['patch-arch'])) fail('--patch-arch must be a Stockfish ARCH name, like x86-64-avx2 or native.');
+  if (values['community-patches']) {
+    const found = detectSandbox();
+    if (!found.sandbox) fail(`--community-patches needs a sandbox. ${found.unavailable}`);
+    for (const tool of ['git', 'make']) if (!findOnPath(tool)) fail(`--community-patches needs "${tool}" to build patches.`);
+    if (!findOnPath('c++') && !findOnPath('g++') && !findOnPath('clang++')) fail('--community-patches needs a C++ compiler (g++ or clang++).');
+    sandbox = found.sandbox;
+    mkdirSync(patchOptions.cacheDir, { recursive: true });
+    learn(items);
+    console.log(`Community patches: on. Built in ${patchOptions.cacheDir} and run with ${sandbox.protections.join(', ')}.`);
+  }
+  /** Builds a patch once, however many lanes ask; a failure is reported in the form the server recognises. */
+  async function patchEngine(id: string, src: PatchSource) {
+    if (!built.has(id)) built.set(id, buildPatch(src, { ...patchOptions, sandbox: sandbox!, log: line => console.log(`patch ${id}: ${line}`) }));
+    let exe: string;
+    try { exe = await built.get(id)!; }
+    catch (e) { throw new Error(`patch check failed (${id}): ${(e as Error).message}`); }
+    // Runs from the verified build folder, mounted read-only in the sandbox, so the program cannot change itself.
+    const bin = { path: exe, exe, sha256: '', sizeBytes: 0, kind: inspectProgram(readFileSync(exe).subarray(0, 64)), dispose() {} };
+    return startNative(bin, NATIVE_OPTIONS, { argv: sandbox!.wrap({ ro: [dirname(dirname(exe))], cwd: '/tmp' }), protections: sandbox!.protections });
+  }
+
   const shipped = existsSync(enginesDir) ? items.filter(b => b.status === 'approved' && b.runtime && matchPackage(b.runtime.files)?.cli) : [];
-  const runnable = [...shipped, ...items.filter(b => nativeBuilds.has(b.id))];
+  const runnable = [...shipped, ...items.filter(b => nativeBuilds.has(b.id)), ...items.filter(b => sourceBuilds.has(b.id))];
   if (!runnable.length) fail('That server has no approved build that this worker can run here. Nothing to do.');
   console.log(`Working for ${url.origin} with ${runnable.map(b => `${b.engine} ${b.version} (${b.label})`).join(', ')}${slots > 1 ? `, ${slots} jobs at once` : ''}${maxThreads > 1 || maxHashMb > DEFAULT_RESOURCES.hashMb ? `, up to ${maxThreads} thread(s) and ${maxHashMb} MB hash per search` : ''}. Press Ctrl+C to stop.`);
 
@@ -148,11 +191,20 @@ async function main() {
     problem: e => e.message,
     resting: e => `resting ${Math.round(e.waitMs / 1000)} s`,
   };
+  const refresh = sandbox ? setInterval(() => {
+    fetch(`${url.origin}/api/builds`).then(r => r.ok ? r.json() : null).then(d => d && learn((d as { items: BuildItem[] }).items)).catch(() => {});
+  }, 120_000) : null;
+  stop.signal.addEventListener('abort', () => { if (refresh) clearInterval(refresh); });
   const totals = await runContributor({
     server: url.origin, kind: 'desktop', buildIds: runnable.map(b => b.id).slice(0, 20),
     ...(values['credit-name'] ? { creditName: values['credit-name'] } : {}),
+    ...(rewardKey ? { rewardKey } : {}),
+    // New patches appear while the worker runs: the list of builds is read again every two minutes.
+    ...(sandbox ? { extraBuilds: () => [...sourceBuilds.keys()].reverse() } : {}),
     // A native build runs only from the local file whose hash it names; anything else goes through the shipped-engine check.
     loadEngine: build => {
+      const src = sourceBuilds.get(build.id);
+      if (src && sandbox) return patchEngine(build.id, src);
       const bin = nativeBuilds.get(build.id);
       if (bin) return startNative(bin, NATIVE_OPTIONS, confinement);
       return loadNodeEngine(build.files, enginesDir);
@@ -162,6 +214,7 @@ async function main() {
     signal: stop.signal, drain: values.drain, maxJobs,
     onEvent: e => { const line = say[e.type](e); if (line) console.log(line); },
   });
+  if (refresh) clearInterval(refresh);
   console.log(`Done. ${totals.accepted} accepted, ${totals.rejected} rejected.`);
   for (const bin of local) bin.dispose();
 }

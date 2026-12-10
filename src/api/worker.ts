@@ -7,6 +7,7 @@ import * as ds from './datasets.ts';
 import * as lib from './library.ts';
 import * as bt from './breakthroughs.ts';
 import * as pr from './proposals.ts';
+import * as rw from './rewards.ts';
 // Replaced at build time with the bundled interface, so deployment is a single file.
 import { APP_CSS, APP_HTML, APP_JS } from 'virtual:assets';
 
@@ -51,10 +52,24 @@ const routes: [method: string, path: RegExp, admin: boolean, handler: Handler][]
   ['GET', /^\/mainline$/, false, (_r, env) => pr.listMainline(env)],
   ['POST', /^\/mainline$/, true, (r, env) => pr.setMainline(r, env)],
   ['GET', /^\/proposals$/, false, (_r, env) => pr.listProposals(env)],
-  // Public write: checks Origin and an address rate limit itself, and stores text only.
-  ['POST', /^\/proposals$/, false, (r, env) => pr.submitProposal(r, env)],
-  ['POST', new RegExp(`^/proposals/${ID}/test$`), true, (r, env, _u, id) => pr.linkTest(r, env, id)],
-  ['POST', new RegExp(`^/proposals/${ID}/reject$`), true, (r, env, _u, id) => pr.rejectProposal(r, env, id)],
+  // Public writes: they check Origin and an address rate limit themselves, and store text only.
+  ['POST', /^\/proposals$/, false, (r, env) => pr.submitProposal(r, env, co.startExperiment)],
+  ['POST', new RegExp(`^/proposals/${ID}/upstream$`), false, (r, env, _u, id) => pr.linkUpstream(r, env, id)],
+  // Reviewer routes: a reviewer's bearer token, or the administrator's session, checked inside.
+  ['POST', new RegExp(`^/proposals/${ID}/approve$`), false, (r, env, _u, id) => pr.approveProposal(r, env, id, co.startExperiment)],
+  ['POST', new RegExp(`^/proposals/${ID}/reject$`), false, (r, env, _u, id) => pr.rejectProposal(r, env, id)],
+  ['POST', new RegExp(`^/proposals/${ID}/accept$`), false, (r, env, _u, id) => pr.acceptProposal(r, env, id)],
+  ['GET', /^\/trusted-owners$/, false, (_r, env) => pr.listTrusted(env)],
+  ['POST', /^\/trusted-owners\/revoke$/, false, (r, env) => pr.revokeOwner(r, env)],
+  ['POST', /^\/reviewers\/me$/, false, (r, env) => pr.reviewerMe(r, env)],
+  ['GET', /^\/reviewers$/, true, (_r, env) => pr.listReviewers(env)],
+  ['POST', /^\/reviewers$/, true, (r, env) => pr.createReviewer(r, env)],
+  ['POST', new RegExp(`^/reviewers/${ID}/revoke$`), true, (_r, env, _u, id) => pr.revokeReviewer(env, id)],
+  // Rewards: the reward key is a bearer token, checked inside.
+  ['GET', /^\/rewards\/catalog$/, false, async () => rw.catalog()],
+  ['POST', /^\/rewards\/me$/, false, (r, env) => rw.me(r, env)],
+  ['POST', /^\/rewards\/buy$/, false, (r, env) => rw.buy(r, env)],
+  ['POST', /^\/rewards\/equip$/, false, (r, env) => rw.equip(r, env)],
   ['GET', new RegExp(`^/jobs/${ID}(?:/status)?$`), false, (_r, env, _u, id) => co.getJob(env, id)],
   ['POST', new RegExp(`^/jobs/${ID}/cancel$`), true, (_r, env, _u, id) => co.cancelJob(env, id)],
   // Worker routes authenticate with bearer tokens inside the handlers (no cookies, so no CSRF surface).
@@ -88,6 +103,7 @@ const asset = (body: string, type: string) => new Response(body, { headers: { ..
 export default {
   async scheduled(_event: unknown, env: Env): Promise<void> {
     await co.scheduled(env);
+    await pr.sweep(env).catch(e => console.error(JSON.stringify({ event: 'proposals.sweep_failed', error: String(e) })));
   },
   async fetch(req: Request, env: Env): Promise<Response> {
     const url = new URL(req.url);

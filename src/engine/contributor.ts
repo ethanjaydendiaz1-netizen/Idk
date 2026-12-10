@@ -71,6 +71,10 @@ export interface ContributorOptions {
   drain?: boolean;
   /** Optional public name to credit this worker's games under. Sent only when registering a new worker. */
   creditName?: string;
+  /** Optional reward key: this worker's accepted results earn points for it. Sent only when registering. */
+  rewardKey?: string;
+  /** Builds that became available after starting (community patches), asked for before each claim. Builds that failed to load stay out. */
+  extraBuilds?(): string[];
   maxJobs?: number;
   fetch?: typeof fetch;
   /** Pausing stops the current search, returns that job and claims nothing until resumed. */
@@ -112,6 +116,7 @@ export async function runContributor(o: ContributorOptions): Promise<{ accepted:
   const http = o.fetch ?? ((input, init) => fetch(input, init));
   const base = `${o.server.replace(/\/+$/, '')}/api`;
   const supported = new Set(o.buildIds);
+  const refused = new Set<string>();
   const totals = { accepted: 0, rejected: 0 };
   const control = o.control ?? new PauseControl();
   const slots = Math.min(8, Math.max(1, Math.floor(o.slots ?? 1)));
@@ -145,7 +150,7 @@ export async function runContributor(o: ContributorOptions): Promise<{ accepted:
         if (me && me.expiresAt > Date.now()) { become(await call('/workers/renew', {})); return; }
         become(null);
         become(await call('/workers/register', { kind: o.kind, buildsSupported: [...supported], crossOriginIsolated: o.environment.crossOriginIsolated, threads: o.environment.threads,
-          slots, maxThreads: capacity.maxThreads, maxHashMb: capacity.maxHashMb, ...(o.creditName ? { creditName: o.creditName } : {}) }));
+          slots, maxThreads: capacity.maxThreads, maxHashMb: capacity.maxHashMb, ...(o.creditName ? { creditName: o.creditName } : {}), ...(o.rewardKey ? { rewardKey: o.rewardKey } : {}) }));
         emit({ type: 'registered', workerId: me!.workerId });
       } finally { registering = null; }
     })();
@@ -230,7 +235,7 @@ export async function runContributor(o: ContributorOptions): Promise<{ accepted:
           await release(job, lease, 'stopped');
           throw error; // the loop waits before claiming again
         }
-        supported.delete(failed.id);
+        supported.delete(failed.id); refused.add(failed.id);
         await release(job, lease, 'unsupported', (error as Error).message);
         return 0;
       }
@@ -294,7 +299,7 @@ export async function runContributor(o: ContributorOptions): Promise<{ accepted:
 
     async function run() {
       let idle = 0;
-      while (!signal.aborted && supported.size > 0 && reserved < maxJobs) {
+      while (!signal.aborted && (supported.size > 0 || o.extraBuilds) && reserved < maxJobs) {
         let counted = false;
         try {
           if (control.paused) { await sleep(3_600_000, signal, control); continue; }
@@ -308,6 +313,8 @@ export async function runContributor(o: ContributorOptions): Promise<{ accepted:
           if (control.paused) continue;
           if (reserved >= maxJobs) break;
           reserved++; counted = true;
+          for (const id of o.extraBuilds?.() ?? []) if (!refused.has(id) && supported.size < 20) supported.add(id);
+          if (!supported.size) { reserved--; counted = false; if (o.drain) break; await sleep(60_000, signal, control); continue; }
           const r = await call<{ job: Job | null; lease: Lease; retryAfterMs?: number }>('/workers/claim', { buildsSupported: [...supported], jobTypes: ['analysis', 'game', 'restricted'] });
           if (!r.job) {
             reserved--; counted = false;

@@ -4,11 +4,13 @@ import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { createRoot } from 'react-dom/client';
 import { api, Field, Loaded, useLoad } from './lib.tsx';
 import { Analyse } from './analyse.tsx';
+import { Rewards } from './rewards.tsx';
+import { Reviewers } from './reviewers.tsx';
 import { Contribute, ContributionBar } from './contribute.tsx';
 import { EngineDetail, Engines } from './engines.tsx';
 import { ExperimentDetail, Experiments, ExperimentTable, type Experiment } from './experiments.tsx';
 
-const NAV = [['', 'Overview'], ['engines', 'Engines'], ['analyse', 'Analyse'], ['experiments', 'Experiments'], ['datasets', 'Datasets'], ['library', 'Library'], ['contribute', 'Contribute'], ['docs', 'Documentation'], ['settings', 'Settings']] as const;
+const NAV = [['', 'Overview'], ['engines', 'Engines'], ['analyse', 'Analyse'], ['experiments', 'Experiments'], ['datasets', 'Datasets'], ['library', 'Library'], ['contribute', 'Contribute'], ['rewards', 'Rewards'], ['docs', 'Documentation'], ['settings', 'Settings']] as const;
 
 // The loop UCRN is meant to run, with what actually works in this release.
 const LOOP = [
@@ -78,6 +80,7 @@ function Settings({ session, refresh }: { session: Session; refresh: () => void 
         : session.admin ? <><p>You are signed in for up to 8 hours.</p><button onClick={async () => { try { await api('/admin/session', { method: 'DELETE' }); refresh(); } catch (x) { setError((x as Error).message); } }}>Sign out</button></>
         : <form onSubmit={signIn} className="form narrow"><Field label="Administrator secret" wide><input type="password" autoComplete="current-password" required value={secret} onChange={e => setSecret(e.target.value)} /></Field><button className="primary">Sign in</button></form>}
       {error && <p className="notice bad" role="alert">{error}</p>}
+      <Reviewers admin={session.admin} />
       <h2>This server</h2>
       <Loaded q={health}>{h => <dl className="facts"><dt>Status</dt><dd>{h.status}</dd><dt>Release</dt><dd>{h.release}</dd><dt>Database schema</dt><dd>{h.schemaVersion}</dd></dl>}</Loaded>
     </>
@@ -107,6 +110,7 @@ function App() {
     : section === 'experiments' ? (id ? <ExperimentDetail key={id} id={id} admin={session.admin} /> : <Experiments admin={session.admin} />)
     : section === 'datasets' ? (id ? <DatasetDetail key={id} id={id} admin={session.admin} /> : <Datasets admin={session.admin} />)
     : section === 'library' ? (id ? <LibraryDetail key={id} id={id} admin={session.admin} /> : <Library admin={session.admin} />)
+    : section === 'rewards' ? <Rewards />
     : section === 'docs' ? <Docs /> : section === 'settings' ? <Settings session={session} refresh={refresh} />
     : <p className="empty">That page does not exist. <a href="#/">Go to the overview</a>.</p>;
 

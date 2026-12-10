@@ -1,6 +1,7 @@
 // The contributing session. It lives outside any page, so it keeps its controls visible while you browse.
 // Nothing here runs until start() is called by a click, and no choice to contribute is stored.
 import { useSyncExternalStore } from 'react';
+import { rewardKey } from './cosmetics.ts';
 import { PauseControl, runContributor, TemporaryLoadError, type Identity, type Job, type WorkerEvent } from '../engine/contributor.ts';
 import { loadEngine } from '../engine/load.ts';
 import { matchPackage } from '../shared/release.ts';
@@ -48,14 +49,19 @@ export function stop() {
 // Kept for this tab only: a reload or Stop then Start stays the same worker, so it cannot count as two.
 const KEY = 'ucrn.worker';
 let memory: Identity | null = null;
+let memoryKey = (() => { try { return sessionStorage.getItem(`${KEY}.key`) ?? ''; } catch { return ''; } })();
 const identity = {
   load(): Identity | null {
     try { const stored = sessionStorage.getItem(KEY); if (stored) memory = JSON.parse(stored); } catch { /* storage may be blocked */ }
+    // The reward key is given at registration, so a worker registered under another key (or none) registers again.
+    if (memory && memoryKey !== (rewardKey() ?? '')) memory = null;
     return memory && memory.expiresAt > Date.now() ? memory : null;
   },
   save(next: Identity | null) {
-    memory = next;
-    try { if (next) sessionStorage.setItem(KEY, JSON.stringify(next)); else sessionStorage.removeItem(KEY); } catch { /* memory copy still works */ }
+    memory = next; memoryKey = rewardKey() ?? '';
+    try {
+      if (next) { sessionStorage.setItem(KEY, JSON.stringify(next)); sessionStorage.setItem(`${KEY}.key`, memoryKey); } else sessionStorage.removeItem(KEY);
+    } catch { /* memory copy still works */ }
   },
 };
 
@@ -105,7 +111,7 @@ export async function start() {
     set({ phase: 'on', activity: 'Registering this tab' });
     await runContributor({
       server: location.origin, kind: 'browser', buildIds, loadEngine: load, signal: abort.signal, control, identity,
-      duty: () => state.duty, onEvent: describe, ...(state.creditName.trim() ? { creditName: state.creditName.trim() } : {}),
+      duty: () => state.duty, onEvent: describe, ...(state.creditName.trim() ? { creditName: state.creditName.trim() } : {}), ...(rewardKey() ? { rewardKey: rewardKey()! } : {}),
       environment: { userAgentFamily: family(), threads: 1, crossOriginIsolated },
     });
     if (!abort.signal.aborted) set({ error: 'This browser could not run any of the engines, so it stopped.' });

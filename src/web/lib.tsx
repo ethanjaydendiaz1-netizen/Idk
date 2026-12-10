@@ -1,4 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
+import type { Equipped } from '../shared/rewards.ts';
+import { boardClass, useCosmetics } from './cosmetics.ts';
 
 export class RequestError extends Error { constructor(message: string, public status: number) { super(message); } }
 
@@ -62,12 +64,21 @@ export const Field = ({ label, hint, wide, children }: { label: string; hint?: s
 export const when = (ms: number) => new Date(ms).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' });
 export const Status = ({ value }: { value: string }) => <span className={`status s-${value}`}>{value}</span>;
 
+const HOLLOW: Record<string, string> = { k: '♔', q: '♕', r: '♖', b: '♗', n: '♘', p: '♙' };
 const GLYPH: Record<string, string> = { k: '♚', q: '♛', r: '♜', b: '♝', n: '♞', p: '♟' };
-export function Board({ fen, highlight = [] }: { fen: string; highlight?: string[] }) {
+export function Board({ fen, highlight = [], looks }: { fen: string; highlight?: string[]; looks?: Equipped }) {
+  const mine = useCosmetics().equipped;
+  const e = looks ?? mine; // a shop preview passes its own looks; everywhere else shows what this browser has equipped
   const squares = fen.split(' ')[0]!.split('/').flatMap(rank => [...rank].flatMap(c => (/\d/.test(c) ? Array<string>(Number(c)).fill('') : [c])));
+  const letters = e.pieces === 'pieces-letters', hollow = e.pieces === 'pieces-outline', coords = e.mods.includes('mod-coordinates');
   return (
-    <div className="board" role="img" aria-label={`Chess position ${fen}`}>
-      {squares.map((p, i) => <span key={i} className={`${(i + Math.floor(i / 8)) % 2 ? 'dark' : 'light'} ${p && (p === p.toUpperCase() ? 'white' : 'black')} ${highlight.includes('abcdefgh'[i % 8]! + (8 - Math.floor(i / 8))) ? 'hl' : ''}`}>{p && GLYPH[p.toLowerCase()] + '︎'}</span>)}
+    <div className={`board ${boardClass(e)}`} role="img" aria-label={`Chess position ${fen}`}>
+      {squares.map((p, i) => {
+        const file = 'abcdefgh'[i % 8]!, rank = 8 - Math.floor(i / 8);
+        const piece = !p ? '' : letters ? p.toUpperCase() : (hollow ? HOLLOW : GLYPH)[p.toLowerCase()] + '\uFE0E';
+        return <span key={i} className={`${(i + Math.floor(i / 8)) % 2 ? 'dark' : 'light'} ${p && (p === p.toUpperCase() ? 'white' : 'black')} ${highlight.includes(file + rank) ? 'hl' : ''}`}>
+          {piece}{coords && rank === 1 && <i className="cf" aria-hidden>{file}</i>}{coords && file === 'a' && <i className="cr" aria-hidden>{rank}</i>}</span>;
+      })}
     </div>
   );
 }

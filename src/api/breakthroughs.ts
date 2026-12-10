@@ -54,7 +54,8 @@ async function startConfirmation(env: Env, parentId: string, parentName: string,
   const factor = config.confirm!.factor;
   // A fresh seed, fixed by the screening experiment's id, so with random opening moves the confirmation plays different games.
   const seed = parseInt((await sha256(`confirm:${parentId}`)).slice(0, 7), 16);
-  const { confirm: _, author, ...rest } = config;
+  // Not carried over: the confirm option (no third stage) and the proposal link, which belongs to the screening only.
+  const { confirm: _, author, proposalId: _p, ...rest } = config as ExperimentInput & { proposalId?: string };
   const parsed = experimentInput.safeParse({
     ...rest, ...(author ? { author } : {}), seed,
     name: `Confirmation ×${factor}: ${parentName}`.slice(0, 120),

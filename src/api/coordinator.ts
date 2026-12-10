@@ -10,6 +10,8 @@ import { countPairs, sprtState, type SprtConfig } from '../shared/sprt.ts';
 import { fromWhite, parseOption, replay, summarise } from '../shared/uci.ts';
 import { isAdmin } from './auth.ts';
 import { afterDecision } from './breakthroughs.ts';
+import { patchFailed } from './proposals.ts';
+import { accountFor } from './rewards.ts';
 import { ApiError, json, newId, rateLimit, readBody, sha256, type Env } from './http.ts';
 
 type Row = Record<string, any>;
@@ -18,6 +20,8 @@ const LEASE_SECONDS = 90;
 const LEASE_TOTAL_MS = 600_000;
 const GAME_LEASE_TOTAL_MS = 1_800_000; // a whole game is one job
 const MAX_JOBS = 500;
+/** A match with a sequential test may run longer, so a strict test can reach a decision (schemas.ts allows such games). */
+const MAX_GAMES = 2000;
 // Each result is parsed and replayed on the way out: 50 measured about 10 ms of CPU, the free plan's whole allowance.
 const PAGE = 20;
 const MAX_ACTIVE_WORKERS = 500;
@@ -132,7 +136,7 @@ async function analysisJobs(config: Row, engines: Row[]): Promise<NewJob[]> {
 /** One job per game. Games come in pairs: the same opening with the colours swapped. */
 async function gameJobs(config: Row, engines: Row[]): Promise<NewJob[]> {
   if (engines.length !== 2) throw new ApiError(409, 'not_supported', 'A match needs exactly two engine entries.');
-  tooMany(config.games);
+  if (config.games > (config.sprt ? MAX_GAMES : MAX_JOBS)) throw new ApiError(422, 'validation_failed', `This would create ${config.games} games; the limit is ${MAX_JOBS}, or ${MAX_GAMES} with a sequential test.`);
   const openings = openingOrder(config.positions, config.seed ?? 0);
   if (openings.some(o => !o.moves.length && new GameState(o.startFen).ending())) throw new ApiError(422, 'validation_failed', 'A starting position is already a finished game.');
   const [a, b] = engines as [Row, Row];
@@ -196,7 +200,8 @@ export async function startExperiment(env: Env, id: string) {
   return json({ id, status: 'running', jobs: rows.length });
 }
 
-export async function cancelExperiment(env: Env, id: string) {
+/** `by` says who cancelled, in the log and the audit trail: the administrator unless a rule did it. */
+export async function cancelExperiment(env: Env, id: string, by = 'administrator') {
   const x = await env.DB.prepare('SELECT status FROM experiments WHERE id=?').bind(id).first<Row>();
   if (!x) throw new ApiError(404, 'not_found', 'No experiment with that id.');
   if (x.status === 'cancelled') return json({ id, status: 'cancelled' });
@@ -206,8 +211,8 @@ export async function cancelExperiment(env: Env, id: string) {
     env.DB.prepare(`UPDATE job_leases SET ended_at=?, outcome='cancelled' WHERE ended_at IS NULL AND job_id IN (SELECT id FROM jobs WHERE experiment_id=?)`).bind(now, id),
     env.DB.prepare(`UPDATE jobs SET state='cancelled', current_lease_id=NULL, completed_at=? WHERE experiment_id=? AND state NOT IN ${FINAL}`).bind(now, id),
     env.DB.prepare("UPDATE experiments SET status='cancelled', completed_at=? WHERE id=? AND status IN ('draft','configured','running')").bind(now, id),
-    experimentLog(env, id, 'experiment.cancelled', 'by administrator'),
-    env.DB.prepare("INSERT INTO audit_events(at,actor,action,target) VALUES(?,'admin','experiment.cancel',?)").bind(now, id),
+    experimentLog(env, id, 'experiment.cancelled', `by ${by}`),
+    env.DB.prepare("INSERT INTO audit_events(at,actor,action,target) VALUES(?,?,'experiment.cancel',?)").bind(now, by === 'administrator' ? 'admin' : 'auto', id),
   ]);
   return json({ id, status: 'cancelled' });
 }
@@ -313,12 +318,12 @@ export async function disagreementData(env: Env, id: string) {
   };
 }
 
-/** Every accepted game (at most 500 per experiment) with statistics computed from the same rows. */
+/** Every accepted game (at most 2,000 per experiment) with statistics computed from the same rows. */
 export async function experimentGames(env: Env, id: string) {
   if (!(await env.DB.prepare('SELECT 1 FROM experiments WHERE id=?').bind(id).first())) throw new ApiError(404, 'not_found', 'No experiment with that id.');
   const [counts, games] = await env.DB.batch<Row>([
     env.DB.prepare('SELECT state, COUNT(*) n FROM jobs WHERE experiment_id=? GROUP BY state').bind(id),
-    env.DB.prepare('SELECT * FROM games WHERE experiment_id=? ORDER BY game_no LIMIT ?').bind(id, MAX_JOBS),
+    env.DB.prepare('SELECT * FROM games WHERE experiment_id=? ORDER BY game_no LIMIT ?').bind(id, MAX_GAMES),
   ]);
   const items = games!.results.map(g => ({ id: g.id, gameNo: g.game_no, pairNo: g.pair_no, whiteSlot: g.white_slot as 0 | 1, opening: g.opening_name, startFen: g.start_fen,
     openingPlies: g.opening_plies, moves: g.moves as string, result: g.result, termination: g.termination, plies: g.ply_count, movesHash: g.moves_hash as string, playedAt: g.created_at }));
@@ -353,9 +358,10 @@ export async function registerWorker(req: Request, env: Env) {
   if (active!.n >= MAX_ACTIVE_WORKERS) throw new ApiError(429, 'rate_limited', 'The network is full right now.', { 'retry-after': '300' });
   const id = newId('wkr');
   const token = secret();
-  const { kind, creditName, ...capabilities } = input;
-  await env.DB.prepare('INSERT INTO workers(id,kind,capabilities,token_hash,token_expires_at,created_at,last_seen_at,credit_name) VALUES(?,?,?,?,?,?,?,?)')
-    .bind(id, kind, JSON.stringify(capabilities), await sha256(token), now + TOKEN_MS, now, now, creditName ?? null).run();
+  const { kind, creditName, rewardKey, ...capabilities } = input;
+  const account = rewardKey ? await accountFor(env, rewardKey) : null;
+  await env.DB.prepare('INSERT INTO workers(id,kind,capabilities,token_hash,token_expires_at,created_at,last_seen_at,credit_name,reward_account_id) VALUES(?,?,?,?,?,?,?,?,?)')
+    .bind(id, kind, JSON.stringify(capabilities), await sha256(token), now + TOKEN_MS, now, now, creditName ?? null, account).run();
   return json({ workerId: id, token, expiresAt: now + TOKEN_MS }, 201);
 }
 
@@ -478,6 +484,10 @@ export async function release(req: Request, env: Env, workerId: string) {
     ...(failed ? [experimentLog(env, l.experiment_id, 'job.engine_error', `${l.job_id}: ${input.detail ?? input.reason}`, 'warn')] : []),
     ...settle(env, now),
   ]);
+  // A desktop worker that could not fetch, check, build or verify a patch built from source says which build, in this form.
+  const patch = failed ? /^patch check failed \((bld_[a-f0-9]+)\)/.exec(input.detail ?? '') : null;
+  if (patch && [l.build_id, l.build2_id].includes(patch[1]))
+    await patchFailed(env, patch[1]!, w.id, input.detail!, x => cancelExperiment(env, x, 'the patch check')).catch(e => log('patch.report_failed', { error: String(e) }));
   return json({ released: true });
 }
 
@@ -570,7 +580,7 @@ async function sprtOf(env: Env, experimentId: string): Promise<{ config: SprtCon
   const config = x ? JSON.parse(x.config).sprt as SprtConfig | undefined : undefined;
   if (!config) return null;
   const games = (await env.DB.prepare('SELECT pair_no pairNo, white_slot whiteSlot, result, moves_hash movesHash, opening_name opening FROM games WHERE experiment_id=? LIMIT ?')
-    .bind(experimentId, MAX_JOBS).all<GameRow>()).results;
+    .bind(experimentId, MAX_GAMES).all<GameRow>()).results;
   return { config, state: sprtState(countPairs(pairTotals(games)), config) };
 }
 

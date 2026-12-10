@@ -10,6 +10,13 @@ export interface Env {
   LEASE_SECONDS?: string;
   REGISTER_PER_MINUTE?: string;
   PROPOSALS_PER_MINUTE?: string;
+  /** How patches are tested (JSON, see patchPolicy in schemas.ts). Optional: every field has a default. */
+  PATCH_POLICY?: string;
+  /** Optional GitHub token, only to raise the rate limit when checking pull requests. Read-only access to public data is enough. */
+  GITHUB_TOKEN?: string;
+  /** Development only: where the GitHub API is, and how often linked pull requests are checked. */
+  GITHUB_API?: string;
+  UPSTREAM_CHECK_MS?: string;
   ENVIRONMENT?: string;
 }
 

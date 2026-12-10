@@ -107,7 +107,11 @@ describe('starting a match', () => {
     const entry = { buildId: build, limit: { type: 'nodes', value: 1 } };
     const three = await a.call('/experiments', { kind: 'match', name: 'x', games: 2, engines: [entry, entry, entry] });
     expect(three.body).toMatchObject({ status: 'draft', missing: ['exactly two engine entries'] });
-    expect((await a.call('/experiments', { kind: 'match', name: 'x', games: 501, engines: [entry, entry] })).status).toBe(422);
+    expect((await a.call('/experiments', { kind: 'match', name: 'x', games: 2001, engines: [entry, entry] })).status).toBe(422);
+    // Over 500 games only as a sequential test (up to 2,000): without one it stays a draft that says why.
+    const long = await a.call('/experiments', { kind: 'match', name: 'x', games: 502, engines: [entry, entry] });
+    expect(long.body.status).toBe('draft');
+    expect(long.body.missing.join(' ')).toMatch(/at most 500 games, or a sequential test for up to 2,000/);
     const odd = await a.call('/experiments', { kind: 'match', name: 'x', games: 3, engines: [entry, entry] });
     expect(odd.body.status).not.toBe('configured');
   });

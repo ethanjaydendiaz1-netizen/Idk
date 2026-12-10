@@ -78,3 +78,28 @@ a.button:hover { border-color:var(--brass); }
 
 .s-testing, .s-needs_rebase, .s-submitted { border-color:var(--brass); color:var(--brass); }
 .steps { margin:8px 0 12px; padding-left:22px; } .steps li { margin:4px 0; }
+
+/* Looks from the rewards shop. Classic is the board above; each look only overrides colours or adds marks. */
+.board { position:relative; }
+.board span { position:relative; }
+.board.look-board-tournament .light { background:#eeeed2; } .board.look-board-tournament .dark { background:#769656; }
+.board.look-board-walnut .light { background:#e3c79f; } .board.look-board-walnut .dark { background:#7a4e2d; }
+.board.look-board-marble .light { background:#e8e6e1; } .board.look-board-marble .dark { background:#8d8b87; }
+.board.look-board-ocean .light { background:#cfe8ef; } .board.look-board-ocean .dark { background:#2f6f8f; }
+.board.look-board-midnight .light { background:#4a5260; } .board.look-board-midnight .dark { background:#232831; }
+.board.look-pieces-letters span { font-family:var(--mono, ui-monospace, monospace); font-weight:700; font-size:7.5cqw; }
+.board.look-pieces-outline .white { color:#fff; text-shadow:0 0 1px #000, 0 0 1px #000, 0 0 1px #000; } .board.look-pieces-outline .black { color:#11151b; text-shadow:none; }
+.board.look-pieces-gold .white { color:#f0c75e; text-shadow:0 0 1px #5a3d00, 0 1px 2px #5a3d00; } .board.look-pieces-gold .black { color:#c9ced6; text-shadow:0 0 1px #1d2330, 0 1px 2px #1d2330; }
+.board.look-pieces-neon .white { color:#e8fbff; text-shadow:0 0 4px #2ee6ff, 0 0 9px #2ee6ff; } .board.look-pieces-neon .black { color:#ffe8fb; text-shadow:0 0 4px #ff3fd2, 0 0 9px #ff3fd2; }
+.board.look-mod-rounded { border-radius:10px; overflow:hidden; }
+.board.look-mod-shadows .white, .board.look-mod-shadows .black { filter:drop-shadow(0 0.6cqw 0.5cqw rgba(0,0,0,.55)); }
+.board i.cf, .board i.cr { position:absolute; font-style:normal; font-size:2.6cqw; line-height:1; opacity:.8; color:#11151b; text-shadow:none; filter:none; }
+.board i.cf { right:0.6cqw; bottom:0.4cqw; } .board i.cr { left:0.6cqw; top:0.4cqw; }
+.board.look-board-midnight i.cf, .board.look-board-midnight i.cr, .board.look-board-walnut .dark i, .board.look-board-ocean .dark i { color:#fff; }
+.shop { display:grid; grid-template-columns:repeat(auto-fill,minmax(190px,1fr)); gap:14px; margin:12px 0 20px; }
+.shop article { border:1px solid var(--line); border-radius:8px; padding:10px; display:flex; flex-direction:column; gap:6px; }
+.shop .board { width:100%; }
+.shop h4 { margin:0; font-size:14px; } .shop p { margin:0; font-size:12.5px; }
+.badge { font-size:12px; border:1px solid var(--brass); color:var(--brass); border-radius:99px; padding:0 8px; margin-left:4px; white-space:nowrap; }
+.key { font-family:ui-monospace, monospace; font-size:12.5px; word-break:break-all; }
+.board.look-board-midnight .black { text-shadow:0 0 1px #c9d1e0, 0 0 2px #c9d1e0; }

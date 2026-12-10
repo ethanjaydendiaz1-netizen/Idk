@@ -48,15 +48,26 @@ Endpoints for milestones 1 to 8 are built and tested; only those marked 10 are d
 | GET /experiments/:id/games | public | 60 | 5 | `{jobs, items, stats}`: every accepted game (max 500) with space-separated UCI moves. PGN is built by the client |
 | GET /jobs/:id, /jobs/:id/status | public | 120 | 3 | No worker identity or lease data |
 | POST /jobs/:id/cancel | admin | 30 | 3 | |
-| POST /workers/register | public | 5 | 3 | Optional `creditName` (milestone 12): 2–32 letters, digits, spaces, `._-`; public and unverified |
+| POST /workers/register | public | 5 | 3 | Optional `creditName` (milestone 12): 2–32 letters, digits, spaces, `._-`; public and unverified. Optional `rewardKey` (12c): accepted results earn points for that key |
 | POST /workers/credit | worker | 30 | 12 | `{workerId, creditName, acceptedGames, breakthroughs:[{id, createdAt, games}]}` for the token's own worker |
 | GET /breakthroughs | public | none | 12 | Newest first, at most 100: candidate and base build names, author, confirmation Elo with interval (or null), `major` (interval above `majorElo` = 30), pairs, games, named credits (top 10) and anonymous games |
-| GET /mainline | public | none | 12 | `{current, history}`: per engine the main line build, its source repository and tag or commit to fork from, and the proposal it shipped from (if any) |
-| POST /mainline | admin | none | 12 | `{buildId, repoUrl, sourceRef}`: start or reset an engine's main line at an approved build. 201 |
-| GET /proposals | public | none | 12 | Newest first, at most 100: title, engine, author, fork address, commit, base and candidate build names, screening/confirmation ids, status (`submitted`, `testing`, `rejected`, `failed`, `shipped`, `needs_rebase`) and note |
-| POST /proposals | public (same Origin) | 5 per address | 12 | `{engineId, title, repoUrl, commit, author?, description?}`. Address on github.com, gitlab.com or codeberg.org; full 40-character commit. Stores text only: the server never fetches the repository. 409 `no_mainline` until the engine has one; 503 `queue_full` past 300 waiting |
-| POST /proposals/:id/test | admin | none | 12 | `{experimentId}`: a not-finished match with SPRT and `confirm`, a build of the same engine in slot A and the current main line in slot B. 422 `invalid_test` otherwise |
-| POST /proposals/:id/reject | admin | none | 12 | `{note}`, from `submitted`, `testing` or `needs_rebase` |
+| GET /mainline | public | none | 12c | `{current, history, policy}`: per engine the main line commit, its repository, bench and upstream repository, and the proposal it came from (if any); `policy` is the patch test (`null` if `PATCH_POLICY` is invalid) |
+| POST /mainline | admin | none | 12c | `{engineId, repoUrl, commit, bench, upstreamUrl, note?}`: set an engine's main line. Creates a source build (native, approved, built by community-patch workers). 201 |
+| GET /proposals | public | none | 12c | Newest first, at most 100: title, engine, author and their badges, fork address and owner, commit, bench, screening/confirmation ids, status (`submitted`, `testing`, `rejected`, `failed`, `passed`, `upstream`, `accepted`, `declined`), note, upstream address and pull request number |
+| POST /proposals | public (same Origin) | 5 per address | 12c | `{engineId, title, repoUrl, commit, bench, author?, description?, rewardKey?}`. Address on github.com, gitlab.com or codeberg.org; full 40-character commit. If the fork owner is trusted, the strict test starts at once (`status: testing`). 409 `no_mainline`; 503 `queue_full` past 300 waiting |
+| POST /proposals/:id/approve | reviewer or admin | none | 12c | Trusts the fork owner (host, owner) and starts the test |
+| POST /proposals/:id/reject | reviewer or admin | none | 12c | `{note}`, from `submitted` |
+| POST /proposals/:id/accept | reviewer or admin | none | 12c | `{note}`: record an upstream merge by hand, from `passed`, `upstream` or `declined`; awards the points |
+| POST /proposals/:id/upstream | public (same Origin) | 10 per address | 12c | `{url}`: a pull request on the main line's upstream repository whose head is the proposal's fork owner; from `passed`. 409 `not_your_pull_request`. The scheduled handler then checks it: merged → `accepted` (and the main line moves to the merge commit if its message gives `Bench:`), closed → `declined` |
+| GET /trusted-owners | reviewer or admin | none | 12c | |
+| POST /trusted-owners/revoke | reviewer or admin | none | 12c | `{host, owner}` |
+| GET, POST /reviewers | admin | none | 12c | POST `{name}` returns the token (`ucrn_rv_…`) once; only its hash is stored |
+| POST /reviewers/:id/revoke | admin | none | 12c | |
+| POST /reviewers/me | reviewer or admin | none | 12c | Checks a token |
+| GET /rewards/catalog | public | none | 12c | Shop items, earned badges and how points are earned |
+| POST /rewards/me | reward key | 60 per address | 12c | `Authorization: Bearer ucrn_rk_…`. Balance, points from results and from changes, owned and equipped items, badges, proposals. Creates the account on first use |
+| POST /rewards/buy | reward key | 60 per address | 12c | `{itemId}`. 409 `not_enough_points`; the debit and the item are written together |
+| POST /rewards/equip | reward key | 60 per address | 12c | `{board, pieces, mods[]}`: owned items of the right kind only |
 | GET /contributors | public | none | 12 | Accepted results and breakthroughs per credit name (case ignored, names added together), plus an anonymous total |
 | POST /workers/renew | worker | 5 | 3 | Rotates the token (added to the spec's list) |
 | POST /workers/heartbeat | worker | 6 | 3 | |

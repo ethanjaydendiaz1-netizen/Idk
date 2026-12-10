@@ -179,14 +179,21 @@ export async function listBuilds(env: Env) {
   const rows = (await env.DB.prepare(
     `SELECT b.id, b.build_label, b.environment, b.status, b.capabilities, v.version, e.name FROM engine_builds b
      JOIN engine_versions v ON v.id=b.version_id JOIN engines e ON e.id=v.engine_id
-     WHERE b.status <> 'revoked' ORDER BY e.name, v.created_at DESC LIMIT 200`).all<Row>()).results;
-  return json({ items: rows.map(r => {
+     WHERE b.status <> 'revoked' AND b.id NOT IN (SELECT build_id FROM source_builds) ORDER BY e.name, v.created_at DESC LIMIT 200`).all<Row>()).results;
+  // Builds that opted-in desktop workers make from source: the newest 100 not revoked, listed apart so they never crowd out the others.
+  const sources = (await env.DB.prepare(`SELECT b.id, b.build_label, b.environment, b.status, b.capabilities, v.version, e.name,
+      s.repo_url, s.commit_sha, s.bench, bs.repo_url base_repo, bs.commit_sha base_commit
+     FROM source_builds s JOIN engine_builds b ON b.id=s.build_id JOIN engine_versions v ON v.id=b.version_id JOIN engines e ON e.id=v.engine_id
+     LEFT JOIN source_builds bs ON bs.build_id=s.base_build_id WHERE b.status <> 'revoked' ORDER BY b.rowid DESC LIMIT 100`).all<Row>()).results;
+  return json({ items: [...rows, ...sources].map(r => {
     const own = files.filter(f => f.build_id === r.id).map(({ build_id: _, ...f }) => f);
     const pkg = r.environment === 'browser_wasm' && own.length ? availablePackage(own) : undefined;
     return { id: r.id, engine: r.name, version: r.version, label: r.build_label, environment: r.environment, status: r.status,
       capabilities: JSON.parse(r.capabilities as string), runtime: pkg ? { base: `/engines/${pkg.id}/`, files: own, source: pkg.source } : null,
       // What the desktop worker checks a local binary against.
-      native: r.environment === 'native' ? (own.find(f => f.role === 'binary') ? { sha256: own.find(f => f.role === 'binary')!.sha256, sizeBytes: own.find(f => f.role === 'binary')!.sizeBytes } : null) : null };
+      native: r.environment === 'native' ? (own.find(f => f.role === 'binary') ? { sha256: own.find(f => f.role === 'binary')!.sha256, sizeBytes: own.find(f => f.role === 'binary')!.sizeBytes } : null) : null,
+      // Built from source by each worker that opted in: where to fetch it, the bench to check, and the main line it may differ from.
+      source: r.repo_url ? { repoUrl: r.repo_url, commit: r.commit_sha, bench: r.bench, base: r.base_repo ? { repoUrl: r.base_repo, commit: r.base_commit } : null } : null };
   }) });
 }
 

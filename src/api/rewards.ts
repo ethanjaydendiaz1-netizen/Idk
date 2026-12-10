@@ -1,0 +1,113 @@
+// Reward accounts, points and the shop. An account is an anonymous random key held by the browser (or given to the desktop
+// worker); the server stores only the key's hash. Points buy looks for this site and nothing else.
+//
+// Points for results are counted from accepted results when asked, at most GAME_POINTS_PER_DAY a day, so nothing on the busy
+// submit path changes. Other points, and purchases, are rows in reward_ledger, one per account, kind and reference.
+import { buyInput, equipInput } from '../shared/schemas.ts';
+import { DEFAULT_EQUIPPED, EARNED_BADGES, GAME_POINTS, GAME_POINTS_PER_DAY, itemById, PATCH_PASSED_POINTS, SHOP, UPSTREAM_ACCEPTED_POINTS, type Equipped } from '../shared/rewards.ts';
+import { ApiError, json, newId, rateLimit, readBody, sha256, type Env } from './http.ts';
+
+type Row = Record<string, any>;
+const KEY = /^Bearer (ucrn_rk_[A-Za-z0-9_-]{43})$/;
+
+/** The account for a reward key, made on first use. */
+export async function accountFor(env: Env, key: string): Promise<string> {
+  const hash = await sha256(key);
+  await env.DB.prepare('INSERT OR IGNORE INTO reward_accounts(id,key_hash,created_at) VALUES(?,?,?)').bind(newId('acct'), hash, Date.now()).run();
+  return (await env.DB.prepare('SELECT id FROM reward_accounts WHERE key_hash=?').bind(hash).first<{ id: string }>())!.id;
+}
+
+async function authAccount(req: Request, env: Env): Promise<string> {
+  const m = KEY.exec(req.headers.get('authorization') ?? '');
+  if (!m) throw new ApiError(401, 'unauthorized', 'Send your reward key as a bearer token.');
+  rateLimit(`rewards:${req.headers.get('cf-connecting-ip') ?? 'local'}`, 60);
+  return accountFor(env, m[1]!);
+}
+
+/** Points from accepted results: per UTC day, at most the daily cap. */
+const gamePoints = `(SELECT COALESCE(SUM(MIN(n, ${GAME_POINTS_PER_DAY})), 0) * ${GAME_POINTS} FROM (SELECT COUNT(*) n FROM results r
+  JOIN job_leases l ON l.id=r.lease_id JOIN workers w ON w.id=l.worker_id WHERE w.reward_account_id=?1 AND r.status='accepted' GROUP BY r.submitted_at / 86400000))`;
+const ledgerPoints = `(SELECT COALESCE(SUM(points), 0) FROM reward_ledger WHERE account_id=?1)`;
+
+/** The statement that awards points once. Does nothing for a proposal with no account. */
+export const award = (env: Env, accountId: string | null, kind: 'patch_passed' | 'upstream_accepted', ref: string, now = Date.now()) =>
+  env.DB.prepare('INSERT OR IGNORE INTO reward_ledger(account_id,kind,points,ref,at) SELECT ?1,?2,?3,?4,?5 WHERE ?1 IS NOT NULL')
+    .bind(accountId, kind, kind === 'patch_passed' ? PATCH_PASSED_POINTS : UPSTREAM_ACCEPTED_POINTS, ref, now);
+
+/** Earned and bought badges of several accounts at once, for public lists. Accounts stay hidden: callers map by their own rows. */
+export async function badges(env: Env, accountIds: string[]): Promise<Map<string, string[]>> {
+  const ids = [...new Set(accountIds)].slice(0, 100);
+  const out = new Map<string, string[]>(ids.map(id => [id, []]));
+  if (!ids.length) return out;
+  const marks = ids.map(() => '?').join(',');
+  const rows = (await env.DB.prepare(`SELECT account_id a, CASE kind WHEN 'patch_passed' THEN 'patch-author' WHEN 'upstream_accepted' THEN 'upstream' END b
+      FROM reward_ledger WHERE account_id IN (${marks}) AND kind <> 'purchase'
+    UNION SELECT account_id, 'supporter' FROM reward_items WHERE item_id='badge-supporter' AND account_id IN (${marks})`).bind(...ids, ...ids).all<{ a: string; b: string }>()).results;
+  for (const r of rows) if (!out.get(r.a)!.includes(r.b)) out.get(r.a)!.push(r.b);
+  return out;
+}
+
+async function state(env: Env, id: string) {
+  const [pts, items, acct, props] = await env.DB.batch<Row>([
+    env.DB.prepare(`SELECT ${gamePoints} games, ${ledgerPoints} ledger,
+      (SELECT COALESCE(SUM(points),0) FROM reward_ledger WHERE account_id=?1 AND points > 0) earned`).bind(id),
+    env.DB.prepare('SELECT item_id FROM reward_items WHERE account_id=?').bind(id),
+    env.DB.prepare('SELECT equipped FROM reward_accounts WHERE id=?').bind(id),
+    env.DB.prepare('SELECT id, title, status, updated_at FROM proposals WHERE account_id=? ORDER BY created_at DESC LIMIT 50').bind(id),
+  ]);
+  const p = pts!.results[0]!;
+  const owned = [...SHOP.filter(i => i.price === 0).map(i => i.id), ...items!.results.map(r => r.item_id as string)];
+  const earned = (await badges(env, [id])).get(id)!.filter(b => b !== 'supporter');
+  return {
+    balance: p.games + p.ledger,
+    earnedFromResults: p.games, earnedFromChanges: p.earned,
+    owned, equipped: { ...DEFAULT_EQUIPPED, ...JSON.parse(acct!.results[0]!.equipped) } as Equipped,
+    badges: [...(p.games > 0 ? ['contributor'] : []), ...earned, ...(owned.includes('badge-supporter') ? ['supporter'] : [])],
+    proposals: props!.results.map(r => ({ id: r.id, title: r.title, status: r.status, updatedAt: r.updated_at })),
+  };
+}
+
+/** Public: the shop and how points are earned. */
+export function catalog() {
+  return json({ items: SHOP, badges: EARNED_BADGES, earning: { perResult: GAME_POINTS, perDayCap: GAME_POINTS_PER_DAY, patchPassed: PATCH_PASSED_POINTS, upstreamAccepted: UPSTREAM_ACCEPTED_POINTS } });
+}
+
+/** The key holder's balance, items, equipped looks, badges and proposals. Makes the account on first use. */
+export async function me(req: Request, env: Env) {
+  return json(await state(env, await authAccount(req, env)));
+}
+
+export async function buy(req: Request, env: Env) {
+  const id = await authAccount(req, env);
+  const { itemId } = await readBody(req, buyInput);
+  const item = itemById(itemId);
+  if (!item) throw new ApiError(404, 'not_found', 'There is no such item.');
+  if (item.price === 0) return json(await state(env, id));
+  const now = Date.now();
+  // The debit is written only if the balance covers it at that moment, and only once per item; ownership follows the debit.
+  await env.DB.batch([
+    env.DB.prepare(`INSERT OR IGNORE INTO reward_ledger(account_id,kind,points,ref,at) SELECT ?1,'purchase',?2,?3,?4
+      WHERE ${gamePoints} + ${ledgerPoints} >= ?5`).bind(id, -item.price, item.id, now, item.price),
+    env.DB.prepare(`INSERT OR IGNORE INTO reward_items(account_id,item_id,at) SELECT ?1,?2,?3
+      WHERE EXISTS (SELECT 1 FROM reward_ledger WHERE account_id=?1 AND kind='purchase' AND ref=?2)`).bind(id, item.id, now),
+  ]);
+  const after = await state(env, id);
+  if (!after.owned.includes(item.id)) throw new ApiError(409, 'not_enough_points', `${item.name} costs ${item.price} points and you have ${after.balance}.`);
+  return json(after);
+}
+
+export async function equip(req: Request, env: Env) {
+  const id = await authAccount(req, env);
+  const want = await readBody(req, equipInput);
+  const now = await state(env, id);
+  const check = (itemId: string, kind: string) => {
+    const item = itemById(itemId);
+    if (!item || item.kind !== kind) throw new ApiError(422, 'validation_failed', `${itemId} is not a ${kind} item.`);
+    if (!now.owned.includes(itemId)) throw new ApiError(409, 'not_owned', `You do not own ${item.name} yet.`);
+  };
+  check(want.board, 'board'); check(want.pieces, 'pieces');
+  for (const m of want.mods) check(m, 'mod');
+  const equipped: Equipped = { board: want.board, pieces: want.pieces, mods: [...new Set(want.mods)] };
+  await env.DB.prepare('UPDATE reward_accounts SET equipped=? WHERE id=?').bind(JSON.stringify(equipped), id).run();
+  return json({ ...now, equipped });
+}

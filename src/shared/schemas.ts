@@ -92,7 +92,8 @@ export const experimentInput = z.strictObject({
   researchQuestion: prose(500).default(''),
   engines: z.array(z.strictObject({ buildId: required(40), limit: searchLimit })).max(4).default([]),
   positions: z.array(fen).max(100).default([]),
-  games: z.number().int().min(0).max(500).default(0),
+  /** At most 500, or 2,000 for a match with a sequential test (checked below), which may stop long before that. */
+  games: z.number().int().min(0).max(2000).default(0),
   seed: z.number().int().min(0).max(2 ** 31 - 1).nullable().default(null),
   multipv: z.number().int().min(1).max(5).default(1),
   /** How many different workers should each compute every job. */
@@ -126,6 +127,7 @@ export function missingConfig(e: ExperimentInput): string[] {
   if (e.engines.length < need) out.push(need === 2 ? 'two engine builds' : 'an engine build');
   if (e.kind === 'analysis' && e.positions.length === 0) out.push('at least one position');
   if (e.kind !== 'analysis' && e.games === 0) out.push('a number of games');
+  if (e.games > 500 && !(e.kind === 'match' && e.sprt)) out.push('at most 500 games, or a sequential test for up to 2,000');
   if (e.kind === 'match' && e.engines.length > 2) out.push('exactly two engine entries');
   if (e.compare) {
     if (e.kind !== 'analysis') out.push('the type position analysis, because only that can be compared');
@@ -170,6 +172,8 @@ export const registerInput = z.strictObject({
   /** The most threads and hash memory (MB) the owner lets one search use. Browser workers offer the defaults. */
   maxThreads: z.number().int().min(1).max(RESOURCE_MAX.threads).default(DEFAULT_RESOURCES.threads),
   maxHashMb: z.number().int().min(DEFAULT_RESOURCES.hashMb).max(RESOURCE_MAX.hashMb).default(DEFAULT_RESOURCES.hashMb),
+  /** Optional reward key: accepted results earn points for it (see shared/rewards.ts). Only its hash is stored. */
+  rewardKey: z.string().regex(/^ucrn_rk_[A-Za-z0-9_-]{43}$/, 'is not a reward key').optional(),
 });
 // Workers from before matches existed send no jobTypes, so they are only ever given analysis.
 export const claimInput = z.strictObject({ buildsSupported: z.array(token).min(1).max(20), jobTypes: z.array(z.enum(['analysis', 'game', 'restricted'])).min(1).max(3).default(['analysis']) });
@@ -251,21 +255,57 @@ export const resourceVersionInput = z.strictObject({
 });
 
 const rowId = z.string().regex(/^[a-z]+_[a-f0-9]+$/, 'is not an id');
-/** A public source repository: only its address is stored. The server never fetches it. */
-export const sourceRepo = z.string().trim().max(200)
-  .regex(/^https:\/\/(github\.com|gitlab\.com|codeberg\.org)\/[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/, 'must be the https address of a repository on GitHub, GitLab or Codeberg, like https://github.com/you/Stockfish');
+const sha = z.string().trim().toLowerCase().regex(/^[0-9a-f]{40}$/, 'must be the full 40-character commit id');
+const bench = z.number().int().min(1).max(1e12);
+/** A public source repository on one of three hosts. Owner and name may not be only dots. */
+export const SOURCE_REPO = /^https:\/\/(github\.com|gitlab\.com|codeberg\.org)\/(?!\.+\/)([A-Za-z0-9_.-]{1,100})\/(?!\.+$)([A-Za-z0-9_.-]{1,100})$/;
+export const sourceRepo = z.string().trim().max(250).regex(SOURCE_REPO, 'must be the https address of a repository on GitHub, GitLab or Codeberg, like https://github.com/you/Stockfish');
+/** Host and owner of a repository address that passed SOURCE_REPO; the owner in lower case, as hosts compare it. */
+export function repoOwner(url: string): { host: string; owner: string; name: string } {
+  const m = SOURCE_REPO.exec(url)!;
+  return { host: m[1]!, owner: m[2]!.toLowerCase(), name: m[3]! };
+}
 const plainName = z.string().trim().min(1).max(80).regex(/^[^<>\u0000-\u001f]*$/, 'must not contain < > or control characters');
+export const rewardKey = z.string().regex(/^ucrn_rk_[A-Za-z0-9_-]{43}$/, 'is not a reward key');
 export const proposalInput = z.strictObject({
   engineId: rowId,
   title: required(120).min(3, 'needs at least 3 characters'),
   description: prose(2000).default(''),
   author: plainName.optional(),
   repoUrl: sourceRepo,
-  commit: z.string().trim().toLowerCase().regex(/^[0-9a-f]{40}$/, 'must be the full 40-character commit id'),
+  commit: sha,
+  /** The node count `bench` prints for this commit, as Stockfish commit messages give it ("Bench: 1234567"). Workers check it. */
+  bench,
+  /** Where the author's rewards go. Stored as a link to an anonymous account; never shown. */
+  rewardKey: rewardKey.optional(),
 });
 export const mainlineInput = z.strictObject({
-  buildId: rowId, repoUrl: sourceRepo,
-  sourceRef: z.string().trim().min(1).max(100).regex(/^[A-Za-z0-9._\/-]+$/, 'must be a tag, branch or commit id'),
+  engineId: rowId, repoUrl: sourceRepo, commit: sha, bench,
+  /** The engine's own repository, which passing changes are sent to. */
+  upstreamUrl: sourceRepo,
+  note: prose(300).default(''),
 });
-export const proposalTestInput = z.strictObject({ experimentId: rowId });
 export const proposalRejectInput = z.strictObject({ note: required(500) });
+export const proposalAcceptInput = z.strictObject({ note: required(300) });
+export const upstreamInput = z.strictObject({ url: z.string().trim().max(300) });
+export const reviewerInput = z.strictObject({ name: required(60) });
+export const ownerInput = z.strictObject({ host: z.enum(['github.com', 'gitlab.com', 'codeberg.org']), owner: z.string().trim().toLowerCase().regex(/^[a-z0-9_.-]{1,100}$/) });
+export const buyInput = z.strictObject({ itemId: z.string().max(60) });
+export const equipInput = z.strictObject({ board: z.string().max(60), pieces: z.string().max(60), mods: z.array(z.string().max(60)).max(10) });
+/**
+ * How a patch is tested, set by the operator in the PATCH_POLICY variable (JSON); every field has a default. Time per move, not
+ * nodes, so that a change that only makes the engine faster can win. Both stages must accept H1.
+ */
+export const patchPolicy = z.strictObject({
+  movetimeMs: z.number().int().min(10).max(10_000).default(250),
+  games: z.number().int().min(2).max(2000).default(2000),
+  elo0: z.number().min(-50).max(50).default(0),
+  elo1: z.number().min(-50).max(200).default(5),
+  alpha: z.number().min(0.001).max(0.2).default(0.05),
+  beta: z.number().min(0.001).max(0.2).default(0.05),
+  confirmFactor: z.number().int().min(2).max(16).default(4),
+  randomPlies: z.number().int().min(0).max(8).default(2),
+  /** Starting positions; empty uses the built-in opening set. */
+  positions: z.array(z.string().max(120)).max(100).default([]),
+}).refine(p => p.elo1 > p.elo0, { message: 'elo1 must be above elo0' });
+export type PatchPolicy = z.infer<typeof patchPolicy>;

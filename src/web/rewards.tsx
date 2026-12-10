@@ -1,0 +1,125 @@
+import { useCallback, useEffect, useState } from 'react';
+import { DEFAULT_EQUIPPED, EARNED_BADGES, SHOP, type Equipped, type ShopItem } from '../shared/rewards.ts';
+import { createKey, forgetKey, rewardKey, setEquipped, useCosmetics, useKey } from './cosmetics.ts';
+import { api, Board, Field, when } from './lib.tsx';
+
+interface Me {
+  balance: number; earnedFromResults: number; earnedFromChanges: number; owned: string[]; equipped: Equipped; badges: string[];
+  proposals: { id: string; title: string; status: string; updatedAt: number }[];
+}
+interface Catalog { earning: { perResult: number; perDayCap: number; patchPassed: number; upstreamAccepted: number } }
+
+/** A position that shows every kind of piece, for previews. */
+const PREVIEW = 'r1bqkb1r/pppp1ppp/2n2n2/4p3/2B1P3/5N2/PPPP1PPP/RNBQK2R w KQkq - 4 4';
+const KIND_TITLE: Record<ShopItem['kind'], string> = { board: 'Boards', pieces: 'Pieces', mod: 'Board mods', badge: 'Badges' };
+export const BADGE_NAMES: Record<string, string> = { contributor: 'Contributor', 'patch-author': 'Patch author', upstream: 'Upstream contributor', supporter: 'Supporter' };
+
+/** Calls a rewards endpoint with this browser's key. */
+const rewards = <T,>(path: string, body: object = {}) =>
+  api<T>(`/rewards/${path}`, { method: 'POST', body: JSON.stringify(body), headers: { authorization: `Bearer ${rewardKey()}` } });
+
+function KeyCard({ onChange }: { onChange: () => void }) {
+  const { key } = useCosmetics();
+  const [shown, setShown] = useState(false);
+  const [other, setOther] = useState('');
+  const [error, setError] = useState('');
+  if (!key) return (
+    <section aria-label="Reward key" className="panel">
+      <h2>Your reward key</h2>
+      <p className="muted">Points belong to a reward key: a long random code kept in this browser. There is no account, email or password.
+        Anyone holding the key can spend its points, and a lost key cannot be recovered, so copy it somewhere safe.</p>
+      <div className="actions"><button className="primary" onClick={() => { createKey(); onChange(); }}>Create a reward key</button></div>
+      <form className="form narrow" onSubmit={e => { e.preventDefault(); setError(''); if (useKey(other)) { setOther(''); onChange(); } else setError('That is not a reward key. It starts with ucrn_rk_.'); }}>
+        <Field label="Or use a key you already have" wide><input value={other} onChange={e => setOther(e.target.value)} placeholder="ucrn_rk_…" spellCheck={false} /></Field>
+        <button>Use this key</button>
+      </form>
+      {error && <p className="notice bad" role="alert">{error}</p>}
+    </section>
+  );
+  return (
+    <section aria-label="Reward key" className="panel">
+      <h2>Your reward key</h2>
+      <p className="muted">Kept in this browser. Contributing from this browser, and proposals sent from it, earn points for this key. For the desktop
+        worker, pass it as <code>--reward-key</code>. Keep it private: whoever has it can spend the points.</p>
+      <p className="key">{shown ? key : `${key.slice(0, 12)}${'•'.repeat(24)}`}</p>
+      <div className="actions">
+        <button onClick={() => setShown(!shown)}>{shown ? 'Hide' : 'Show'}</button>
+        <button onClick={() => navigator.clipboard?.writeText(key)}>Copy</button>
+        <button onClick={() => { if (confirm('Forget this key in this browser? Without a copy of it, its points are lost.')) { forgetKey(); onChange(); } }}>Forget in this browser</button>
+      </div>
+    </section>
+  );
+}
+
+function Item({ item, me, onDone }: { item: ShopItem; me: Me; onDone: (m: Me) => void }) {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const owned = me.owned.includes(item.id);
+  const on = me.equipped.board === item.id || me.equipped.pieces === item.id || me.equipped.mods.includes(item.id);
+  const preview: Equipped = item.kind === 'board' ? { ...me.equipped, board: item.id } : item.kind === 'pieces' ? { ...me.equipped, pieces: item.id }
+    : item.kind === 'mod' ? { ...me.equipped, mods: [...new Set([...me.equipped.mods, item.id])] } : me.equipped;
+  async function act(fn: () => Promise<Me>) { setBusy(true); setError(''); try { onDone(await fn()); } catch (e) { setError((e as Error).message); } finally { setBusy(false); } }
+  const toggle = () => {
+    const next: Equipped = item.kind === 'board' ? { ...me.equipped, board: item.id } : item.kind === 'pieces' ? { ...me.equipped, pieces: item.id }
+      : { ...me.equipped, mods: on ? me.equipped.mods.filter(m => m !== item.id) : [...me.equipped.mods, item.id] };
+    return rewards<Me>('equip', next);
+  };
+  return (
+    <article aria-label={item.name + (item.kind === 'board' || item.kind === 'pieces' ? ` ${item.kind}` : '')}>
+      {item.kind !== 'badge' ? <Board fen={PREVIEW} looks={preview} /> : <p><span className="badge">{item.name}</span></p>}
+      <h4>{item.name} {owned && <small className="muted">· {on ? 'in use' : 'owned'}</small>}</h4>
+      <p className="muted">{item.description}</p>
+      <div className="actions">
+        {!owned ? <button className="primary" disabled={busy || me.balance < item.price} onClick={() => act(() => rewards<Me>('buy', { itemId: item.id }))}>Buy for {item.price}</button>
+          : item.kind === 'badge' ? null
+          : item.kind === 'mod' ? <button disabled={busy} onClick={() => act(toggle)}>{on ? 'Turn off' : 'Turn on'}</button>
+          : <button disabled={busy || on} onClick={() => act(toggle)}>{on ? 'In use' : 'Use'}</button>}
+      </div>
+      {error && <p className="notice bad" role="alert">{error}</p>}
+    </article>
+  );
+}
+
+export function Rewards() {
+  const { key } = useCosmetics();
+  const [me, setMe] = useState<Me | null>(null);
+  const [error, setError] = useState('');
+  const [catalog, setCatalog] = useState<Catalog | null>(null);
+  const load = useCallback(() => {
+    setError('');
+    if (!rewardKey()) { setMe(null); return; }
+    rewards<Me>('me').then(m => { setMe(m); setEquipped(m.equipped); }, e => setError((e as Error).message));
+  }, []);
+  useEffect(load, [load, key]);
+  useEffect(() => { api<Catalog>('/rewards/catalog').then(setCatalog, () => {}); }, []);
+  const got = (m: Me) => { setMe(m); setEquipped(m.equipped); };
+  const earn = catalog?.earning;
+  return (
+    <>
+      <header className="page"><h1>Rewards</h1></header>
+      <p className="lede">Points for helping: computing results, and changes to engines that pass the site’s test or get merged by the engine’s own project.
+        Spend them on boards, pieces and mods for this site. Points have no money value and buy nothing else.</p>
+      {earn && <ul className="terms">
+        <li>{earn.perResult} point for each accepted result from a browser or desktop worker using your key, up to {earn.perDayCap} a day.</li>
+        <li>{earn.patchPassed} points when a change you proposed passes both stages of the site’s test.</li>
+        <li>{earn.upstreamAccepted} points when the engine’s own project merges it, and the Upstream contributor badge.</li>
+      </ul>}
+      <KeyCard onChange={load} />
+      {error && <p className="notice bad" role="alert">{error}</p>}
+      {key && me && <>
+        <section aria-label="Your points" className="panel">
+          <h2>{me.balance} points</h2>
+          <p className="muted">{me.earnedFromResults} from results, {me.earnedFromChanges} from changes, {me.earnedFromResults + me.earnedFromChanges - me.balance} spent.</p>
+          {me.badges.length > 0 && <p>Badges: {me.badges.map(b => <span key={b} className="badge" title={(EARNED_BADGES as Record<string, string>)[b] ?? ''}>{BADGE_NAMES[b] ?? b}</span>)}</p>}
+          {me.proposals.length > 0 && <><h3>Your proposals</h3><ul className="log">{me.proposals.map(p => <li key={p.id}><a href="#/contribute">{p.title}</a> <span className={`status s-${p.status}`}>{p.status}</span> <small className="muted">{when(p.updatedAt)}</small></li>)}</ul></>}
+        </section>
+        <section aria-label="Shop" className="panel">
+          <h2>Shop</h2>
+          {(['board', 'pieces', 'mod', 'badge'] as const).map(kind => <div key={kind}><h3>{KIND_TITLE[kind]}</h3>
+            <div className="shop">{SHOP.filter(i => i.kind === kind).map(i => <Item key={i.id} item={i} me={me} onDone={got} />)}</div></div>)}
+          <button onClick={() => rewards<Me>('equip', DEFAULT_EQUIPPED).then(got, e => setError((e as Error).message))}>Back to the classic look</button>
+        </section>
+      </>}
+    </>
+  );
+}

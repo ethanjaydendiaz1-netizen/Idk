@@ -61,6 +61,22 @@ export async function isAdmin(req: Request, env: Env): Promise<boolean> {
 export function checkOrigin(req: Request): void {
   if (req.headers.get('origin') !== new URL(req.url).origin) throw new ApiError(403, 'forbidden', 'Cross-origin or missing Origin header.');
 }
+/**
+ * Reviewers approve fork owners and decide proposals, and nothing else. They hold a bearer token the administrator made for them
+ * (only its hash is stored); a bearer token is never sent by a browser on its own, so these requests need no Origin check.
+ * The administrator, signed in with the cookie, may do the same. Returns who acted, for the audit log.
+ */
+export async function requireReviewer(req: Request, env: Env): Promise<string> {
+  const m = /^Bearer (ucrn_rv_[A-Za-z0-9_-]{43})$/.exec(req.headers.get('authorization') ?? '');
+  if (m) {
+    const r = await env.DB.prepare('SELECT id FROM reviewers WHERE token_hash=? AND revoked_at IS NULL').bind(await sha256(m[1]!)).first<{ id: string }>();
+    if (!r) throw new ApiError(401, 'unauthorized', 'That reviewer token is not valid or was revoked.');
+    return `reviewer:${r.id}`;
+  }
+  await requireAdmin(req, env);
+  return 'admin';
+}
+
 export async function requireAdmin(req: Request, env: Env): Promise<void> {
   checkOrigin(req);
   if (!(await isAdmin(req, env))) throw new ApiError(401, 'unauthorized', 'Sign in as administrator to do this.');
