@@ -119,6 +119,90 @@
         "sizeBytes": 19886816
       },
       "savedAs": "stormphrax-7.0.0-avx2"
+    },
+    {
+      "id": "viridithas-20.0.0-x86-64-v3",
+      "engine": "Viridithas",
+      "version": "20.0.0",
+      "label": "Linux x86-64-v3 (AVX2)",
+      "category": "nnue",
+      "license": "MIT",
+      "developer": "cosmobobak",
+      "repositoryUrl": "https://github.com/cosmobobak/viridithas",
+      "platforms": "Linux x86-64-v3 (AVX2, BMI2, FMA)",
+      "requirements": "A CPU supporting x86-64-v3 (AVX2, BMI2, FMA).",
+      "provenance": "Official release v20.0.0 asset viridithas-20-linux-x86-64-v3 from the project's GitHub release, downloaded 2026-12-10; SHA-256 equals the digest GitHub lists for the asset. Licence: the project README states versions up to and including 20.0.0 are MIT-licensed (later versions are AGPL-3.0-only). Not yet run inside UCRN: running it is pending (id name, options and a benchmark are not recorded).",
+      "download": {
+        "url": "https://github.com/cosmobobak/viridithas/releases/download/v20.0.0/viridithas-20-linux-x86-64-v3"
+      },
+      "binary": {
+        "sha256": "eb53de2fde546f3ba294407e3e8986dc3859bb1818f2ef4cf2fd85d077779973",
+        "sizeBytes": 57800608
+      },
+      "savedAs": "viridithas-20-linux-x86-64-v3"
+    },
+    {
+      "id": "plentychess-8.0.0-avx2",
+      "engine": "PlentyChess",
+      "version": "8.0.0",
+      "label": "Linux x86-64 AVX2",
+      "category": "nnue",
+      "license": "GPL-3.0",
+      "developer": "Yoshie2000",
+      "repositoryUrl": "https://github.com/Yoshie2000/PlentyChess",
+      "platforms": "Linux x86-64 with AVX2",
+      "requirements": "A CPU with AVX2.",
+      "provenance": "Official release b-v8.0.0 asset PlentyChess-8.0.0-linux-avx2 from the project's GitHub release, downloaded 2026-12-10; SHA-256 equals the digest GitHub lists for the asset. Not yet run inside UCRN: running it is pending (id name, options and a benchmark are not recorded).",
+      "download": {
+        "url": "https://github.com/Yoshie2000/PlentyChess/releases/download/b-v8.0.0/PlentyChess-8.0.0-linux-avx2"
+      },
+      "binary": {
+        "sha256": "bd3e811ee696cb602d716c48601b3298dd1944624d71ed6f1e1db86c0f0980ee",
+        "sizeBytes": 53608928
+      },
+      "savedAs": "PlentyChess-8.0.0-linux-avx2"
+    },
+    {
+      "id": "halogen-16.0.0-avx2",
+      "engine": "Halogen",
+      "version": "16.0.0",
+      "label": "Linux x86-64 AVX2",
+      "category": "nnue",
+      "license": "GPL-3.0",
+      "developer": "KierenP",
+      "repositoryUrl": "https://github.com/KierenP/Halogen",
+      "platforms": "Linux x86-64 with AVX2",
+      "requirements": "A CPU with AVX2.",
+      "provenance": "Official release v16 asset Halogen-16.0.0-linux-x86_64-avx2 from the project's GitHub release, downloaded 2026-12-10; SHA-256 equals the digest GitHub lists for the asset. Not yet run inside UCRN: running it is pending (id name, options and a benchmark are not recorded).",
+      "download": {
+        "url": "https://github.com/KierenP/Halogen/releases/download/v16/Halogen-16.0.0-linux-x86_64-avx2"
+      },
+      "binary": {
+        "sha256": "26daae0d0c735319bde9b242b5a0855db396cf6737241f08a96e4e49e9bab942",
+        "sizeBytes": 26546464
+      },
+      "savedAs": "Halogen-16.0.0-linux-x86_64-avx2"
+    },
+    {
+      "id": "koivisto-9.0-avx2",
+      "engine": "Koivisto",
+      "version": "9.0",
+      "label": "Linux x86-64 AVX2 (PGO)",
+      "category": "nnue",
+      "license": "GPL-3.0",
+      "developer": "Luecx",
+      "repositoryUrl": "https://github.com/Luecx/Koivisto",
+      "platforms": "Linux x86-64 with AVX2",
+      "requirements": "A CPU with AVX2.",
+      "provenance": "Official release v9.0 (2023) asset Koivisto_9.0-linux-avx2-pgo from the project's GitHub release, downloaded 2026-12-10. Neither the project nor GitHub's asset list gives a checksum; this hash was recorded at that download (trust on first use). Not yet run inside UCRN: running it is pending (id name, options and a benchmark are not recorded).",
+      "download": {
+        "url": "https://github.com/Luecx/Koivisto/releases/download/v9.0/Koivisto_9.0-linux-avx2-pgo"
+      },
+      "binary": {
+        "sha256": "1c28f937c0dae37e7f3834f8d0ce318d77da33bf2d392b23597c4b4b67e99b36",
+        "sizeBytes": 17880248
+      },
+      "savedAs": "Koivisto_9.0-linux-avx2-pgo"
     }
   ]
 }

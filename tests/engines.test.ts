@@ -19,7 +19,7 @@ describe('engines/catalog.json', () => {
       expect(e.binary.sha256).toMatch(/^[a-f0-9]{64}$/);
       expect(e.binary.sizeBytes).toBeGreaterThan(1_000_000);
       expect(e.binary.sizeBytes).toBeLessThanOrEqual(300_000_000); // NATIVE_MAX_BYTES
-      expect(e.license).toMatch(/GPL/);
+      expect(e.license).toMatch(/GPL|^MIT$/); // licences that allow redistribution of the binary
       expect(e.download.url).toMatch(/^https:\/\/github\.com\//);
       expect(e.repositoryUrl).toMatch(/^https:\/\//);
       expect(e.provenance).not.toBe('');
