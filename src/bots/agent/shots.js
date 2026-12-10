@@ -12,6 +12,12 @@ export function weaponSpec(cfg, weapon) {
     case 'homing': return { type, speed: cfg.homingSpeed, r: 4, life: cfg.homingLife };
     case 'laser': return { type, speed: Infinity, r: 1, life: 0 };
     case 'shield': return { type };
+    case 'gatling': return { type, speed: cfg.gatlingSpeed, r: cfg.gatlingRadius, life: cfg.gatlingLife };
+    // a frag bomb only has to get near: we detonate it when it is close
+    case 'frag': return { type, speed: cfg.fragSpeed, r: cfg.fragRadius, life: cfg.fragLife, pad: 40 };
+    case 'deathray': return { type, speed: Infinity, delay: Math.ceil(cfg.deathrayCharge / cfg.dt) };
+    case 'rc': return { type, speed: cfg.rcSpeed, r: cfg.rcRadius, life: cfg.rcLife };
+    case 'mine': return { type };
     default: return { type: 'bullet', speed: cfg.bulletSpeed, r: cfg.bulletRadius, life: cfg.bulletLife };
   }
 }
@@ -23,7 +29,7 @@ export function evaluateRay(ctx, x, y, angle, spec) {
   const dt = cfg.dt, R = cfg.tankRadius;
   const maxT = Math.min(spec.life, ctx.maxT);
   const segs = traceProjectile(walls, x, y, angle, spec.speed, spec.r, maxT, cfg);
-  const hitR2 = (R + spec.r - 0.5) ** 2;
+  const hitR2 = (R + spec.r - 0.5 + (spec.pad || 0)) ** 2;
   const selfR2 = (R + spec.r + 3) ** 2;
   const selfTailR2 = (R + spec.r + 8) ** 2;
   const nH = hyps.length;
@@ -100,6 +106,21 @@ export function evaluateShotgun(ctx, x, y, angle, spec) {
   return { p, tHit: p > 0 ? tSum / p : Infinity, veto: false, risk: 0 };
 }
 
+// Death ray: straight through interior walls, fired `delay` ticks from now
+// (charge time + rotation). Hit mass = hypotheses on the beam at that tick.
+export function evaluateDeathray(ctx, x, y, angle, delay) {
+  const { cfg, hyps, bounds } = ctx;
+  const k = Math.min(delay, ctx.hypTicks);
+  const dx = Math.cos(angle), dy = Math.sin(angle);
+  let L = Infinity;
+  if (dx > 1e-9) L = Math.min(L, (bounds.w - x) / dx); else if (dx < -1e-9) L = Math.min(L, -x / dx);
+  if (dy > 1e-9) L = Math.min(L, (bounds.h - y) / dy); else if (dy < -1e-9) L = Math.min(L, -y / dy);
+  const reach = cfg.tankRadius + cfg.deathrayHalfWidth - 1;
+  let p = 0;
+  for (const H of hyps) if (segPointDist2(x, y, x + dx * L, y + dy * L, H.xs[k], H.ys[k]) < reach * reach) p += H.w;
+  return { p, pAll: p, tHit: k * cfg.dt, veto: false, risk: 0 };
+}
+
 export function scoreShot(r) {
   if (r.veto || r.p <= 0) return 0;
   return r.p / (1 + r.tHit / 1.2) - 0.05 * r.risk;
@@ -110,7 +131,8 @@ export function evaluateWeapon(ctx, x, y, angle, spec, opp) {
   switch (spec.type) {
     case 'laser': return evaluateLaser(ctx, x, y, angle, opp);
     case 'shotgun': return evaluateShotgun(ctx, x, y, angle, spec);
-    case 'shield': return { p: 0, tHit: Infinity, veto: true, risk: 0 };
+    case 'shield': case 'mine': case 'rc': return { p: 0, tHit: Infinity, veto: true, risk: 0 };
+    case 'deathray': return evaluateDeathray(ctx, x, y, angle, spec.delay + (ctx.extraDelay || 0));
     default: return evaluateRay(ctx, x, y, angle, spec);
   }
 }

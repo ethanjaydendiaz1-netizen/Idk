@@ -50,6 +50,35 @@ export const DEFAULT_CONFIG = Object.freeze({
   homingLife: 9,
   homingTurnRate: 2.6,        // rad/s steering
   shieldDuration: 6,          // verified: 6 s
+
+  // Classic-era weapons (see docs/RESEARCH.md §8). Behaviour follows the
+  // published descriptions; the numbers are our own choices.
+  gatlingShots: 24,           // "many bullets within a small duration" while held
+  gatlingInterval: 0.06,
+  gatlingSpread: 0.07,        // rad, random jitter per bullet
+  gatlingSpeed: 150,
+  gatlingLife: 3,
+  gatlingRadius: 2,
+  fragSpeed: 110,             // bomb: bounces, detonated by pressing fire again
+  fragLife: 4,                // "if you wait too long, it will automatically detonate"
+  fragRadius: 4,
+  fragArm: 0.3,               // earliest manual detonation (s after launch)
+  fragShards: 18,
+  fragShardSpeed: 220,
+  fragShardLife: 0.45,
+  deathrayCharge: 0.5,        // tank is locked while it charges, then fires
+  deathrayHalfWidth: 4,       // passes through interior walls, stops at the border
+  rcSpeed: 115,               // remote-controlled missile: steered with the turn
+  rcLife: 7,                  // keys; the tank cannot move while steering
+  rcTurnRate: 3.2,
+  rcRadius: 4,
+  mineCount: 3,               // booby traps: invisible to others once armed;
+  mineArm: 1.0,               // trigger when driven over, explode when the
+  mineRadius: 6,              // tank leaves (or after mineMaxHold)
+  mineMaxHold: 3,
+  mineShards: 16,
+  mineShardSpeed: 200,
+  mineShardLife: 0.4,
 });
 
 export function makeConfig(overrides = {}) {

@@ -1,0 +1,58 @@
+/* VOICE an arcade cabinet for a duel: confident, quick to read
+   IDEA a lit arena in a graphite cabinet, like a tabletop arcade machine
+   PICTURE the maze itself, large, concrete floor and dark walls, tanks in team colours
+   COLOUR graphite housing in both themes, concrete floor, you in blue, AI orange/magenta/amber, danger red
+   TYPE Barlow Condensed 700 for titles and figures + Barlow for text
+   LAYOUT laptop: arena left, match card column right; phone: title, arena, touch pad, settings */
+:root{color-scheme:dark;--bg:#16181d;--panel:#1f2229;--edge:#2e323b;--ink:#eef0f3;--dim:#a3a9b5;--floor:#e8e5de;--wall:#2a2d34;--you:#3d6df2;--ai:#ff6a2b;--threat:#e5304a}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Barlow,system-ui,sans-serif;overflow-x:clip}
+header{padding:18px max(3vw,16px) 4px}
+h1{font:700 clamp(32px,4.4vw,46px)/1.05 "Barlow Condensed",sans-serif;margin:0}
+header p{margin:2px 0 0;color:var(--dim);max-width:64ch}
+main{display:grid;grid-template-columns:minmax(0,1fr) 320px;gap:16px;padding:10px max(3vw,16px) 12px}
+.stage{display:flex;flex-direction:column;gap:10px}
+.fig{position:relative;background:var(--panel);border:1px solid var(--edge);border-radius:12px;overflow:hidden;aspect-ratio:4/3}
+.fig canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none}
+.hud{position:absolute;left:10px;top:10px;right:10px;display:flex;gap:6px;flex-wrap:wrap;pointer-events:none}
+.chip{font:600 14px/1 Barlow,sans-serif;padding:6px 9px;border-radius:6px;background:rgba(22,24,29,.85);white-space:nowrap}
+.chip b{font:700 16px "Barlow Condensed",sans-serif}
+.chip.you{color:#9db4ff}.chip.warn{background:var(--threat);color:#fff}
+.cover{position:absolute;inset:0;display:grid;place-items:center;background:rgba(22,24,29,.72);text-align:center;padding:20px}
+.cover[hidden]{display:none}
+.cover h2{font:700 clamp(28px,4vw,40px)/1.05 "Barlow Condensed",sans-serif;margin:0 0 6px}
+.cover p{margin:0 auto 16px;color:var(--dim);max-width:44ch}
+button,select{font:600 16px Barlow,sans-serif;color:var(--ink);background:var(--panel);border:1px solid var(--edge);border-radius:8px;min-height:44px;padding:0 14px;cursor:pointer}
+button:hover,select:hover{border-color:#4a505c}
+button:focus-visible,select:focus-visible,input:focus-visible{outline:2px solid var(--ai);outline-offset:2px}
+button.primary{background:var(--ai);border-color:var(--ai);color:#1b1206}
+button[aria-pressed=true]{border-color:var(--ai);background:#2c2f37}
+aside{display:flex;flex-direction:column;gap:12px}
+.card{background:var(--panel);border:1px solid var(--edge);border-radius:12px;padding:14px}
+.card h2{font:700 22px/1.1 "Barlow Condensed",sans-serif;margin:0 0 10px}
+.field{display:flex;flex-direction:column;gap:4px;font-size:14px;color:var(--dim);flex:1}
+.field select{width:100%}
+.row{display:flex;gap:10px;margin-top:8px}
+.btns{margin-top:12px}.btns button{flex:1}
+.check{display:flex;gap:10px;align-items:center;min-height:40px;font-size:15px;color:var(--dim);cursor:pointer}
+.check input{width:18px;height:18px;accent-color:var(--ai)}
+.note{font-size:14px;color:var(--dim);margin:6px 0 2px}
+.score{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:6px}
+.score li{display:flex;align-items:center;gap:10px;font-size:16px}
+.score i{width:14px;height:14px;border-radius:4px;flex:none}
+.score b{margin-left:auto;font:700 24px "Barlow Condensed",sans-serif;font-variant-numeric:tabular-nums}
+.legend dl{display:grid;grid-template-columns:2.2em 1fr;gap:6px 8px;margin:0;font-size:14px}
+.legend dt{font:700 14px/22px "Barlow Condensed",sans-serif;background:#9b59ff;color:#fff;border-radius:4px;text-align:center;height:22px}
+.legend dd{margin:0;color:var(--dim)}
+.legend dd b{color:var(--ink);font-weight:600}
+.feed{display:flex;flex-direction:column-reverse;gap:4px;min-height:84px;font-size:15px;color:var(--dim)}
+.feed p{margin:0}.feed p.you{color:#9db4ff}.feed p.ai{color:var(--ink)}
+.pad{display:none;justify-content:space-between;align-items:center;gap:16px;user-select:none;-webkit-user-select:none}
+.dpad{display:grid;grid-template-columns:repeat(3,58px);grid-template-rows:repeat(2,58px);gap:6px}
+.dpad button{font-size:20px;padding:0;touch-action:none}
+.dpad [data-k=up]{grid-column:2}.dpad [data-k=left]{grid-column:1;grid-row:2}.dpad [data-k=down]{grid-column:2;grid-row:2}.dpad [data-k=right]{grid-column:3;grid-row:2}
+.firebtn{width:110px;height:110px;border-radius:50%;background:var(--you);border-color:var(--you);font:700 22px "Barlow Condensed",sans-serif;touch-action:none}
+footer{padding:4px max(3vw,16px) 22px;color:var(--dim);font-size:13px}
+footer p{margin:0;max-width:80ch}
+@media(pointer:coarse){.pad{display:flex}}
+@media(max-width:900px){main{grid-template-columns:minmax(0,1fr)}}

@@ -1,0 +1,79 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ricochet tanks</title>
+<meta name="claude:search" content="Playable tank maze game where shells ricochet off walls: drive your blue tank with the keyboard or on-screen buttons and duel one to three computer tanks driven by a planning AI that predicts every bounce, dodges bullet storms, sets ambushes and uses power-ups. Pick a rule preset (classic arsenal with gatling, death ray, RC missile and frag bomb, or the modern one with laser, shotgun and shield), a difficulty, and optionally watch the AI's planned path and predicted bullet paths. A top-down arcade shooter in a graphite cabinet.">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header>
+  <h1>Ricochet tanks</h1>
+  <p>Your blue tank against computer tanks that read every ricochet. One hit and you are out; your own shells bounce back.</p>
+</header>
+<main>
+  <section class="stage">
+    <div class="fig" id="fig">
+      <canvas id="cv" aria-label="Arena"></canvas>
+      <div class="hud" id="hud"></div>
+      <div class="cover" id="cover">
+        <div>
+          <h2 id="coverTitle">Ready when you are</h2>
+          <p id="coverText">Arrow keys or WASD to drive, Space or M to fire. P pauses.</p>
+          <button id="go" class="primary" type="button">Start match</button>
+        </div>
+      </div>
+    </div>
+    <div class="pad" id="pad" aria-label="Touch controls">
+      <div class="dpad">
+        <button type="button" data-k="up" aria-label="Forward">▲</button>
+        <button type="button" data-k="left" aria-label="Turn left">◀</button>
+        <button type="button" data-k="right" aria-label="Turn right">▶</button>
+        <button type="button" data-k="down" aria-label="Reverse">▼</button>
+      </div>
+      <button type="button" class="firebtn" data-k="fire">Fire</button>
+    </div>
+    <div class="feed" id="feed" aria-live="polite"></div>
+  </section>
+  <aside>
+    <div class="card">
+      <h2>Match</h2>
+      <label class="field">Rules
+        <select id="rules"></select>
+      </label>
+      <p class="note" id="rulesNote"></p>
+      <div class="row">
+        <label class="field">Opponents
+          <select id="ais"><option value="1">1</option><option value="2">2</option><option value="3">3</option></select>
+        </label>
+        <label class="field">Difficulty
+          <select id="diff">
+            <option value="rookie">Rookie</option>
+            <option value="normal">Normal</option>
+            <option value="hard" selected>Hard</option>
+            <option value="insane">Insane</option>
+          </select>
+        </label>
+      </div>
+      <label class="check"><input type="checkbox" id="flex">Show-off dodging (lets shells pass closer)</label>
+      <label class="check"><input type="checkbox" id="thoughts">Show what the AI is thinking</label>
+      <div class="row btns">
+        <button id="start" class="primary" type="button">New match</button>
+        <button id="pause" type="button" aria-pressed="false">Pause</button>
+      </div>
+    </div>
+    <div class="card">
+      <h2>Score</h2>
+      <ol class="score" id="score"></ol>
+    </div>
+    <div class="card legend">
+      <h2>Power-ups</h2>
+      <dl id="legend"></dl>
+    </div>
+  </aside>
+</main>
+<footer><p>Original game rules re-created for practice against an AI; maze, art and code are this project's own. No connection to any online game.</p></footer>
+<script type="module" src="app.js"></script>
+</body>
+</html>

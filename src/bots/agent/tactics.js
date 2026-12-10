@@ -14,7 +14,7 @@ import { MazeInfo } from './mazeinfo.js';
 import { segmentClear } from '../../sim/geometry.js';
 
 // How much each power-up is worth to us (see docs/ARCHITECTURE.md §E).
-export const POWERUP_VALUE = { laser: 1.0, shotgun: 0.75, shield: 0.8, homing: 0.55, double: 0.65 };
+export const POWERUP_VALUE = { laser: 1.0, shotgun: 0.75, shield: 0.8, homing: 0.55, double: 0.65, gatling: 0.7, deathray: 0.9, frag: 0.6, rc: 0.6, mine: 0.4 };
 
 export class Tactics {
   constructor(params) {
@@ -35,7 +35,7 @@ export class Tactics {
       const oppCell = m.cellOf(opp.x, opp.y);
       const dCells = D[myCell][oppCell];
       const oppShielded = opp.shieldT > 0.5;
-      const deadly = opp.weapon && ['laser', 'shotgun', 'homing'].includes(opp.weapon.type);
+      const deadly = opp.weapon && ['laser', 'shotgun', 'homing', 'gatling', 'deathray', 'frag', 'rc'].includes(opp.weapon.type);
       const chaser = oppProfile && (oppProfile.pursue > 0.35 || oppProfile.approach > 0.3);
       const pressure = this.pressure;
 

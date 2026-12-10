@@ -142,6 +142,50 @@ Additional sources: Greasy Fork "Classic Mouse" (patches `Tank.update`),
 "TT Team Markers" (tank size constants), ethanbaker/tank-trouble (200 ms
 reload), pbsinclair42/TankTrouble (15 s lifetime), tickle.io Tank Trouble page.
 
+## 8. Game generations ("1, 2, 3, 4") and how we support them (third pass)
+
+The numbering is not official. Sources agree on this much:
+
+| Generation | What it is | Distinguishing rules | Confidence |
+|---|---|---|---|
+| Original (2008 Flash, Mads Purup; later HTML5 at the official site) | the only official game | classic arsenal: gatling gun, laser with aiming guide, death ray (through thin walls, not the border), RC missile (tank cannot move while steering), frag bomb (detonate any time, auto-detonates), homing missile (nearest tank after ~2 s), booby trap (3 mines, invisible once placed); 2–3 local players, 3rd on the mouse | High (fan wiki copying the developer's descriptions; Supervolcano's guide) |
+| Modern online version (same developer) | current HTML5 game, online play, ranked | laser, double barrel (10 shots, 15 on screen), shotgun (20 pellets, 3 shots), homing, booby trap, shield (6 s); gatling/frag/death ray/RC listed as "old weapons" | High |
+| "Tank Trouble 2" on portals | independent sequel by a third party (Construct 2), or a reskin | original physics and key layout, crates with the classic arsenal, a computer tank, 3rd and 4th keyboard players | Medium (one detailed fan write-up; portal pages) |
+| Chinese "Tank Trouble 2" (7k7k) | separate game with the same name | wall-penetrating laser, steerable missile, homing, firework shells, stealth mines; slower tank dies when tanks collide; bullets vanish after 7–8 s; 5 shells | Medium (Baidu Baike) |
+| "Tank Trouble 3" on portals | level-based remake | 1–3 players, 40 levels, items "rockets, scatter bombs, double cannon", lasers | Low (portal descriptions only) |
+| "Tank Trouble 4" on portals | remake / reskin | 1–4 players, computer opponent on Normal or Hard, missiles and lasers | Low (portal descriptions only) |
+
+What we built (src/sim/rulesets.js): rule presets `classic`, `sequel`,
+`levels`, `quad`, `modern`, `plain`. Each sets the power-up pool and the tank
+count; the simulator gained the five classic weapons (gatling, frag, death
+ray, RC missile, booby traps) with the behaviour the sources describe and our
+own numbers (config.js marks them). Not modelled: the collision-kill rule and
+firework shells of the Chinese game, and level progression of the "3" remakes.
+
+## 9. Browser extension research
+
+- Manifest V3 is required by Chrome and supported by Firefox (121+) and
+  Safari. Chrome only runs background service workers; Firefox and Safari use
+  background scripts/event pages. Listing both `background.service_worker`
+  and `background.scripts` gives one manifest that loads in all three (MDN,
+  "background" manifest key; Chrome ignores `scripts` from version 121).
+- Extension pages may not run inline scripts (default CSP `script-src 'self'`),
+  so the game's script lives in its own module file; module workers from the
+  extension's own files are allowed.
+- `action.onClicked` + `tabs.create({ url: runtime.getURL(...) })` opens a
+  page without any permission.
+- Our extension is a self-contained copy of the game: no permissions, no host
+  access, no content scripts, no network requests (fonts are not loaded). It
+  deliberately does not touch any website: an extension that played the
+  official online game would be a bot playing against real people.
+
+Sources: MDN "background" (https://developer.mozilla.org/en-US/docs/Mozilla/Add-ons/WebExtensions/manifest.json/background),
+MDN "Build a cross-browser extension", Chrome "Migrate to a service worker"
+(https://developer.chrome.com/docs/extensions/develop/migrate/to-service-workers),
+Chrome manifest reference; for the generations: tanktrouble.org blog post
+"Tank Trouble 2 and the Original" (2026), kbhgames "Tank Trouble 4",
+run3.run "Tank Trouble 3", tanktrouble3.club power-ups page, Baidu Baike.
+
 ## Sources
 
 - Tustvold, "TankTrouble Single Player AI", Subterranean Software (2014) — https://www.subterraneansoftware.com/tanktrouble-single-player-ai/

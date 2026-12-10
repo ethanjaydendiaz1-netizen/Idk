@@ -46,6 +46,12 @@ export class Planner {
       const d = Math.sqrt(d2) - rr;
       if (d < comfort) c += wc * (comfort - d) * (comfort - d);
     }
+    // static hazards (known mines): driving onto one is as bad as a hit
+    const hz = this.hazards;
+    if (hz) for (let i = 0; i < hz.length; i++) {
+      const h = hz[i];
+      if ((x - h.x) ** 2 + (y - h.y) ** 2 < h.r * h.r) return -1;
+    }
     return c;
   }
 
@@ -66,8 +72,10 @@ export class Planner {
     const H = this.H, P = this.P;
     const frozen = ctx.frozenTicks || 0;
     this.nav = ctx.nav;
+    // hazards we already stand in are ignored (every plan would "collide")
+    this.hazards = ctx.hazards ? ctx.hazards.filter((h) => (me.x - h.x) ** 2 + (me.y - h.y) ** 2 >= h.r * h.r) : null;
     // Nothing to dodge → a coarser set of timings is enough.
-    const K1 = tracks.length ? this.K1 : this.P.k1Calm;
+    const K1 = tracks.length || (this.hazards && this.hazards.length) ? this.K1 : this.P.k1Calm;
     let maxK1 = 0;
     for (const k of this.K1) if (k > maxK1) maxK1 = k;
 

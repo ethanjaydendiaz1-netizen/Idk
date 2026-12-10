@@ -4,7 +4,7 @@ import { Rng } from './rng.js';
 import { Maze } from './maze.js';
 import { advanceBouncing, resolveCircleWalls, segPointDist2, segmentClear } from './geometry.js';
 
-export const PROJECTILE_KINDS = ['bullet', 'double', 'pellet', 'missile'];
+export const PROJECTILE_KINDS = ['bullet', 'double', 'pellet', 'missile', 'gatling', 'frag', 'shard', 'rc'];
 
 export class World {
   constructor({ cfg = DEFAULT_CONFIG, seed = 1, cols = 8, rows = 6, nTanks = 2, maze = null, spawn = true } = {}) {
@@ -13,7 +13,7 @@ export class World {
     this.maze = maze || Maze.generate(this.rng, { cols, rows, cellSize: cfg.cellSize, wallHalf: cfg.wallHalf, extraOpenings: cfg.extraOpenings });
     this.walls = this.maze.walls;
     this.time = 0; this.tick = 0;
-    this.tanks = []; this.projectiles = []; this.powerups = []; this.beams = [];
+    this.tanks = []; this.projectiles = []; this.powerups = []; this.beams = []; this.mines = []; this.pending = [];
     this.events = []; this.log = [];
     this.nextId = 1;
     this.over = false; this.winner = null; this.endReason = null;
@@ -26,7 +26,7 @@ export class World {
   makeTank(id) {
     return {
       id, x: 0, y: 0, a: 0, alive: true, cooldown: 0, weapon: null,
-      shieldT: 0, frozenT: 0, vx: 0, vy: 0, lastDrive: 0, lastTurn: 0,
+      shieldT: 0, frozenT: 0, chargeT: 0, rcId: -1, vx: 0, vy: 0, lastDrive: 0, lastTurn: 0,
       stats: { shots: 0, kills: 0, selfKills: 0, deaths: 0, powerups: 0, nearMisses: 0, distance: 0, timeAlive: 0, killedBy: null },
     };
   }
@@ -77,7 +77,7 @@ export class World {
   }
 
   canFire(t) {
-    if (!t.alive || t.cooldown > 0 || t.frozenT > 0) return false;
+    if (!t.alive || t.cooldown > 0 || t.frozenT > 0 || t.chargeT > 0 || t.rcId >= 0) return false;
     if (t.weapon) return true;
     return this.liveBullets(t.id) < this.cfg.maxBullets;
   }
@@ -145,6 +145,42 @@ export class World {
         t.shieldT = cfg.shieldDuration;
         t.weapon = null;
         break;
+      case 'gatling': {
+        const ang = t.a + this.rng.range(-cfg.gatlingSpread, cfg.gatlingSpread);
+        this.spawnProjectile(t, 'gatling', ang, cfg.gatlingSpeed, cfg.gatlingLife, cfg.gatlingRadius);
+        t.cooldown = cfg.gatlingInterval;
+        if (--w.shots <= 0) t.weapon = null;
+        break;
+      }
+      case 'frag': {
+        const bomb = w.bomb >= 0 ? this.projectiles.find((p) => p.id === w.bomb) : null;
+        if (bomb) {
+          if (bomb.age < cfg.fragArm) { t.stats.shots--; this.events.pop(); return; }
+          this.detonateBomb(bomb);
+          bomb.life = 0;
+        } else {
+          w.bomb = this.spawnProjectile(t, 'frag', t.a, cfg.fragSpeed, cfg.fragLife, cfg.fragRadius).id;
+          w.shots = 0;
+        }
+        break;
+      }
+      case 'deathray':
+        t.chargeT = cfg.deathrayCharge; t.frozenT = cfg.deathrayCharge;
+        t.weapon = null;
+        break;
+      case 'rc':
+        t.rcId = this.spawnProjectile(t, 'rc', t.a, cfg.rcSpeed, cfg.rcLife, cfg.rcRadius).id;
+        t.weapon = null;
+        break;
+      case 'mine': {
+        const d = cfg.tankRadius + cfg.mineRadius + 2;
+        const m = { id: this.nextId++, owner: t.id, x: t.x - Math.cos(t.a) * d, y: t.y - Math.sin(t.a) * d, t0: this.time, trig: -1 };
+        resolveCircleWalls(m, cfg.mineRadius, this.walls);
+        this.mines.push(m);
+        t.cooldown = 0.3;
+        if (--w.shots <= 0) t.weapon = null;
+        break;
+      }
     }
   }
 
@@ -174,6 +210,48 @@ export class World {
     }
   }
 
+  // Death ray: a straight beam through interior walls, stopped by the border.
+  fireDeathRay(t) {
+    const cfg = this.cfg, m = this.maze, R = cfg.tankRadius;
+    const dx = Math.cos(t.a), dy = Math.sin(t.a);
+    let L = Infinity;
+    if (dx > 1e-9) L = Math.min(L, (m.width - t.x) / dx); else if (dx < -1e-9) L = Math.min(L, -t.x / dx);
+    if (dy > 1e-9) L = Math.min(L, (m.height - t.y) / dy); else if (dy < -1e-9) L = Math.min(L, -t.y / dy);
+    const x1 = t.x + dx * L, y1 = t.y + dy * L;
+    this.beams.push({ owner: t.id, pts: [[t.x, t.y], [x1, y1]], t: this.time, kind: 'deathray' });
+    const reach = R + cfg.deathrayHalfWidth;
+    for (const o of this.tanks) {
+      if (!o.alive || o.id === t.id || o.shieldT > 0) continue;
+      if (segPointDist2(t.x, t.y, x1, y1, o.x, o.y) < reach * reach) this.kill(o, t.id, 'deathray', 0);
+    }
+  }
+
+  // Shrapnel burst (frag bomb, booby trap): armed shards in every direction.
+  explode(x, y, owner, n, speed, life) {
+    const off = this.rng.range(0, 2 * Math.PI / n);
+    for (let i = 0; i < n; i++) {
+      const a = off + (i / n) * 2 * Math.PI;
+      this.pending.push({ id: this.nextId++, kind: 'shard', owner, x, y, vx: Math.cos(a) * speed, vy: Math.sin(a) * speed, r: 1.5, age: 0, life, armed: true, bounces: 0, target: -1, near: null });
+    }
+    this.events.push({ type: 'explode', owner, x, y });
+  }
+
+  stepMines() {
+    const cfg = this.cfg, reach = cfg.tankRadius + cfg.mineRadius;
+    const keep = [];
+    for (const m of this.mines) {
+      if (this.time - m.t0 < cfg.mineArm) { keep.push(m); continue; }
+      const on = this.tanks.some((t) => t.alive && Math.hypot(t.x - m.x, t.y - m.y) < reach);
+      if (on && m.trig < 0) { m.trig = this.time; this.events.push({ type: 'mineTrigger', id: m.id, x: m.x, y: m.y }); }
+      if (m.trig >= 0 && (!on || this.time - m.trig >= cfg.mineMaxHold)) {
+        this.explode(m.x, m.y, m.owner, cfg.mineShards, cfg.mineShardSpeed, cfg.mineShardLife);
+        continue;
+      }
+      keep.push(m);
+    }
+    this.mines = keep;
+  }
+
   kill(victim, killerId, kind, bounces = 0) {
     if (!victim.alive) return;
     victim.alive = false;
@@ -199,7 +277,20 @@ export class World {
       t.cooldown = Math.max(0, t.cooldown - dt);
       t.shieldT = Math.max(0, t.shieldT - dt);
       const ox = t.x, oy = t.y;
-      if (t.frozenT > 0) { t.frozenT = Math.max(0, t.frozenT - dt); }
+      if (t.rcId >= 0) {
+        const p = this.projectiles.find((q) => q.id === t.rcId);
+        if (!p) t.rcId = -1;
+        else {
+          // the turn keys steer the missile; the tank itself stays put
+          const sp = Math.hypot(p.vx, p.vy), na = Math.atan2(p.vy, p.vx) + turn * cfg.rcTurnRate * dt;
+          p.vx = Math.cos(na) * sp; p.vy = Math.sin(na) * sp;
+        }
+      }
+      if (t.chargeT > 0) {
+        t.chargeT = Math.max(0, t.chargeT - dt);
+        if (t.chargeT === 0) this.fireDeathRay(t);
+      }
+      if (t.frozenT > 0 || t.rcId >= 0) { t.frozenT = Math.max(0, t.frozenT - dt); }
       else {
         t.a += turn * cfg.tankTurnRate * dt;
         if (t.a > Math.PI) t.a -= 2 * Math.PI; else if (t.a < -Math.PI) t.a += 2 * Math.PI;
@@ -232,7 +323,9 @@ export class World {
     // 3. Projectiles.
     this.stepProjectiles(dt);
 
-    // 4. Power-ups.
+    // 4. Mines and power-ups.
+    if (this.mines.length) this.stepMines();
+    if (this.pending.length) { for (const p of this.pending) this.projectiles.push(p); this.pending = []; }
     this.stepPowerups();
 
     // 5. Round state.
@@ -253,7 +346,10 @@ export class World {
     const cfg = this.cfg, R = cfg.tankRadius, keep = [];
     for (const p of this.projectiles) {
       p.age += dt;
-      if (p.age >= p.life) continue;
+      if (p.age >= p.life) {
+        if (p.kind === 'frag') this.detonateBomb(p);
+        continue;
+      }
       if (p.kind === 'missile' && p.age >= cfg.homingDelay) this.steerMissile(p, dt);
       let hitTank = null, hitT = Infinity, hitX = 0, hitY = 0;
       const segs = [];
@@ -297,11 +393,22 @@ export class World {
         // A close pass on an earlier tick that ends in a hit is not a near miss.
         if (p.near && p.near.has(hitTank.id)) hitTank.stats.nearMisses--;
         this.kill(hitTank, p.owner, p.kind, bouncesSoFar);
+        if (p.kind === 'frag') this.detonateBomb(p);
         continue; // projectile consumed
       }
       keep.push(p);
     }
+    if (this.pending.length) { for (const p of this.pending) keep.push(p); this.pending = []; }
     this.projectiles = keep;
+  }
+
+  detonateBomb(p) {
+    const cfg = this.cfg;
+    if (p.detonated) return;
+    p.detonated = true;
+    this.explode(p.x, p.y, p.owner, cfg.fragShards, cfg.fragShardSpeed, cfg.fragShardLife);
+    const o = this.tanks[p.owner];
+    if (o && o.weapon && o.weapon.type === 'frag' && o.weapon.bomb === p.id) o.weapon = null;
   }
 
   steerMissile(p, dt) {
@@ -349,7 +456,9 @@ export class World {
       for (let i = 0; i < this.powerups.length; i++) {
         const b = this.powerups[i];
         if (Math.hypot(b.x - t.x, b.y - t.y) < cfg.tankRadius + cfg.powerupPickupRadius) {
-          t.weapon = { type: b.type, shots: b.type === 'shotgun' ? cfg.shotgunShots : b.type === 'double' ? cfg.doubleShots : 1 };
+          const shots = { shotgun: cfg.shotgunShots, double: cfg.doubleShots, gatling: cfg.gatlingShots, mine: cfg.mineCount }[b.type] ?? 1;
+          t.weapon = { type: b.type, shots };
+          if (b.type === 'frag') t.weapon.bomb = -1;
           t.stats.powerups++;
           this.events.push({ type: 'pickup', tank: t.id, kind: b.type });
           this.powerups.splice(i, 1);

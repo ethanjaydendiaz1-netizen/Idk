@@ -58,11 +58,36 @@ export function makeStorm(seed, K, { cols = 7, rows = 5, ricochetFrac = 0.5 } = 
   return w;
 }
 
-export function runStorm(botSpec, seed, K) {
-  const w = makeStorm(seed, K);
+// Hallway storm: K bullets in random directions filling the corridors on the
+// route between the bot and its (passive) opponent — the "20-bullet spray down
+// the hallway" situation. Some gaps are too small to pass: the right answer is
+// to wait for an opening rather than push through.
+export function makeHallway(seed, K, { cols = 7, rows = 5 } = {}) {
+  const cfg = makeConfig({ powerups: false, extraOpenings: 0.1 });
+  const w = new World({ cfg, seed, cols, rows, nTanks: 2 });
+  const rng = new Rng(hashSeed('hall', seed, K));
+  const me = w.tanks[0], m = w.maze, D = m.cellDist(), mc = m.cellOf(me.x, me.y);
+  let far = 0;
+  for (let c = 0; c < m.nCells; c++) if (D[mc][c] > D[mc][far]) far = c;
+  const fc = m.center(far); w.placeTank(1, fc.x, fc.y, 0);
+  const path = m.path(mc, far).slice(2, 6);
+  const h = cfg.cellSize / 2 - cfg.wallHalf - 4;
+  for (let made = 0, tries = 0; made < K && tries < 500; tries++) {
+    const c = m.center(path[rng.int(path.length)]);
+    const x = c.x + rng.range(-h, h), y = c.y + rng.range(-h, h);
+    if (Math.hypot(x - me.x, y - me.y) < 90) continue;
+    const a = rng.range(0, 2 * Math.PI);
+    w.addProjectile({ x, y, vx: Math.cos(a) * cfg.bulletSpeed, vy: Math.sin(a) * cfg.bulletSpeed, owner: -1, life: rng.range(4, 7), armed: true });
+    made++;
+  }
+  return w;
+}
+
+export function runStorm(botSpec, seed, K, kind = 'storm') {
+  const w = kind === 'hallway' ? makeHallway(seed, K) : makeStorm(seed, K);
   const bot = makeBot(botSpec, 0, hashSeed(seed, 'bot'));
   const lat = [];
-  const steps = Math.round(4 / w.cfg.dt);
+  const steps = Math.round((kind === 'hallway' ? 6 : 4) / w.cfg.dt);
   let moved = 0;
   for (let k = 0; k < steps && w.tanks[0].alive; k++) {
     const t0 = performance.now();
@@ -79,15 +104,15 @@ export function runStorm(botSpec, seed, K) {
 if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
   const args = Object.fromEntries(process.argv.slice(2).reduce((acc, v, i, a) => (i % 2 ? acc : [...acc, [v.replace(/^--/, ''), a[i + 1]]]), []));
   const bots = (args.bots || 'agent,legacy,defensive,random,stationary').split(',');
-  const n = +(args.n || 100), Ks = (args.k || '1,3,6,10').split(',').map(Number);
-  console.log(`Dodge scenarios: ${n} storms per K; success = survive 4 s (95% CI)`);
+  const n = +(args.n || 100), Ks = (args.k || '1,3,6,10').split(',').map(Number), kind = args.kind || 'storm';
+  console.log(`Dodge scenarios (${kind}): ${n} storms per K; success = survive ${kind === "hallway" ? 6 : 4} s (95% CI)`);
   console.log('bot'.padEnd(12) + Ks.map((k) => `K=${k}`.padStart(18)).join('') + '   lat mean/max');
   for (const b of bots) {
     let row = b.padEnd(12), lm = 0, lx = 0, cnt = 0;
     for (const K of Ks) {
       let ok = 0;
       for (let s = 0; s < n; s++) {
-        const r = runStorm(b, 5000 + s, K);
+        const r = runStorm(b, 5000 + s, K, kind);
         if (r.alive) ok++;
         lm += r.latMean; lx = Math.max(lx, r.latMax); cnt++;
       }

@@ -2,7 +2,7 @@
 // → motion planner → arbiter. See docs/ARCHITECTURE.md.
 import { Rng } from '../../sim/rng.js';
 import { segmentClear, angleWrap } from '../../sim/geometry.js';
-import { IDLE, traceProjectile } from '../common.js';
+import { IDLE, traceProjectile, turnToward } from '../common.js';
 import { NavGrid } from './navgrid.js';
 import { predictThreats, filterNear } from './threats.js';
 import { OpponentModel, CONTROLS } from './opponent.js';
@@ -26,6 +26,11 @@ export const DEFAULT_PARAMS = Object.freeze({
   minAimScore: 0.12, rotPenalty: 0.25,
   fireThr: [0.3, 0.42, 0.6], doubleThr: 0.25, shotgunThr: 0.5,
   shieldTrigger: 15, homingMaxCells: 2, wLaserDanger: 250,
+  gatlingThr: 0.2, fragThr: 0.35, fragBlast: 75, deathrayThr: 0.55,
+  rcMaxCells: 6, mineSpacing: 2, wBlastDanger: 400,
+  // storm hold: when many projectiles will sweep our area, stop advancing and
+  // wait in the quietest reachable spot until a gap opens
+  stormHold: true, stormCount: 5, stormRadius: 160, stormTicks: 90, holdRadius: 150, holdEvery: 6,
 });
 
 // Optional "flex" style: lets bullets pass much closer and moves less, for
@@ -66,6 +71,7 @@ export class Agent {
     if (!me.alive) return IDLE;
     if (this.maze !== world.maze) this.reset(world);
     const cfg = world.cfg, P = this.P, dt = cfg.dt;
+    if (me.rcId >= 0) return this.steerRc(world, me);
 
     // --- World model ---------------------------------------------------
     const opp = this.pickOpponent(world, me);
@@ -84,13 +90,21 @@ export class Agent {
       this.tactics.update(world, me, opp, this.nav, ammo, oppAmmo, profile);
     }
 
+    // --- Storm hold ----------------------------------------------------
+    let goal = this.tactics.goal;
+    const storm = P.stormHold ? this.stormCount(tracks, me) : 0;
+    if (storm >= P.stormCount) {
+      if (!this.hold || world.tick - this.hold.tick >= P.holdEvery) this.hold = this.holdSpot(world, me, opp, tracks);
+      if (this.hold) goal = this.hold.goal;
+    } else this.hold = null;
+
     // --- Aim search ----------------------------------------------------
     const spec = weaponSpec(cfg, me.weapon);
     let hyps = null;
     if (opp) hyps = this.opp.hypotheses(world, opp, P.hypTicks, inferred, me);
     const selfPath = this.planner.path || { xs: [me.x], ys: [me.y], n: 0 };
     const covered = hyps ? this.coverage(world, hyps) : null;
-    const shotCtx = { walls: world.walls, cfg, hyps: hyps || [], hypTicks: P.hypTicks, self: selfPath, maxT: P.aimMaxT, covered };
+    const shotCtx = { walls: world.walls, cfg, hyps: hyps || [], hypTicks: P.hypTicks, self: selfPath, maxT: P.aimMaxT, covered, bounds: { w: world.maze.width, h: world.maze.height } };
     if (opp && spec.type !== 'shield' && (world.tick % P.aimEvery === 0 || !this.aim)) this.aim = this.searchAim(world, me, opp, spec, shotCtx);
 
     let aimHeading = null, wAim = 0;
@@ -102,19 +116,20 @@ export class Agent {
     const holding = this.aim && this.aim.score >= 0.3;
     const plan = this.planner.plan({
       me, tracks, walls: localWalls, nav: this.nav, rng: this.rng,
-      goal: this.tactics.goal, wGoal: holding ? P.wGoal * 0.3 : P.wGoal,
+      goal, wGoal: holding ? P.wGoal * 0.3 : P.wGoal,
       aim: aimHeading, wAim, exposure,
       wMoveScale: holding ? 3 : 1,
       frozenTicks: Math.ceil(me.frozenT / dt),
       pocket: opp && oppAmmo > 1 ? this.pocketCost(world) : null,
-      danger: opp ? this.weaponDanger(world, opp) : null,
+      danger: this.weaponDanger(world, opp),
+      hazards: world.mines.length ? world.mines.map((m) => ({ x: m.x, y: m.y, r: cfg.tankRadius + cfg.mineRadius + 3 })) : null,
     });
     const ctrl = plan.tail && plan.k1 < 1 ? CONTROLS[plan.tail[0]] : CONTROLS[plan.i1];
     const out = { drive: ctrl[0], turn: ctrl[1], fire: false };
 
     // --- Fire decision (arbiter) ----------------------------------------
     if (opp && world.canFire(me)) out.fire = this.decideFire(world, me, opp, spec, shotCtx, plan, ammo);
-    this.debug = { mode: this.tactics.mode, cost: plan.cost, coll: plan.coll, aim: this.aim, threats: tracks.length, pressure: this.tactics.pressure };
+    this.debug = { mode: this.hold ? 'hold' : this.tactics.mode, cost: plan.cost, coll: plan.coll, aim: this.aim, threats: tracks.length, pressure: this.tactics.pressure };
     return out;
   }
 
@@ -122,7 +137,7 @@ export class Agent {
   // its plan, the projectile paths it predicts, its aim and current tactic.
   debugFrame() {
     const r = (v) => Math.round(v);
-    const out = { m: this.tactics.mode || '', pr: Math.round((this.tactics.pressure || 0) * 100) / 100 };
+    const out = { m: this.hold ? 'hold' : this.tactics.mode || '', pr: Math.round((this.tactics.pressure || 0) * 100) / 100 };
     const path = this.planner && this.planner.path;
     if (path) { out.plan = []; for (let k = 0; k <= path.n; k += 6) out.plan.push([r(path.xs[k]), r(path.ys[k])]); }
     if (this.aim && this.aim.score >= this.P.minAimScore) out.aim = [Math.round(this.aim.ang * 100) / 100, Math.round(this.aim.score * 100) / 100];
@@ -133,6 +148,52 @@ export class Agent {
     });
     out.danger = this.debug.coll >= 0 ? 1 : 0;
     return out;
+  }
+
+  // Number of lethal projectiles that will pass near us soon.
+  stormCount(tracks, me) {
+    const P = this.P, r2 = P.stormRadius * P.stormRadius;
+    let n = 0;
+    for (const t of tracks) {
+      const end = Math.min(t.end, P.stormTicks);
+      for (let k = Math.max(t.lethalFrom, 0); k <= end; k += 3) {
+        if ((t.xs[k] - me.x) ** 2 + (t.ys[k] - me.y) ** 2 < r2) { n++; break; }
+      }
+    }
+    return n;
+  }
+
+  // The quietest reachable spot near us: a heat map of where predicted
+  // projectiles will pass, plus a penalty for being in the opponent's sight.
+  // The planner then waits there, dodging what still comes, and fires only
+  // if a clean chance appears.
+  holdSpot(world, me, opp, tracks) {
+    const P = this.P, nav = this.nav, cfg = world.cfg, res = nav.res;
+    const field = nav.field([{ x: me.x, y: me.y }]);
+    const heat = new Float32Array(nav.nx * nav.ny);
+    for (const t of tracks) {
+      const rad = Math.ceil((cfg.tankRadius + t.r + 6) / res);
+      const end = Math.min(t.end, P.stormTicks + 30);
+      for (let k = Math.max(t.lethalFrom, 0); k <= end; k += 2) {
+        const n = nav.node(t.xs[k], t.ys[k]), ci = n % nav.nx, cj = (n / nav.nx) | 0;
+        for (let dj = -rad; dj <= rad; dj++) for (let di = -rad; di <= rad; di++) {
+          const a = ci + di, b = cj + dj;
+          if (a >= 0 && b >= 0 && a < nav.nx && b < nav.ny) heat[b * nav.nx + a] += 1;
+        }
+      }
+    }
+    let best = -1, bs = Infinity;
+    for (let n = 0; n < heat.length; n++) {
+      const d = field[n];
+      if (!(d <= P.holdRadius) || !nav.pass[n]) continue;
+      const x = (n % nav.nx + 0.5) * res, y = (((n / nav.nx) | 0) + 0.5) * res;
+      let sc = heat[n] * 40 + d * 0.3 + 15 * (1 - nav.open[n]);
+      if (opp && segmentClear(opp.x, opp.y, x, y, world.walls, 2.5)) sc += 30;
+      if (sc < bs) { bs = sc; best = n; }
+    }
+    if (best < 0) return null;
+    const x = (best % nav.nx + 0.5) * res, y = (((best / nav.nx) | 0) + 0.5) * res;
+    return { tick: world.tick, x, y, goal: { key: 'hold', field: nav.field([{ x, y }]), cost: (d) => d } };
   }
 
   // For each opponent hypothesis, the earliest tick at which one of OUR
@@ -161,6 +222,34 @@ export class Agent {
   //         every direction and avoid every spot it can light up;
   //  shotgun: short range, so close positions in its line of sight.
   weaponDanger(world, opp) {
+    const fs = [];
+    if (opp) { const f = this.oppWeaponDanger(world, opp); if (f) fs.push(f); }
+    const blasts = this.blastSources(world);
+    if (blasts.length) {
+      const cfg = world.cfg, w = this.P.wBlastDanger;
+      fs.push((x, y) => {
+        let c = 0;
+        for (const b of blasts) {
+          const d = Math.hypot(x - b.x, y - b.y);
+          if (d < b.r && segmentClear(b.x, b.y, x, y, world.walls, 1.5)) c += w * (1 - d / b.r);
+        }
+        return c;
+      });
+    }
+    if (!fs.length) return null;
+    return fs.length === 1 ? fs[0] : (x, y) => fs[0](x, y) + fs[1](x, y);
+  }
+
+  // Places a burst of shrapnel may come from at any moment: frag bombs the
+  // opponent can detonate, and mines someone is standing on.
+  blastSources(world) {
+    const cfg = world.cfg, out = [];
+    for (const p of world.projectiles) if (p.kind === 'frag' && p.owner !== this.id) out.push({ x: p.x, y: p.y, r: cfg.fragShardSpeed * cfg.fragShardLife + cfg.tankRadius });
+    for (const m of world.mines) if (m.trig >= 0) out.push({ x: m.x, y: m.y, r: cfg.mineShardSpeed * cfg.mineShardLife + cfg.tankRadius });
+    return out;
+  }
+
+  oppWeaponDanger(world, opp) {
     const type = opp.weapon && opp.weapon.type, cfg = world.cfg, P = this.P;
     if (type === 'laser') {
       if (!this.laserLit || world.tick - this.laserLit.tick >= 6 || this.laserLit.id !== opp.id) {
@@ -185,10 +274,11 @@ export class Agent {
       const lit = this.laserLit.lit, nav = this.nav;
       return (x, y) => (lit[nav.node(x, y)] ? P.wLaserDanger : 0);
     }
-    if (type === 'shotgun') {
+    if (type === 'shotgun' || type === 'gatling') {
+      const range = type === 'shotgun' ? 150 : 240;
       return (x, y) => {
         const d = Math.hypot(x - opp.x, y - opp.y);
-        return d < 150 && segmentClear(opp.x, opp.y, x, y, world.walls, 1.5) ? P.wLaserDanger * (1 - d / 150) : 0;
+        return d < range && segmentClear(opp.x, opp.y, x, y, world.walls, 1.5) ? P.wLaserDanger * (1 - d / range) : 0;
       };
     }
     return null;
@@ -218,18 +308,20 @@ export class Agent {
   // to reach a candidate is |n| ticks and is added to its time-to-hit.
   searchAim(world, me, opp, spec, ctx) {
     const P = this.P, cfg = world.cfg, dt = cfg.dt;
-    if (spec.type === 'homing') return null;
+    if (spec.type === 'homing' || spec.type === 'rc' || spec.type === 'mine') return null;
     const step = cfg.tankTurnRate * dt;
     const half = Math.ceil(Math.PI / step);
     const stride = spec.type === 'shotgun' ? 3 : 1;
     let best = null;
     for (let n = -half; n <= half; n += stride) {
       const ang = me.a + n * step;
+      ctx.extraDelay = Math.abs(n);
       const r = evaluateWeapon(ctx, me.x, me.y, ang, spec, opp);
       const rot = Math.abs(n) * dt;
       const score = scoreShot({ ...r, tHit: r.tHit + rot }) - P.rotPenalty * rot * 0.1;
       if (!best || score > best.score) best = { ang, n, score, p: r.p };
     }
+    ctx.extraDelay = 0;
     return best;
   }
 
@@ -261,6 +353,13 @@ export class Agent {
     const self = { xs: path.xs.subarray(1), ys: path.ys.subarray(1), n: path.n - 1 };
     const fctx = { ...ctx, self };
     if (spec.type === 'homing') return this.homingOk(world, me, opp, spec, fctx, x, y, a);
+    if (spec.type === 'rc') return this.rcOk(world, me, opp);
+    if (spec.type === 'mine') return this.mineOk(world, me, opp);
+    if (spec.type === 'frag' && me.weapon.bomb >= 0) return this.detonateOk(world, me, opp);
+    if (spec.type === 'deathray') {
+      const r = evaluateWeapon(fctx, x, y, a, spec, opp);
+      return r.p >= P.deathrayThr && opp.shieldT * 60 < spec.delay && this.safeWhileFrozen(world, x, y, spec.delay + 12);
+    }
     const r = evaluateWeapon(fctx, x, y, a, spec, opp);
     if (r.veto) return false;
     if (opp.shieldT > r.tHit) return false;
@@ -268,6 +367,8 @@ export class Agent {
     if (spec.type === 'laser') return r.p >= 1 && this.safeWhileFrozen(world, x, y);
     if (spec.type === 'shotgun') thr = P.shotgunThr;
     else if (spec.type === 'double') thr = P.doubleThr;
+    else if (spec.type === 'gatling') thr = P.gatlingThr;
+    else if (spec.type === 'frag') thr = P.fragThr;
     else thr = ammo >= 4 ? P.fireThr[0] : ammo >= 2 ? P.fireThr[1] : P.fireThr[2];
     thr *= 1 - 0.35 * this.tactics.pressure;
     return scoreShot(r) >= thr * 0.5 && r.p >= thr;
@@ -275,10 +376,73 @@ export class Agent {
 
   // Firing a laser locks the tank briefly: only fire if nothing reaches us
   // while we cannot move.
-  safeWhileFrozen(world, x, y) {
-    const n = Math.ceil(world.cfg.laserFreeze / world.cfg.dt) + 12;
+  safeWhileFrozen(world, x, y, n = Math.ceil(world.cfg.laserFreeze / world.cfg.dt) + 12) {
     for (let k = 1; k <= Math.min(n, this.planner.H2); k++) if (this.planner.tickCost(x, y, k, this.lastTracks) < 0) return false;
     return true;
+  }
+
+  // Remote-controlled missile: the tank is locked while it flies, so launch
+  // only from cover (no line of sight to the opponent, nothing incoming) and
+  // when the opponent is within reach through the maze.
+  rcOk(world, me, opp) {
+    const m = world.maze, D = m.cellDist(), dc = D[m.cellOf(me.x, me.y)][m.cellOf(opp.x, opp.y)];
+    if (dc < 2 || dc > this.P.rcMaxCells || this.lastTracks.length) return false;
+    if (segmentClear(me.x, me.y, opp.x, opp.y, world.walls, 2.5)) return false;
+    const nose = 20, nx = me.x + Math.cos(me.a) * nose, ny = me.y + Math.sin(me.a) * nose;
+    return segmentClear(me.x, me.y, nx, ny, world.walls, world.cfg.rcRadius); // not into a wall at point blank
+  }
+
+  // Steer our RC missile along the maze route to the opponent, leading its
+  // motion, and never back toward ourselves.
+  steerRc(world, me) {
+    const p = world.projectiles.find((q) => q.id === me.rcId);
+    if (!p) return IDLE;
+    const opp = this.pickOpponent(world, me);
+    if (!opp) return IDLE;
+    const m = world.maze, lead = 0.25;
+    let gx = opp.x + opp.vx * lead, gy = opp.y + opp.vy * lead;
+    if (!segmentClear(p.x, p.y, gx, gy, world.walls, p.r + 1)) {
+      const path = m.path(m.cellOf(p.x, p.y), m.cellOf(opp.x, opp.y));
+      // furthest path cell centre in clear view of the missile
+      for (let i = path.length - 1; i >= 1; i--) {
+        const c = m.center(path[i]);
+        if (segmentClear(p.x, p.y, c.x, c.y, world.walls, p.r + 2) || i === 1) { gx = c.x; gy = c.y; break; }
+      }
+    }
+    const cur = Math.atan2(p.vy, p.vx);
+    let want = Math.atan2(gy - p.y, gx - p.x);
+    // if the straight course passes through us, bend away
+    const toMe = Math.atan2(me.y - p.y, me.x - p.x), dMe = Math.hypot(me.x - p.x, me.y - p.y);
+    if (dMe < 90 && Math.abs(angleWrap(cur - toMe)) < 0.6) want = toMe + Math.sign(angleWrap(cur - toMe) || 1) * 1.2;
+    return { drive: 0, turn: turnToward(cur, want, 0.03), fire: false };
+  }
+
+  // Booby traps: lay one in a corridor the opponent is likely to use (on the
+  // maze route between us while it is coming, or at a pocket mouth), away
+  // from our own mines.
+  mineOk(world, me, opp) {
+    const m = world.maze, D = m.cellDist(), cfg = world.cfg;
+    const mc = m.cellOf(me.x, me.y), oc = m.cellOf(opp.x, opp.y), dc = D[mc][oc];
+    if (dc < 2) return false;
+    const info = MazeInfo.of(m);
+    for (const k of world.mines) if (k.owner === this.id && D[mc][m.cellOf(k.x, k.y)] < this.P.mineSpacing) return false;
+    const mx = me.x - Math.cos(me.a) * (cfg.tankRadius + cfg.mineRadius + 2), my = me.y - Math.sin(me.a) * (cfg.tankRadius + cfg.mineRadius + 2);
+    const cell = m.cellOf(mx, my);
+    const corridor = info.degree[cell] <= 2;
+    const onRoute = D[oc][cell] < dc && D[oc][cell] + D[cell][mc] <= dc + 1; // between it and us
+    const approach = (this.opp.profile.get(opp.id)?.approach ?? 0) > 0.2;
+    return corridor && (onRoute && approach || info.pocketMouth.includes(cell) || this.tactics.pressure > 0.5);
+  }
+
+  // Detonate our frag bomb when its burst covers the opponent and not us.
+  detonateOk(world, me, opp) {
+    const p = world.projectiles.find((q) => q.id === me.weapon.bomb);
+    if (!p || p.age < world.cfg.fragArm) return false;
+    const cfg = world.cfg, reach = cfg.fragShardSpeed * cfg.fragShardLife;
+    const dOpp = Math.hypot(opp.x - p.x, opp.y - p.y), dMe = Math.hypot(me.x - p.x, me.y - p.y);
+    const seesOpp = dOpp < Math.min(this.P.fragBlast, reach) && segmentClear(p.x, p.y, opp.x, opp.y, world.walls, 1.5);
+    const seesMe = dMe < reach + cfg.tankRadius + 10 && segmentClear(p.x, p.y, me.x, me.y, world.walls, 1.5);
+    return seesOpp && !seesMe;
   }
 
   // Fire a homing missile only if, when it starts homing, it will be clearly
