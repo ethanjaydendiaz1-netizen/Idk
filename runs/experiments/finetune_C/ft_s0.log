@@ -1,0 +1,2 @@
+gen   10 | train finish  95% | val finish 100% mean median  25.46s hits  31.3 | score   9173.5 best   9173.5 |    187s
+gen   20 | train finish  96% | val finish 100% mean median  25.69s hits  30.1 | score   9169.1 best   9173.5 |    376s
