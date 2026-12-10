@@ -225,7 +225,33 @@ The Patch author badge unlocks the Ruby finish.
 
 ### Rated online games
 
-When you create an online game on the Play page with a clock and a reward key, you can put points on it: 10, 25, 50 or 100 each. Both players stake the same amount when the second one joins (each needs the points). The winner takes both stakes; a draw, or a game aborted before both sides moved, gives each stake back. It is settled once per game on the server, which checked every move. Stakes move points between players, so they never count toward rank. Games against the computer carry no points: they are played in your browser, and the server cannot tell who made the moves. The 3D board on the Play page is still there for anyone who owns the 3D table, but no 3D models are planned.
+Every reward key has an Elo rating for online games. It starts at 1500. A rated game needs a clock and both players' reward keys. When it ends, each rating moves by K × (score − expected), where expected = 1 / (1 + 10^((opponent − you) / 400)), the score is 1, ½ or 0, and K is 40 for your first 20 rated games (provisional) and 20 after that. The rating never drops below 100. A player rated 400 above their opponent is expected to score about 0.91. A win then gains only about 2 points (K 20) and a loss costs about 18. For the lower-rated player it is the other way round.
+
+A rated game can also carry points: 10, 25, 50 or 100. The pot is twice the stake, and each player puts in their expected share of it. At a 400-point gap with a 50-point stake, the stronger player puts in 91 and the weaker 9. The winner takes the whole pot, and a draw splits it, so the favourite wins 9 or loses 91, and the underdog wins 91 or loses 9. Over many games, a player whose rating is right breaks even. Each player needs their own share when the second one joins. A game aborted before both sides moved gives each share back, with no rating change.
+
+Matchmaking is fair by rating. **Find a fair opponent** joins the open rated game with the same mode, clock and stake whose host is closest to your rating, within 600 and within the host's own limit. If there is none, it opens one that accepts players within 200 of you. When you create a game yourself, you can limit opponents to within 100, 200, 300 or 500 points. The lobby shows each host's rating and title, and what you would win or lose against them. The rating list on the Play page shows the top 50. It is settled once per game on the server, which checked every move. Points and both ratings change in the same database transaction, at most once per game. Stakes move points between players, so they never count toward rank. Games against the computer carry no points: they are played in your browser, and the server cannot tell who made the moves. The 3D board on the Play page is still there for anyone who owns the 3D table, but no 3D models are planned.
+
+### Titles, features and sculpted pieces
+
+Points can also buy perks that are not looks.
+
+- **Titles** are shown before your name in the lobby, on the rating list and in your games.
+  - Honours: Patron 2,000; Tactician and Strategist 3,000; Opening Theorist and Endgame Virtuoso 5,000; Engine Whisperer 8,000.
+  - Prestige: Grand Patron 25,000; Living Legend 60,000.
+  - Some titles cannot be bought. Club Player, Expert, Site Master and Site Grandmaster come from reaching a peak rating of 1600, 1800, 2000 or 2300 here; they are not FIDE titles. Researcher, Engine Builder and Grandmaster of Research come from contributing.
+  - You wear one title at a time.
+- **Features**:
+  - **Rating history** (2,500): a chart of your rating and a list of your rated games, with the points won or lost in each.
+  - **Board designer** (4,000): pick your own two square colours, on any board.
+  - **Grandmaster computer** (6,000): an extra level on the Play page that searches ten times longer than the strongest free level.
+
+Drawn pieces are now lit as solids, with a bevel, a highlight and a soft contact shadow. This is done with SVG lighting filters in the page itself, so no files are downloaded. The free **Flat pieces** mod turns it off. Three **Sculpted materials** finishes add real surface texture:
+
+- Carved boxwood and ebony, with wood grain (2,400).
+- Carrara and Nero marble, with veins (2,800).
+- Cast silver and iron, brushed (2,600).
+
+Prices rise with the work in a look: plain colour boards cost 100–400 points, wood, stone and leather 450–950, gemstones 1,100–1,400, and sculpted finishes the most.
 
 ### Add real textures and more piece sets (owner, on your own computer)
 

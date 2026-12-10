@@ -466,6 +466,10 @@ UPDATE schema_meta SET version = 10;
 
 `reward_ledger` is rebuilt (rows copied) so its `kind` check also allows `game_stake` (negative, when the second player joins), `game_payout` (`2 × stake` to the winner) and `game_refund` (a stake back after a draw or abort); the `UNIQUE (account_id, kind, ref)` with the game id as `ref` makes each happen at most once. `play_games` gains `stake INTEGER NOT NULL DEFAULT 0 CHECK (stake >= 0)`, `white_account` and `black_account` (references to `reward_accounts`), `settled INTEGER NOT NULL DEFAULT 0`, and the partial index `play_games_unsettled ON play_games(settled, status) WHERE stake > 0`. Schema version 11.
 
+## Migration 0012: ratings (built; see `migrations/0012_ratings.sql`)
+
+`reward_accounts` gains `rating REAL NOT NULL DEFAULT 1500`, `rated_games INTEGER NOT NULL DEFAULT 0`, `peak_rating REAL NOT NULL DEFAULT 1500`, `public_name TEXT` (the name last used in a rated game, unverified) and the index `reward_accounts_rating(rated_games, rating)`. `play_games` gains `rated`, `white_stake` and `black_stake` (each seat's share of the pot `2 × stake`), `white_rating` and `black_rating` (at the start), `white_delta` and `black_delta` (once settled), `max_gap` (the creator's limit, NULL for any) and `white_title`/`black_title`. Staked games from 0011 become rated with equal shares. `play_games_unsettled` is recreated `WHERE rated = 1`. New table `rating_history(account_id, game_id, before, after, opponent, score, at)`, primary key `(account_id, game_id)`, index `(account_id, at)`: one row per player per rated game, which also makes the rating change happen at most once. Settling is one batch whose every statement is guarded by `settled = 0`; the last sets `settled = 1`. Schema version 12.
+
 ## Retention (proposed)
 
 Expired or stopped workers with no results: delete after 7 days. Rejected raw output: 30 days. Accepted results, games and analyses: kept. Review when the database passes 300 MB of the 500 MB free limit.

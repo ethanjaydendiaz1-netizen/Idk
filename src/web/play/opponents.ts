@@ -24,8 +24,12 @@ const STOCKFISH_LEVELS = [
 ];
 const STUDENT_LEVELS = [{ name: 'Quick', detail: '2,000 nodes', nodes: 2_000 }, { name: 'Thinking', detail: '20,000 nodes', nodes: 20_000 }, { name: 'Deep', detail: '100,000 nodes', nodes: 100_000 }];
 
+/** The Grandmaster computer feature (shop): one more level, ten times the strongest free one, searched on this computer. */
+const GM_STOCKFISH = { name: 'Grandmaster', detail: '10 seconds a move', ms: 10_000 };
+const GM_STUDENT = { name: 'Grandmaster', detail: '1,000,000 nodes', nodes: 1_000_000 };
+
 /** The opponents this browser can play: approved browser engine builds from the server, plus the two built-in engines. */
-export async function availableOpponents(): Promise<OpponentSpec[]> {
+export async function availableOpponents(grandmaster = false): Promise<OpponentSpec[]> {
   const out: OpponentSpec[] = [];
   try {
     const { items } = await api<{ items: BuildItem[] }>('/builds');
@@ -33,11 +37,11 @@ export async function availableOpponents(): Promise<OpponentSpec[]> {
       if (b.status !== 'approved' || !b.runtime) continue;
       const pkg = matchPackage(b.runtime.files);
       if (!pkg) continue;
-      if (pkg.family === 'stockfish-js') out.push({ id: b.id, name: `Stockfish ${b.version}`, tagline: 'Alpha-beta search with an NNUE network: millions of positions, pruned to a handful of lines.', intro: 'stockfish', variants: ['standard', 'chess960'], levels: STOCKFISH_LEVELS, build: b });
+      if (pkg.family === 'stockfish-js') out.push({ id: b.id, name: `Stockfish ${b.version}`, tagline: 'Alpha-beta search with an NNUE network: millions of positions, pruned to a handful of lines.', intro: 'stockfish', variants: ['standard', 'chess960'], levels: grandmaster ? [...STOCKFISH_LEVELS, GM_STOCKFISH] : STOCKFISH_LEVELS, build: b });
       if (pkg.family === 'zerofish') out.push({ id: b.id, name: 'Leela (Maia 1500 network)', tagline: 'A neural network trained on human games, guiding a tree search.', intro: 'lc0', variants: ['standard'], levels: [{ name: 'One node', detail: 'the network’s first instinct' }], build: b });
     }
   } catch { /* offline or no server: the built-in opponents still work */ }
-  out.push({ id: 'student', name: 'UCRN Student', tagline: 'The engine this network trains: alpha-beta search over a learned evaluation (here, material values).', intro: 'student', variants: ['standard'], levels: STUDENT_LEVELS });
+  out.push({ id: 'student', name: 'UCRN Student', tagline: 'The engine this network trains: alpha-beta search over a learned evaluation (here, material values).', intro: 'student', variants: ['standard'], levels: grandmaster ? [...STUDENT_LEVELS, GM_STUDENT] : STUDENT_LEVELS });
   out.push({ id: 'bot', name: 'Variant bot', tagline: 'A small search that knows every mode on this page, fog of war included, and never peeks through the fog.', intro: 'bot', variants: 'all', levels: BOT_LEVELS.map(l => ({ name: l.name, detail: `depth ${l.o.depth}` })) });
   return out;
 }

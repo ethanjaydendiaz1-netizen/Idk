@@ -227,7 +227,7 @@ describe('rewards shop', () => {
     expect((await post('/rewards/buy', { itemId: 'pieces-gold' }, auth)).status).toBe(409);
     expect((await post('/rewards/buy', { itemId: 'nope' }, auth)).status).toBe(404);
     const eq = await post('/rewards/equip', { board: 'board-walnut', pieces: 'pieces-classic', mods: ['mod-coordinates'] }, auth);
-    expect(eq.body.equipped).toEqual({ board: 'board-walnut', pieces: 'pieces-classic', finish: null, mods: ['mod-coordinates'] });
+    expect(eq.body.equipped).toEqual({ board: 'board-walnut', pieces: 'pieces-classic', finish: null, mods: ['mod-coordinates'], title: null, colors: null });
     expect((await rewards(key)).equipped.board).toBe('board-walnut');
     expect((await post('/rewards/equip', { board: 'pieces-classic', pieces: 'pieces-classic', mods: [] }, auth)).status).toBe(422);
     const items = (await a.call('/rewards/catalog')).body.items as any[];
@@ -258,7 +258,7 @@ describe('rewards shop', () => {
     expect((await post('/rewards/equip', { board: 'board-lux-lapis', pieces: 'pieces-classic', mods: ['mod-finish-silver', 'mod-finish-gilded'] }, auth)).status).toBe(422);
     const worn = await post('/rewards/equip', { board: 'board-lux-lapis', pieces: 'pieces-classic', mods: ['mod-finish-gilded'] }, auth);
     // Finishes used to be sent among the mods; that still works, and they come back as the finish.
-    expect(worn.body.equipped).toEqual({ board: 'board-lux-lapis', pieces: 'pieces-classic', finish: 'mod-finish-gilded', mods: [] });
+    expect(worn.body.equipped).toEqual({ board: 'board-lux-lapis', pieces: 'pieces-classic', finish: 'mod-finish-gilded', mods: [], title: null, colors: null });
     const now = await post('/rewards/equip', { board: 'board-lux-lapis', pieces: 'pieces-classic', finish: 'mod-finish-ruby', mods: [] }, auth);
     expect(now.body.equipped).toMatchObject({ finish: 'mod-finish-ruby', mods: [] });
     expect((await post('/rewards/equip', { board: 'board-lux-lapis', pieces: 'pieces-classic', finish: 'mod-coordinates', mods: [] }, auth)).status).toBe(422);

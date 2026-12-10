@@ -115,7 +115,8 @@ a.button:hover { border-color:var(--brass); }
 .board.look-mod-frame { outline:10px solid #b8862f; outline-offset:0; box-shadow:0 0 0 12px #6b4a12, 0 0 0 14px #e9c46a, 0 10px 30px rgba(0,0,0,.5); margin:14px; }
 .board.look-mod-3d { transform:perspective(900px) rotateX(28deg); transform-origin:50% 70%; box-shadow:0 30px 40px -18px rgba(0,0,0,.7); }
 .board.look-mod-3d span { transform-style:preserve-3d; }
-.board.look-mod-3d span img, .board.look-mod-3d span.white, .board.look-mod-3d span.black { filter:drop-shadow(0 4px 2px rgba(0,0,0,.45)); }
+.board.look-mod-3d span.white, .board.look-mod-3d span.black { filter:drop-shadow(0 4px 2px rgba(0,0,0,.45)); }
+.board.look-mod-3d span img { filter:var(--sculpt, none) drop-shadow(0 4px 2px rgba(0,0,0,.45)); }
 .badge.royal { background:linear-gradient(90deg,#6c3aa0,#b8862f); color:#fff; }
 /* Play page board: squares are buttons. */
 .board.play > button { appearance:none; border:0; padding:0; margin:0; border-radius:0; font-family:inherit; display:grid; place-items:center; position:relative; font-size:9.5cqw; line-height:1; min-height:0; cursor:pointer; }

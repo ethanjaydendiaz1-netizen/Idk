@@ -100,7 +100,11 @@ Ranks, discounts and earned items are in `src/shared/rewards.ts` (`RANKS` and th
 - You can change thresholds or discounts at any time. Ranks are worked out from points when they are asked for, so nothing in the database needs changing.
 - Never rename an item id: owned items are stored by id. The piece finishes keep their old `mod-finish-*` ids although they are now their own kind (`finish`).
 - Points for engine changes are `PATCH_PASSED_POINTS` (2,500) and `UPSTREAM_ACCEPTED_POINTS` (15,000). Changing them affects only awards made afterwards.
-- Rated online games (stakes of 10–100 points) only move points between players and never count toward rank. If you want them off, take the stake choice out of the Play page and refuse `stake` > 0 in `playCreateInput`; games already staked still settle.
+- Rated online games (stakes of 10–100 points) only move points between players and never count toward rank. Each player stakes their expected share of the pot, so the favourite risks more to win less. If you want stakes off, take the stake choice out of the Play page and refuse `stake` > 0 in `playCreateInput` and `playQuickInput`; games already staked still settle.
+- The Elo settings are in `src/shared/rating.ts`: start 1500, K 40 for the first 20 rated games and 20 after, floor 100, quick-match window 150 (default) and 600 (most). Changing K affects only games settled afterwards; past ratings are not recomputed.
+- Titles and features are items like any other (`kind: 'title'` and `'feature'`). The rating titles (Club Player to Site Grandmaster) unlock from `peak_rating`, so a player keeps them after a bad run. They are not FIDE titles, and their descriptions say so: keep it that way.
+- Feature prices: Rating history 2,500, Board designer 4,000, Grandmaster computer 6,000. Bought titles cost 2,000–8,000; the two prestige titles cost 25,000 and 60,000, so they mean something. For scale: a passed engine change pays 2,500 and an upstream merge 15,000.
+- Names on the rating list are chosen by the players and not checked. If one is abusive, set `public_name` to NULL for that account; it is set again the next time they play a rated game.
 - Never turn an earned item into a sold one or back. Accounts that already own it keep it either way, but the rule you announced would change.
 - If you raise a threshold, some people's rank drops. Tell them first.
 

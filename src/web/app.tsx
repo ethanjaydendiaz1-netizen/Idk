@@ -2,6 +2,7 @@ import { DatasetDetail, Datasets } from './datasets.tsx';
 import { Library, LibraryDetail } from './library.tsx';
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { createRoot } from 'react-dom/client';
+import { PIECE_FILTERS } from './piece-filters.ts';
 import { api, Field, Loaded, useLoad } from './lib.tsx';
 import { Analyse } from './analyse.tsx';
 import { Rewards } from './rewards.tsx';
@@ -118,6 +119,8 @@ function App() {
 
   return (
     <div className="shell">
+      {/* The SVG filters that sculpt drawn pieces; a fixed string from piece-filters.ts, no user input. */}
+      <div className="svg-defs" aria-hidden="true" dangerouslySetInnerHTML={{ __html: PIECE_FILTERS }} />
       <nav aria-label="Main">
         <a className="brand" href="#/"><b>UCRN</b><span>Universal Chess Research Network</span></a>
         <ul>{NAV.map(([path, label]) => <li key={path}><a href={`#/${path}`} aria-current={(section ?? '') === path ? 'page' : undefined}>{label}</a></li>)}</ul>

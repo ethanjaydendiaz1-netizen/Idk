@@ -119,6 +119,9 @@ describe('online play', () => {
     const winner = await me(bo), loser = await me(ada);
     expect(winner).toMatchObject({ balance: 55, fromRatedGames: 25, lifetime: 30 }); // +25 net; the rank does not move
     expect(loser).toMatchObject({ balance: 75, fromRatedGames: -25, lifetime: 100 });
+    // Equal ratings, so equal shares; and Elo: K = 40 while provisional, half of it each way.
+    expect(winner.rating).toMatchObject({ value: 1520, games: 1, peak: 1520, provisional: true });
+    expect(loser.rating).toMatchObject({ value: 1480, games: 1, peak: 1500 });
     await call(`/play/games/${g.id}`); // settling again changes nothing
     expect((await me(bo)).balance).toBe(55);
 
@@ -128,11 +131,81 @@ describe('online play', () => {
     await call(`/play/games/${d.id}/draw`, { action: 'offer' }, d.token);
     const acc = await call(`/play/games/${d.id}/draw`, { action: 'accept' }, dj.token);
     expect(acc.body.result, JSON.stringify(acc.body)).toBe('1/2-1/2');
-    expect((await me(ada)).balance).toBe(75); expect((await me(bo)).balance).toBe(55);
+    // Now Ada (1480) is the underdog: she put in 9 of the 20-point pot and Bo 11. A draw splits the pot, so she gains 1.
+    expect(acc.body.white).toMatchObject({ rating: 1480, stake: 9 }); expect(acc.body.black).toMatchObject({ rating: 1520, stake: 11 });
+    expect(acc.body.white.delta).toBeCloseTo(2.3, 1); expect(acc.body.black.delta).toBeCloseTo(-2.3, 1);
+    expect((await me(ada)).balance).toBe(76); expect((await me(bo)).balance).toBe(54);
 
     const ab = (await call('/play/games', { variant: 'standard', color: 'white', stake: 10, rewardKey: ada })).body;
     await call(`/play/games/${ab.id}/join`, { rewardKey: bo });
     expect((await call(`/play/games/${ab.id}/resign`, {}, ab.token)).body.status).toBe('aborted'); // before both sides moved
-    expect((await me(ada)).balance).toBe(75); expect((await me(bo)).balance).toBe(55);
+    expect((await me(ada)).balance).toBe(76); expect((await me(bo)).balance).toBe(54);
+    expect((await me(ada)).rating.games).toBe(2); // an aborted game does not count
   }, 60_000);
+
+  it('rated games are fair by rating: the favourite risks more and wins less, opponents can be limited by rating, and quick match pairs the closest', async () => {
+    const player = async (points: number, rating: number) => {
+      const key = newRewardKey();
+      await call('/rewards/me', {}, key);
+      const acct = sql(dir, 'SELECT id FROM reward_accounts ORDER BY created_at DESC, rowid DESC LIMIT 1')[0].results[0].id;
+      sql(dir, `INSERT INTO reward_ledger(account_id,kind,points,ref,at) VALUES('${acct}','patch_passed',${points},'grant-${acct}',0); UPDATE reward_accounts SET rating=${rating}, peak_rating=${rating}, rated_games=30 WHERE id='${acct}'`);
+      return { key, acct };
+    };
+    const me = async (key: string) => (await call('/rewards/me', {}, key)).body;
+    const strong = await player(1000, 1900), weak = await player(1000, 1500), near = await player(1000, 1880);
+
+    // 400 apart: the favourite expects 0.91 of the pot. Stake 50, pot 100: 91 against 9.
+    const g = (await call('/play/games', { variant: 'standard', color: 'white', stake: 50, rewardKey: strong.key, name: 'Stro' })).body;
+    expect((await call('/play/games')).body.items.find((i: any) => i.id === g.id)).toMatchObject({ rated: true, hostRating: 1900 });
+    const j = (await call(`/play/games/${g.id}/join`, { rewardKey: weak.key, name: 'Wea' })).body;
+    expect((await me(strong.key)).balance).toBe(909); expect((await me(weak.key)).balance).toBe(991);
+    // The underdog wins: takes the whole pot, +91; the favourite loses 91. Elo (K 20): +18.2 and -18.2.
+    await mv(g, g.token, 'f2f3', 0); await mv(g, j.token, 'e7e5', 1); await mv(g, g.token, 'g2g4', 2);
+    const end = (await mv(g, j.token, 'd8h4', 3)).body;
+    expect(end.white).toMatchObject({ stake: 91, rating: 1900 }); expect(end.black).toMatchObject({ stake: 9, rating: 1500 });
+    expect(end.white.delta).toBeCloseTo(-18.2, 1); expect(end.black.delta).toBeCloseTo(18.2, 1);
+    expect((await me(strong.key)).balance).toBe(909); expect((await me(weak.key)).balance).toBe(1091);
+    expect((await me(weak.key)).rating.value).toBe(1518);
+
+    // A host can refuse opponents outside a rating gap.
+    const picky = (await call('/play/games', { variant: 'standard', rated: true, maxRatingGap: 100, rewardKey: strong.key })).body;
+    expect((await call(`/play/games/${picky.id}/join`, { rewardKey: weak.key })).body.error.code).toBe('rating_gap');
+    expect((await call('/play/games', { variant: 'standard', rated: true, minutes: 0, rewardKey: strong.key })).status).toBe(422);
+
+    // Quick match: the weak player finds nobody within range of a 1500-ish rating (the picky host is 1881) and opens a game;
+    // the near player is matched to the picky host, the closest within both limits.
+    const q1 = (await call('/play/quick', { variant: 'standard', minutes: 5, incrementSeconds: 3, rewardKey: weak.key })).body;
+    expect(q1.matched).toBe(false);
+    const q2 = (await call('/play/quick', { variant: 'standard', minutes: 5, incrementSeconds: 3, rewardKey: near.key })).body;
+    expect(q2).toMatchObject({ matched: true, id: picky.id });
+
+    // The rating list, by the names last played under.
+    const list = (await call('/play/ratings')).body.items;
+    expect(list.find((x: any) => x.name === 'Stro')).toMatchObject({ rating: 1882, games: 31, provisional: false });
+
+    // Rating history is a feature: refused until bought.
+    expect((await call('/play/history', {}, weak.key)).body.error.code).toBe('feature_locked');
+    expect((await call('/rewards/buy', { itemId: 'feature-history' }, weak.key)).status).toBe(409); // 1091 points; it costs more
+    sql(dir, `INSERT INTO reward_ledger(account_id,kind,points,ref,at) VALUES('${weak.acct}','patch_passed',5000,'more-${weak.acct}',0)`);
+    expect((await call('/rewards/buy', { itemId: 'feature-history' }, weak.key)).status).toBe(200);
+    const h = (await call('/play/history', {}, weak.key)).body;
+    expect(h.items[0]).toMatchObject({ gameId: g.id, color: 'black', opponent: 'Stro', opponentRating: 1900, score: 1, before: 1500, after: 1518, points: 91 });
+
+    // A worn title shows on the seat in later games; a title you do not own cannot be worn.
+    const eq = (title: string) => call('/rewards/equip', { board: 'board-classic', pieces: 'pieces-classic', mods: [], title }, weak.key);
+    expect((await eq('title-patron')).body.error.code).toBe('not_owned');
+    expect((await call('/rewards/buy', { itemId: 'title-patron' }, weak.key)).status).toBe(200);
+    expect((await eq('title-patron')).body.equipped.title).toBe('title-patron');
+    expect((await call('/rewards/buy', { itemId: 'title-site-master' }, weak.key)).body.error.code).toBe('earned_only');
+    const t = (await call('/play/games', { variant: 'standard', color: 'black', rewardKey: weak.key })).body;
+    expect((await call(`/play/games/${t.id}`)).body.black.title).toBe('Patron');
+    // Board designer: own colours only with the feature; a title survives an equip that leaves it out.
+    const colors = { light: '#ffeedd', dark: '#335577' };
+    const paint = () => call('/rewards/equip', { board: 'board-classic', pieces: 'pieces-classic', mods: [], colors }, weak.key);
+    expect((await paint()).body.error.code).toBe('not_owned');
+    sql(dir, `INSERT INTO reward_ledger(account_id,kind,points,ref,at) VALUES('${weak.acct}','patch_passed',5000,'paint-${weak.acct}',0)`);
+    expect((await call('/rewards/buy', { itemId: 'feature-designer' }, weak.key)).status).toBe(200);
+    expect((await paint()).body.equipped).toMatchObject({ colors, title: 'title-patron' });
+    expect((await call('/rewards/equip', { board: 'board-classic', pieces: 'pieces-classic', mods: [], colors: { light: 'red', dark: '#000000' } }, weak.key)).status).toBe(422);
+  }, 90_000);
 });

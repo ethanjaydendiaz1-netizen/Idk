@@ -289,3 +289,19 @@ That is about **3.7× nodes per second, with an identical search**. In self-play
 Also: one shared exit hook for engine processes. A league keeps several engines per slot, and that had tripped Node's listener-count warning.
 
 **Checks.** Typecheck clean. Full `npx vitest run --no-file-parallelism`: 369 passed, 5 skipped, 0 failed (31 files). `e2e`, `e2e-proposals` and `e2e-play` passed. The rated-game controls on the Play page are covered by the API test, not by a browser test.
+
+## Ratings, fair stakes, titles and features, sculpted pieces
+
+**Ratings.** Every reward key has an Elo rating for online games (`src/shared/rating.ts`): start 1500, expected score 1/(1+10^((opponent−you)/400)), K 40 for the first 20 rated games and 20 after, floor 100. A rated game needs a clock and both keys. Settling is one D1 batch: payout, both rating updates, one `rating_history` row per player, then `settled = 1`. Every statement is guarded by `settled = 0`, so a game settles once however many requests arrive (migration 0012).
+
+**Fair stakes.** The pot is twice the stake, and each player puts in round(pot × expected score). The winner takes the pot and a draw splits it, so each player's expected net is zero when the ratings are right, and the favourite wins less and loses more. Checked in `tests/play.test.ts`: at a 400-point gap and a 50-point stake the shares are 91 and 9; the underdog's win moves the ratings by ±18.2 (K 20) and the balances to 909 and 1091. With provisional players at 1480 and 1520 and a 10-point stake, the shares are 9 and 11, and a draw moves each rating by 2.3 towards the other.
+
+**Fair matchmaking.** `POST /play/quick` joins the open rated game with the same variant, clock and stake whose host is closest in rating, within min(600, the host's limit), or opens one that accepts players within 200. Creators can set a limit; joins outside it get 409 `rating_gap`. The lobby shows each host's rating, title and your win/lose amounts.
+
+**Perks that are not looks.** Titles (bought: 2,000–8,000, prestige 25,000 and 60,000; earned: rating peaks 1600/1800/2000/2300, Gold and Grandmaster rank, an upstream merge) and features (Rating history 2,500, Board designer 4,000, Grandmaster computer 6,000). Each feature does something real and is enforced on the server where it can be. The designer's colours are refused without the feature (409), and history is refused without it (409). The Grandmaster computer is a browser-side level, so it is a convenience perk, not a security boundary.
+
+**Pieces.** Drawn pieces are lit as solids with SVG lighting filters (bevel from the alpha channel, diffuse and specular light, contact shadow) in `src/web/piece-filters.ts`. Three material finishes add procedural texture: boxwood and ebony grain, Carrara and Nero veins, brushed silver and iron. The filters use `primitiveUnits="objectBoundingBox"` so the bevel and shadow scale with the piece; they were checked by screenshots at 96 px and 28 px, in Chromium only. The free Flat pieces mod turns the lighting off.
+
+**A bug the browser tests caught.** The first version put an inline `style` attribute on the injected SVG. The page's Content Security Policy refused it, and `e2e` and `e2e-proposals` failed on the console error. It was removed; the wrapper's class positions it.
+
+**Checks.** Typecheck clean. Full `npx vitest run --no-file-parallelism`: 370 passed, 5 skipped, 0 failed (31 files). `e2e`, `e2e-proposals` and `e2e-play` passed. Not checked: Firefox and Safari rendering of the lighting filters.

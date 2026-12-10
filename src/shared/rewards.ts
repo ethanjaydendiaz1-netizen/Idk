@@ -13,9 +13,10 @@ export const UPSTREAM_ACCEPTED_POINTS = 15000;
 /** Stakes a rated online game may have. Points move from the loser to the winner; none are created. */
 export const PLAY_STAKES = [10, 25, 50, 100] as const;
 
-export type ItemKind = 'board' | 'pieces' | 'finish' | 'mod' | 'badge';
-/** An item that is earned, never bought: owned once the account reaches the rank, or holds the badge (either is enough). */
-export interface Unlock { rank?: RankId; badge?: 'patch-author' | 'upstream' }
+export type ItemKind = 'board' | 'pieces' | 'finish' | 'mod' | 'badge' | 'title' | 'feature';
+/** An item that is earned, never bought: owned once the account reaches the rank, holds the badge, or has reached the rating in
+ * online games (any one is enough). */
+export interface Unlock { rank?: RankId; badge?: 'patch-author' | 'upstream'; peakRating?: number }
 export interface ShopItem { id: string; kind: ItemKind; name: string; price: number; description: string; unlock?: Unlock; category?: string }
 
 /**
@@ -39,10 +40,12 @@ export const rankById = (id: string): Rank | undefined => RANKS.find(r => r.id =
 /** What an item costs at a rank: the discount, rounded so the price stays a whole number of points. */
 export const priceAt = (item: ShopItem, lifetime: number) => Math.ceil(item.price * (100 - rankOf(lifetime).discount) / 100);
 /** Whether an earned item is unlocked for an account with this lifetime total and these badges. */
-export const isUnlocked = (u: Unlock, lifetime: number, badges: readonly string[]) =>
-  (u.rank !== undefined && lifetime >= rankById(u.rank)!.at) || (u.badge !== undefined && badges.includes(u.badge));
+export const isUnlocked = (u: Unlock, lifetime: number, badges: readonly string[], peakRating = 0) =>
+  (u.rank !== undefined && lifetime >= rankById(u.rank)!.at) || (u.badge !== undefined && badges.includes(u.badge)) ||
+  (u.peakRating !== undefined && peakRating >= u.peakRating);
 export function unlockText(u: Unlock): string {
-  const parts = [u.rank && `reach ${rankById(u.rank)!.name} rank`, u.badge && `earn the ${u.badge === 'patch-author' ? 'Patch author' : 'Upstream contributor'} badge`].filter(Boolean);
+  const parts = [u.rank && `reach ${rankById(u.rank)!.name} rank`, u.badge && `earn the ${u.badge === 'patch-author' ? 'Patch author' : 'Upstream contributor'} badge`,
+    u.peakRating && `reach a rating of ${u.peakRating} in rated online games`].filter(Boolean);
   return `Earned, never sold: ${parts.join(' or ')}.`;
 }
 
@@ -62,6 +65,7 @@ export const SHOP: ShopItem[] = [
   { id: 'mod-coordinates', kind: 'mod', name: 'Coordinates', price: 75, description: 'Files and ranks along the board edge.' },
   { id: 'mod-rounded', kind: 'mod', name: 'Rounded board', price: 50, description: 'Soft corners on the board.' },
   { id: 'mod-shadows', kind: 'mod', name: 'Piece shadows', price: 100, description: 'A drop shadow under every piece.' },
+  { id: 'mod-flat', kind: 'mod', name: 'Flat pieces', price: 0, description: 'Drawn pieces are lit as solids, with a bevel and a sheen. This turns that off, for the flat look.' },
   { id: 'badge-supporter', kind: 'badge', name: 'Supporter', price: 1000, description: 'A badge shown with your proposals.' },
   // Milestone 13: luxury and royal looks, a 3D view, and piece sets by other artists (src/shared/piece-sets.ts).
   { id: 'board-ivory', kind: 'board', name: 'Ivory and ebony', price: 600, description: 'Polished ivory and black ebony.' },
@@ -151,7 +155,39 @@ SHOP.push(
   finish('frost', 'Frost', 650, 'Glow', 'An icy blue glow.'),
   finish('shadow', 'Shadow', 550, 'Glow', 'A dark smoke around every piece.'),
   finish('holo', 'Holographic', 1500, 'Glow', 'A shifting rainbow foil. Still with reduced motion.'),
+  // Milestone 15: material finishes, textures made inside each piece and lit as a solid (src/web/piece-filters.ts).
+  finish('carved', 'Carved boxwood and ebony', 2400, 'Sculpted materials', 'Hand-carved look: pale boxwood with grain, against dark ebony. For drawn piece sets.'),
+  finish('stone', 'Carrara and Nero marble', 2800, 'Sculpted materials', 'Polished white Carrara with grey veins, against black Nero Marquina with white veins. For drawn piece sets.'),
+  finish('cast', 'Cast silver and iron', 2600, 'Sculpted materials', 'Brushed cast silver against blackened iron, with hard highlights. For drawn piece sets.'),
 );
+// Milestone 15: titles and features, the big perks. A title is shown next to your name in online games and on the rating list;
+// the server checks you own it when you sit down. A feature is something the site does for you. Prices are set against what
+// points take to earn: results give at most 300 a day, a change that passes the test 2,500, a merge upstream 15,000.
+const title = (id: string, name: string, price: number, category: string, description: string, unlock?: Unlock): ShopItem =>
+  ({ id: `title-${id}`, kind: 'title', name, price, category, description, ...(unlock ? { unlock } : {}) });
+SHOP.push(
+  title('patron', 'Patron', 2000, 'Honours', 'For those who keep the engines running.'),
+  title('tactician', 'Tactician', 3000, 'Honours', 'For the sharp of eye.'),
+  title('strategist', 'Strategist', 3000, 'Honours', 'For the patient planner.'),
+  title('theorist', 'Opening Theorist', 5000, 'Honours', 'For those who know the books.'),
+  title('virtuoso', 'Endgame Virtuoso', 5000, 'Honours', 'For those who win the won positions.'),
+  title('whisperer', 'Engine Whisperer', 8000, 'Honours', 'For those who understand the machines.'),
+  title('grand-patron', 'Grand Patron', 25000, 'Prestige', 'A title few will hold.'),
+  title('legend', 'Living Legend', 60000, 'Prestige', 'The most expensive title on the site.'),
+  // Earned by playing: peak rating in rated online games on this site (not a FIDE title).
+  title('club', 'Club Player', 0, 'Earned in rated games', 'Reached 1600 in rated online games here.', { peakRating: 1600 }),
+  title('expert', 'Expert', 0, 'Earned in rated games', 'Reached 1800 in rated online games here.', { peakRating: 1800 }),
+  title('site-master', 'Site Master', 0, 'Earned in rated games', 'Reached 2000 in rated online games here. Not a FIDE title.', { peakRating: 2000 }),
+  title('site-grandmaster', 'Site Grandmaster', 0, 'Earned in rated games', 'Reached 2300 in rated online games here. Not a FIDE title.', { peakRating: 2300 }),
+  // Earned by contributing.
+  title('researcher', 'Researcher', 0, 'Earned by contributing', 'Reached Gold rank.', { rank: 'gold' }),
+  title('engine-builder', 'Engine Builder', 0, 'Earned by contributing', 'A change was merged by the engine’s own project.', { badge: 'upstream' }),
+  title('grandmaster-research', 'Grandmaster of Research', 0, 'Earned by contributing', 'Reached Grandmaster rank.', { rank: 'grandmaster' }),
+  { id: 'feature-designer', kind: 'feature', name: 'Board designer', price: 4000, category: 'Features', description: 'Pick your own two square colours, on any board in the site. Overrides the board’s colours while it is on.' },
+  { id: 'feature-history', kind: 'feature', name: 'Rating history', price: 2500, category: 'Features', description: 'A chart of your rating and a list of your rated games, with each opponent’s rating and the points won or lost.' },
+  { id: 'feature-gm-bot', kind: 'feature', name: 'Grandmaster computer', price: 6000, category: 'Features', description: 'An extra computer level on the Play page that searches ten times longer than the strongest free level.' },
+);
+
 /** Categories of the items from before categories existed. */
 const FIRST_CATEGORIES: Record<string, string> = {
   'board-classic': 'Classic', 'board-tournament': 'Classic', 'board-walnut': 'Classic', 'board-marble': 'Classic', 'board-ocean': 'Classic', 'board-midnight': 'Classic',
@@ -178,14 +214,19 @@ export const EARNED_BADGES = {
   upstream: 'Upstream contributor: a change was merged by the engine’s own project',
 } as const;
 
-/** What is worn: one board, one piece set, at most one piece finish, and any board mods. */
-export interface Equipped { board: string; pieces: string; finish?: string | null; mods: string[] }
-export const DEFAULT_EQUIPPED: Equipped = { board: 'board-classic', pieces: 'pieces-classic', finish: null, mods: [] };
+/** Board colours of your own, with the Board designer feature: two #rrggbb colours. */
+export interface CustomColors { light: string; dark: string }
+export const HEX_COLOR = /^#[0-9a-f]{6}$/;
+/** What is worn: one board, one piece set, at most one piece finish, any board mods, at most one title, and custom colours. */
+export interface Equipped { board: string; pieces: string; finish?: string | null; mods: string[]; title?: string | null; colors?: CustomColors | null }
+export const DEFAULT_EQUIPPED: Equipped = { board: 'board-classic', pieces: 'pieces-classic', finish: null, mods: [], title: null, colors: null };
 /** Looks saved before finishes had their own slot kept them among the mods: move the first one over. */
 export function normalizeEquipped(e: Partial<Equipped> | null | undefined): Equipped {
   const mods = (e?.mods ?? []).filter(m => typeof m === 'string');
   const old = mods.find(isFinish);
-  return { board: e?.board ?? DEFAULT_EQUIPPED.board, pieces: e?.pieces ?? DEFAULT_EQUIPPED.pieces, finish: e?.finish ?? old ?? null, mods: mods.filter(m => !isFinish(m)) };
+  const c = e?.colors;
+  const colors = c && HEX_COLOR.test(c.light) && HEX_COLOR.test(c.dark) ? { light: c.light, dark: c.dark } : null;
+  return { board: e?.board ?? DEFAULT_EQUIPPED.board, pieces: e?.pieces ?? DEFAULT_EQUIPPED.pieces, finish: e?.finish ?? old ?? null, mods: mods.filter(m => !isFinish(m)), title: e?.title ?? null, colors };
 }
 export const itemById = (id: string) => SHOP.find(i => i.id === id);
 

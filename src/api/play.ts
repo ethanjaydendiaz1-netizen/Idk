@@ -3,14 +3,22 @@
 // update on the ply, so two requests cannot both move. In fog of war each player is sent only what their side can see, and
 // spectators see nothing of the board until the game ends.
 //
-// Rated games (stake > 0): both players give a reward key. When the second player joins, both stakes are taken in the same
-// transaction that starts the game, and only if both can cover them. When the game ends the winner is paid both stakes; a draw or
-// an aborted game returns them. Settling is idempotent (one ledger entry per account, kind and game), so it can run on every read.
-import { playCreateInput, playDrawInput, playJoinInput, playMoveInput } from '../shared/schemas.ts';
+// Rated games: both players give a reward key, and both Elo ratings change when the game ends (src/shared/rating.ts). A rated game
+// may also carry a stake. The pot is twice the stake, and each player puts in their expected share of it from the ratings, so the
+// favourite risks more and wins less. When the second player joins, both shares are taken in the same transaction that starts the
+// game, and only if both can cover them. When the game ends the winner takes the pot, a draw splits it, and an aborted game
+// returns each share. Settling is idempotent (a ledger entry is unique per account, kind and game; ratings change only while the
+// game is unsettled, in the same transaction that marks it settled), so it can run on every read.
+//
+// Fair matchmaking: the lobby shows each host's rating; a host may refuse opponents beyond a rating gap; and "quick match" joins
+// the open game with the same settings whose host is closest in rating, or opens one that waits for a close opponent.
+import { playCreateInput, playDrawInput, playJoinInput, playMoveInput, playQuickInput } from '../shared/schemas.ts';
+import { expected, kFactor, MAX_MATCH_WINDOW, payout, PROVISIONAL_GAMES, RATING_FLOOR, stakesFor } from '../shared/rating.ts';
+import { itemById } from '../shared/rewards.ts';
 import { fogView, gameEnd, legalMoves, play, sideToMove, startFen, type VariantId } from '../shared/variants.ts';
 import { checkOrigin } from './auth.ts';
 import { ApiError, json, newId, rateLimit, readBody, sha256, type Env } from './http.ts';
-import { accountFor, balanceSql } from './rewards.ts';
+import { accountFor, authAccount, balanceSql, state } from './rewards.ts';
 
 type Row = Record<string, any>;
 const MAX_OPEN = 200;
@@ -34,18 +42,41 @@ async function load(env: Env, id: string) {
 }
 
 /**
- * Pays out or returns the stakes of a rated game that has ended. Safe to call any number of times: each ledger entry is unique per
- * account, kind and game, and nothing is paid for a stake that was never taken.
+ * Settles a rated game that has ended: the pot to the winner (split for a draw, shares returned for an abort), and both ratings
+ * for a finished game. Safe to call any number of times: everything happens in one transaction that only acts while the game is
+ * unsettled and marks it settled, and each ledger entry is unique per account, kind and game.
  */
-async function settle(env: Env, g: Row): Promise<void> {
-  if (!g.stake || g.settled || (g.status !== 'finished' && g.status !== 'aborted')) return;
+async function settle(env: Env, g: Row): Promise<Row> {
+  if (!g.rated || g.settled || (g.status !== 'finished' && g.status !== 'aborted')) return g;
+  const w = g.white_account as string | null, b = g.black_account as string | null;
+  const now = Date.now(), open = `(SELECT settled FROM play_games WHERE id=?3)=0`;
   const staked = (p: number) => `EXISTS (SELECT 1 FROM reward_ledger WHERE account_id=?${p} AND kind='game_stake' AND ref=?3)`;
-  const now = Date.now(), w = g.white_account, b = g.black_account;
-  const both = `${staked(1)} AND ${staked(2)}`;
-  const stmts = g.status === 'finished' && g.result !== '1/2-1/2'
-    ? [env.DB.prepare(`INSERT OR IGNORE INTO reward_ledger(account_id,kind,points,ref,at) SELECT ${g.result === '1-0' ? '?1' : '?2'},'game_payout',?4,?3,?5 WHERE ${both}`).bind(w, b, g.id, 2 * g.stake, now)]
-    : [1, 2].map(p => env.DB.prepare(`INSERT OR IGNORE INTO reward_ledger(account_id,kind,points,ref,at) SELECT ?${p},'game_refund',?4,?3,?5 WHERE ${staked(p)}`).bind(w, b, g.id, g.stake, now));
-  await env.DB.batch([...stmts, env.DB.prepare('UPDATE play_games SET settled=1 WHERE id=?').bind(g.id)]);
+  const stmts: ReturnType<Env['DB']['prepare']>[] = [];
+  const pot = (g.white_stake ?? 0) + (g.black_stake ?? 0);
+  if (pot > 0 && w && b) {
+    if (g.status === 'finished') {
+      const back = payout(pot, g.result);
+      for (const [p, pts] of [[1, back.white], [2, back.black]] as const) if (pts > 0)
+        stmts.push(env.DB.prepare(`INSERT OR IGNORE INTO reward_ledger(account_id,kind,points,ref,at) SELECT ?${p},'game_payout',?4,?3,?5 WHERE ${staked(1)} AND ${staked(2)} AND ${open}`).bind(w, b, g.id, pts, now));
+    } else for (const [p, pts] of [[1, g.white_stake], [2, g.black_stake]] as const)
+      stmts.push(env.DB.prepare(`INSERT OR IGNORE INTO reward_ledger(account_id,kind,points,ref,at) SELECT ?${p},'game_refund',?4,?3,?5 WHERE ${staked(p)} AND ${open}`).bind(w, b, g.id, pts, now));
+  }
+  let deltas: [number, number] | null = null;
+  if (g.status === 'finished' && w && b && g.white_rating != null && g.black_rating != null) {
+    const games = (await env.DB.prepare('SELECT id, rated_games n FROM reward_accounts WHERE id IN (?,?)').bind(w, b).all<Row>()).results;
+    const n = (id: string) => games.find(x => x.id === id)?.n ?? 0;
+    const score = g.result === '1-0' ? 1 : g.result === '0-1' ? 0 : 0.5;
+    deltas = [kFactor(n(w)) * (score - expected(g.white_rating, g.black_rating)), kFactor(n(b)) * (1 - score - expected(g.black_rating, g.white_rating))];
+    for (const [acct, d, opp, sc] of [[w, deltas[0], g.black_rating, score], [b, deltas[1], g.white_rating, 1 - score]] as const) {
+      stmts.push(env.DB.prepare(`INSERT OR IGNORE INTO rating_history(account_id,game_id,before,after,opponent,score,at)
+        SELECT id, ?3, rating, MAX(?6, rating + ?2), ?4, ?5, ?7 FROM reward_accounts WHERE id=?1 AND ${open}`).bind(acct, d, g.id, opp, sc, RATING_FLOOR, now));
+      stmts.push(env.DB.prepare(`UPDATE reward_accounts SET rating=MAX(?4, rating + ?2), peak_rating=MAX(peak_rating, rating + ?2), rated_games=rated_games+1
+        WHERE id=?1 AND ${open}`).bind(acct, d, g.id, RATING_FLOOR));
+    }
+  }
+  stmts.push(env.DB.prepare('UPDATE play_games SET settled=1, white_delta=?2, black_delta=?3 WHERE id=?1 AND settled=0').bind(g.id, deltas?.[0] ?? null, deltas?.[1] ?? null));
+  await env.DB.batch(stmts);
+  return load(env, g.id);
 }
 
 /** Remaining time of each side now, counting the running clock of the side to move. */
@@ -68,6 +99,14 @@ async function flagIfLate(env: Env, g: Row): Promise<Row> {
   return load(env, g.id);
 }
 
+/** A seat as anyone may see it: name, title, rating at the start, its share of the pot and, once settled, the rating change. */
+function side(g: Row, s: 'white' | 'black') {
+  return {
+    name: g[`${s}_name`], joined: !!g[`${s}_hash`], title: g[`${s}_title`] ?? null,
+    rating: g[`${s}_rating`] ?? null, stake: g[`${s}_stake`] ?? 0, delta: g[`${s}_delta`] == null ? null : Math.round(g[`${s}_delta`] * 10) / 10,
+  };
+}
+
 function view(g: Row, seat: 'white' | 'black' | null) {
   const fens: string[] = JSON.parse(g.fens), moves: string[] = JSON.parse(g.moves);
   const fen = fens[fens.length - 1]!, c = clocks(g);
@@ -77,9 +116,9 @@ function view(g: Row, seat: 'white' | 'black' | null) {
   const shown = fog ? (seat ? fogView(fen, seat) : null) : { fen, visible: null as string[] | null };
   const moveList = fog ? moves.map((m, i) => ((i % 2 === 0 ? 'white' : 'black') === seat ? m : null)) : moves;
   return {
-    id: g.id, variant: g.variant as VariantId, status: g.status, result: g.result, reason: g.reason, you: seat, stake: g.stake ?? 0,
-    white: { name: g.white_name, joined: !!g.white_hash, ms: g.initial_ms ? Math.max(0, c.white) : null },
-    black: { name: g.black_name, joined: !!g.black_hash, ms: g.initial_ms ? Math.max(0, c.black) : null },
+    id: g.id, variant: g.variant as VariantId, status: g.status, result: g.result, reason: g.reason, you: seat, stake: g.stake ?? 0, rated: !!g.rated,
+    white: { ...side(g, 'white'), ms: g.initial_ms ? Math.max(0, c.white) : null },
+    black: { ...side(g, 'black'), ms: g.initial_ms ? Math.max(0, c.black) : null },
     clock: g.initial_ms ? { initialMs: g.initial_ms, incrementMs: g.increment_ms } : null,
     turn: c.turn, ply: moves.length, fen: shown?.fen ?? null, visible: shown?.visible ?? null, startFen: fog ? null : g.start_fen, moves: moveList,
     lastMove: fog ? null : moves[moves.length - 1] ?? null, drawOffer: g.draw_offer,
@@ -88,74 +127,153 @@ function view(g: Row, seat: 'white' | 'black' | null) {
   };
 }
 
-export async function createGame(req: Request, env: Env) {
-  checkOrigin(req);
-  rateLimit(`play-create:${ip(req)}`, env.ENVIRONMENT === 'development' && env.PLAY_CREATE_PER_MINUTE ? Number(env.PLAY_CREATE_PER_MINUTE) : 10);
-  const input = await readBody(req, playCreateInput);
+/** A reward key's account, rating and worn title (only a title the account owns). */
+async function player(env: Env, key: string) {
+  const id = await accountFor(env, key);
+  const st = await state(env, id);
+  const t = st.equipped.title && st.owned.includes(st.equipped.title) ? itemById(st.equipped.title)?.name ?? null : null;
+  return { id, rating: st.rating.value, games: st.rating.games, title: t, balance: st.balance };
+}
+
+type CreateInput = ReturnType<typeof playCreateInput.parse>;
+async function create(env: Env, input: CreateInput) {
   const open = await env.DB.prepare("SELECT COUNT(*) n FROM play_games WHERE status='open'").first<{ n: number }>();
   if ((open?.n ?? 0) >= MAX_OPEN) throw new ApiError(503, 'lobby_full', 'Too many games are waiting for an opponent. Join one, or try again later.');
   const seat = input.color === 'random' ? (crypto.getRandomValues(new Uint8Array(1))[0]! & 1 ? 'white' : 'black') : input.color;
   const token = seatToken(), id = newId('pg'), now = Date.now(), ms = Math.round(input.minutes * 60_000);
   const fen = startFen(input.variant, input.position960);
-  let account: string | null = null;
-  if (input.stake > 0) {
-    account = await accountFor(env, input.rewardKey!);
-    const b = await env.DB.prepare(`SELECT ${balanceSql(1)} b`).bind(account).first<{ b: number }>();
-    if ((b?.b ?? 0) < input.stake) throw new ApiError(409, 'not_enough_points', `A ${input.stake}-point game needs ${input.stake} points; you have ${b?.b ?? 0}.`);
-  }
-  await env.DB.prepare(`INSERT INTO play_games(id,variant,start_fen,fens,moves,white_hash,black_hash,white_name,black_name,status,initial_ms,increment_ms,white_ms,black_ms,listed,created_at,updated_at,stake,white_account,black_account)
-    VALUES(?,?,?,?,'[]',?,?,?,?,'open',?,?,?,?,?,?,?,?,?,?)`).bind(id, input.variant, fen, JSON.stringify([fen]),
-    seat === 'white' ? await sha256(token) : null, seat === 'black' ? await sha256(token) : null,
-    seat === 'white' ? input.name ?? null : null, seat === 'black' ? input.name ?? null : null,
-    ms, input.incrementSeconds * 1000, ms, ms, input.listed ? 1 : 0, now, now, input.stake, seat === 'white' ? account : null, seat === 'black' ? account : null).run();
-  return json({ id, seat, token }, 201);
+  const rated = input.rated || input.stake > 0;
+  const me = input.rewardKey ? await player(env, input.rewardKey) : null;
+  // The favourite's share can be nearly the whole pot, so the host must be able to cover all of it.
+  if (rated && input.stake > 0 && me!.balance < 2 * input.stake)
+    throw new ApiError(409, 'not_enough_points', `A ${input.stake}-point game needs up to ${2 * input.stake} points available (your share depends on the ratings); you have ${me!.balance}.`);
+  const mine = (v: unknown) => (s: 'white' | 'black') => (s === seat ? v : null);
+  const at = { name: mine(input.name ?? null), hash: mine(await sha256(token)), account: mine(rated ? me!.id : null), rating: mine(rated ? me!.rating : null), title: mine(me?.title ?? null) };
+  await env.DB.prepare(`INSERT INTO play_games(id,variant,start_fen,fens,moves,white_hash,black_hash,white_name,black_name,status,initial_ms,increment_ms,white_ms,black_ms,listed,created_at,updated_at,
+      stake,white_account,black_account,rated,white_rating,black_rating,max_gap,white_title,black_title)
+    VALUES(?,?,?,?,'[]',?,?,?,?,'open',?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`).bind(id, input.variant, fen, JSON.stringify([fen]),
+    at.hash('white'), at.hash('black'), at.name('white'), at.name('black'), ms, input.incrementSeconds * 1000, ms, ms, input.listed ? 1 : 0, now, now,
+    input.stake, at.account('white'), at.account('black'), rated ? 1 : 0, at.rating('white'), at.rating('black'), rated ? input.maxRatingGap ?? null : null,
+    at.title('white'), at.title('black')).run();
+  if (rated && input.name) await env.DB.prepare('UPDATE reward_accounts SET public_name=? WHERE id=?').bind(input.name, me!.id).run();
+  return { id, seat, token };
+}
+
+export async function createGame(req: Request, env: Env) {
+  checkOrigin(req);
+  rateLimit(`play-create:${ip(req)}`, env.ENVIRONMENT === 'development' && env.PLAY_CREATE_PER_MINUTE ? Number(env.PLAY_CREATE_PER_MINUTE) : 10);
+  return json(await create(env, await readBody(req, playCreateInput)), 201);
 }
 
 export async function lobby(env: Env) {
-  const rows = (await env.DB.prepare(`SELECT id, variant, white_name, black_name, white_hash IS NOT NULL white_taken, initial_ms, increment_ms, created_at, stake
+  const rows = (await env.DB.prepare(`SELECT id, variant, white_name, black_name, white_hash IS NOT NULL white_taken, initial_ms, increment_ms, created_at, stake,
+      rated, COALESCE(white_rating, black_rating) host_rating, COALESCE(white_title, black_title) host_title, max_gap
     FROM play_games WHERE status='open' AND listed=1 AND created_at > ? ORDER BY created_at DESC LIMIT 50`).bind(Date.now() - OPEN_TTL_MS).all<Row>()).results;
   const active = await env.DB.prepare("SELECT COUNT(*) n FROM play_games WHERE status='active'").first<{ n: number }>();
   return json({ items: rows.map(r => ({ id: r.id, variant: r.variant, host: (r.white_taken ? r.white_name : r.black_name) ?? null, hostColor: r.white_taken ? 'white' : 'black',
-    minutes: r.initial_ms / 60_000, incrementSeconds: r.increment_ms / 1000, stake: r.stake, createdAt: r.created_at })), active: active?.n ?? 0 });
+    minutes: r.initial_ms / 60_000, incrementSeconds: r.increment_ms / 1000, stake: r.stake, rated: !!r.rated, hostRating: r.host_rating ?? null, hostTitle: r.host_title ?? null,
+    maxRatingGap: r.max_gap ?? null, createdAt: r.created_at })), active: active?.n ?? 0 });
+}
+
+async function join(env: Env, g: Row, name: string | undefined, rewardKey: string | undefined) {
+  if (g.status !== 'open') throw new ApiError(409, 'not_open', 'Someone has already joined this game.');
+  const seat = g.white_hash ? 'black' : 'white', host = seat === 'white' ? 'black' : 'white';
+  const token = seatToken(), now = Date.now(), hash = await sha256(token), id = g.id as string;
+  if (!g.rated) {
+    const title = rewardKey ? (await player(env, rewardKey)).title : null;
+    const r = await env.DB.prepare(`UPDATE play_games SET ${seat}_hash=?, ${seat}_name=?, ${seat}_title=?, status='active', turn_started_at=?, updated_at=? WHERE id=? AND status='open'`)
+      .bind(hash, name ?? null, title, now, now, id).run();
+    if (r.meta.changes !== 1) throw new ApiError(409, 'not_open', 'Someone has already joined this game.');
+    return { id, seat, token };
+  }
+  if (!rewardKey) throw new ApiError(422, 'validation_failed', `This game is rated${g.stake ? ` with a ${g.stake}-point stake` : ''}. Join with your reward key.`);
+  const me = await player(env, rewardKey), them = g[`${host}_account`] as string;
+  if (me.id === them) throw new ApiError(409, 'same_account', 'Both seats of a rated game cannot use the same reward key.');
+  // The host's rating now, not when they opened the game: it may have changed in another game since.
+  const hostRating = Math.round((await env.DB.prepare('SELECT rating FROM reward_accounts WHERE id=?').bind(them).first<{ rating: number }>())!.rating);
+  if (g.max_gap != null && Math.abs(hostRating - me.rating) > g.max_gap)
+    throw new ApiError(409, 'rating_gap', `This game is for players within ${g.max_gap} of ${hostRating}; you are rated ${me.rating}.`);
+  const ratings = seat === 'white' ? { white: me.rating, black: hostRating } : { white: hostRating, black: me.rating };
+  const shares = stakesFor(g.stake, ratings.white, ratings.black);
+  const myShare = shares[seat], theirShare = shares[host];
+  // One transaction: take the seat only if both players can cover their shares, then take both shares for the game that seat started.
+  const started = `EXISTS (SELECT 1 FROM play_games WHERE id=?3 AND status='active' AND ${seat}_hash=?5)`;
+  const [r] = await env.DB.batch([
+    env.DB.prepare(`UPDATE play_games SET ${seat}_hash=?5, ${seat}_name=?6, ${seat}_account=?1, ${seat}_title=?8, status='active', turn_started_at=?7, updated_at=?7,
+        white_rating=?9, black_rating=?10, white_stake=?11, black_stake=?12
+      WHERE id=?4 AND status='open' AND ${balanceSql(1)} >= ?3 AND ${balanceSql(2)} >= ?13`)
+      .bind(me.id, them, myShare, id, hash, name ?? null, now, me.title, ratings.white, ratings.black, shares.white, shares.black, theirShare),
+    ...(g.stake ? [
+      env.DB.prepare(`INSERT OR IGNORE INTO reward_ledger(account_id,kind,points,ref,at) SELECT ?1,'game_stake',-?2,?3,?4 WHERE ${started}`).bind(me.id, myShare, id, now, hash),
+      env.DB.prepare(`INSERT OR IGNORE INTO reward_ledger(account_id,kind,points,ref,at) SELECT ?1,'game_stake',-?2,?3,?4 WHERE ${started}`).bind(them, theirShare, id, now, hash),
+    ] : []),
+  ]);
+  if (r!.meta.changes !== 1) {
+    const again = await load(env, id);
+    if (again.status !== 'open') throw new ApiError(409, 'not_open', 'Someone has already joined this game.');
+    throw new ApiError(409, 'not_enough_points', `At these ratings you put in ${myShare} points and your opponent ${theirShare}; one of you does not have them.`);
+  }
+  if (name) await env.DB.prepare('UPDATE reward_accounts SET public_name=? WHERE id=?').bind(name, me.id).run();
+  return { id, seat, token };
 }
 
 export async function joinGame(req: Request, env: Env, id: string) {
   checkOrigin(req);
   rateLimit(`play-join:${ip(req)}`, 20);
   const { name, rewardKey } = await readBody(req, playJoinInput);
-  const g = await load(env, id);
-  if (g.status !== 'open') throw new ApiError(409, 'not_open', 'Someone has already joined this game.');
-  const seat = g.white_hash ? 'black' : 'white', host = seat === 'white' ? 'black' : 'white';
-  const token = seatToken(), now = Date.now(), hash = await sha256(token);
-  if (!g.stake) {
-    const r = await env.DB.prepare(`UPDATE play_games SET ${seat}_hash=?, ${seat}_name=?, status='active', turn_started_at=?, updated_at=? WHERE id=? AND status='open'`)
-      .bind(hash, name ?? null, now, now, id).run();
-    if (r.meta.changes !== 1) throw new ApiError(409, 'not_open', 'Someone has already joined this game.');
-    return json({ id, seat, token });
+  return json(await join(env, await load(env, id), name, rewardKey));
+}
+
+/**
+ * Quick match: join the open rated game with the same variant, clock and stake whose host is closest in rating (within
+ * MAX_MATCH_WINDOW and the host's own limit), or open one that accepts opponents within 200 of you.
+ */
+export async function quickMatch(req: Request, env: Env) {
+  checkOrigin(req);
+  rateLimit(`play-create:${ip(req)}`, env.ENVIRONMENT === 'development' && env.PLAY_CREATE_PER_MINUTE ? Number(env.PLAY_CREATE_PER_MINUTE) : 10);
+  const q = await readBody(req, playQuickInput);
+  const me = await player(env, q.rewardKey);
+  const candidates = (await env.DB.prepare(`SELECT g.*, a.rating host_now FROM play_games g
+      JOIN reward_accounts a ON a.id = COALESCE(g.white_account, g.black_account)
+    WHERE g.status='open' AND g.rated=1 AND g.listed=1 AND g.variant=? AND g.initial_ms=? AND g.increment_ms=? AND g.stake=? AND g.created_at > ? AND a.id <> ?
+      AND ABS(a.rating - ?) <= MIN(?, COALESCE(g.max_gap, ?))
+    ORDER BY ABS(a.rating - ?), g.created_at LIMIT 5`)
+    .bind(q.variant, Math.round(q.minutes * 60_000), q.incrementSeconds * 1000, q.stake, Date.now() - OPEN_TTL_MS, me.id, me.rating, MAX_MATCH_WINDOW, MAX_MATCH_WINDOW, me.rating).all<Row>()).results;
+  for (const g of candidates) {
+    try { return json({ ...(await join(env, g, q.name, q.rewardKey)), matched: true }); }
+    catch (e) { if (!(e instanceof ApiError) || e.status !== 409) throw e; } // taken meanwhile, or points: try the next
   }
-  if (!rewardKey) throw new ApiError(422, 'validation_failed', `This game is rated: each player stakes ${g.stake} points. Join with your reward key.`);
-  const me = await accountFor(env, rewardKey), them = g[`${host}_account`] as string;
-  if (me === them) throw new ApiError(409, 'same_account', 'Both seats of a rated game cannot use the same reward key.');
-  // One transaction: take the seat only if both players can cover the stake, then take both stakes for the game that seat started.
-  const started = `EXISTS (SELECT 1 FROM play_games WHERE id=?4 AND status='active' AND ${seat}_hash=?5)`;
-  const [r] = await env.DB.batch([
-    env.DB.prepare(`UPDATE play_games SET ${seat}_hash=?5, ${seat}_name=?6, ${seat}_account=?1, status='active', turn_started_at=?7, updated_at=?7
-      WHERE id=?4 AND status='open' AND ${balanceSql(1)} >= ?3 AND ${balanceSql(2)} >= ?3`).bind(me, them, g.stake, id, hash, name ?? null, now),
-    env.DB.prepare(`INSERT OR IGNORE INTO reward_ledger(account_id,kind,points,ref,at) SELECT ?1,'game_stake',-?3,?4,?7 WHERE ${started}`).bind(me, them, g.stake, id, hash, null, now),
-    env.DB.prepare(`INSERT OR IGNORE INTO reward_ledger(account_id,kind,points,ref,at) SELECT ?2,'game_stake',-?3,?4,?7 WHERE ${started}`).bind(me, them, g.stake, id, hash, null, now),
-  ]);
-  if (r!.meta.changes !== 1) {
-    const now2 = await load(env, id);
-    if (now2.status !== 'open') throw new ApiError(409, 'not_open', 'Someone has already joined this game.');
-    throw new ApiError(409, 'not_enough_points', `Both players need ${g.stake} points to start this game.`);
-  }
-  return json({ id, seat, token });
+  const made = await create(env, { variant: q.variant, color: 'random', minutes: q.minutes, incrementSeconds: q.incrementSeconds, name: q.name, listed: true,
+    stake: q.stake, rewardKey: q.rewardKey, rated: true, maxRatingGap: 200 } as CreateInput);
+  return json({ ...made, matched: false }, 201);
+}
+
+/** The rating list: the 50 highest-rated reward keys with at least one rated game, by the name they last played under. */
+export async function ratings(req: Request, env: Env) {
+  rateLimit(`play-read:${ip(req)}`, 240);
+  const rows = (await env.DB.prepare(`SELECT rating, rated_games, peak_rating, public_name, equipped FROM reward_accounts WHERE rated_games > 0 ORDER BY rating DESC LIMIT 50`).all<Row>()).results;
+  return json({ items: rows.map((r, i) => {
+    const t = (JSON.parse(r.equipped ?? '{}') as { title?: string }).title;
+    return { place: i + 1, name: r.public_name ?? null, title: (t && itemById(t)?.name) ?? null, rating: Math.round(r.rating), peak: Math.round(r.peak_rating), games: r.rated_games, provisional: r.rated_games < PROVISIONAL_GAMES };
+  }) });
+}
+
+/** Your rating history and rated games: needs the Rating history feature. */
+export async function history(req: Request, env: Env) {
+  const id = await authAccount(req, env);
+  const st = await state(env, id);
+  if (!st.owned.includes('feature-history')) throw new ApiError(409, 'feature_locked', 'Your rating history needs the Rating history feature from the shop.');
+  const rows = (await env.DB.prepare(`SELECT h.game_id, h.before, h.after, h.opponent, h.score, h.at, g.variant, g.white_account = ?1 white,
+      CASE WHEN g.white_account = ?1 THEN g.black_name ELSE g.white_name END opponent_name,
+      (SELECT COALESCE(SUM(points),0) FROM reward_ledger WHERE account_id=?1 AND ref=g.id AND kind IN ('game_stake','game_payout','game_refund')) points
+    FROM rating_history h JOIN play_games g ON g.id = h.game_id WHERE h.account_id = ?1 ORDER BY h.at DESC LIMIT 200`).bind(id).all<Row>()).results;
+  return json({ rating: st.rating, items: rows.map(r => ({ gameId: r.game_id, variant: r.variant, color: r.white ? 'white' : 'black', opponent: r.opponent_name ?? null,
+    opponentRating: Math.round(r.opponent), score: r.score, before: Math.round(r.before), after: Math.round(r.after), points: r.points, at: r.at })) });
 }
 
 export async function getGame(req: Request, env: Env, id: string) {
   rateLimit(`play-read:${ip(req)}`, 240);
-  const g = await flagIfLate(env, await load(env, id));
-  await settle(env, g);
+  const g = await settle(env, await flagIfLate(env, await load(env, id)));
   return json(view(g, await seatOf(req, g)));
 }
 
@@ -182,8 +300,7 @@ export async function move(req: Request, env: Env, id: string) {
     WHERE id=? AND status='active' AND json_array_length(moves)=?`)
     .bind(JSON.stringify(fens), JSON.stringify(moves), g.initial_ms ? left : g[`${seat}_ms`], now, end ? 'finished' : 'active', end?.result ?? null, end?.reason ?? null, now, id, ply).run();
   if (r.meta.changes !== 1) throw new ApiError(409, 'stale', 'The game has moved on; reload it.');
-  g = await load(env, id);
-  await settle(env, g);
+  g = await settle(env, await load(env, id));
   return json(view(g, seat));
 }
 
@@ -205,8 +322,7 @@ export async function resign(req: Request, env: Env, id: string) {
     await env.DB.prepare("UPDATE play_games SET status=?, result=?, reason=?, updated_at=? WHERE id=? AND status='active'")
       .bind(early ? 'aborted' : 'finished', early ? null : seat === 'white' ? '0-1' : '1-0', early ? 'aborted before both sides moved' : `${seat} resigned`, Date.now(), id).run();
   }
-  const after = await load(env, id);
-  await settle(env, after);
+  const after = await settle(env, await load(env, id));
   return json(view(after, seat));
 }
 
@@ -219,8 +335,7 @@ export async function draw(req: Request, env: Env, id: string) {
   else if (g.draw_offer !== other) throw new ApiError(409, 'no_offer', 'There is no draw offer to answer.');
   else if (action === 'accept') await env.DB.prepare("UPDATE play_games SET status='finished', result='1/2-1/2', reason='draw agreed', draw_offer=NULL, updated_at=? WHERE id=? AND status='active'").bind(Date.now(), id).run();
   else await env.DB.prepare('UPDATE play_games SET draw_offer=NULL, updated_at=? WHERE id=?').bind(Date.now(), id).run();
-  const after = await load(env, id);
-  await settle(env, after);
+  const after = await settle(env, await load(env, id));
   return json(view(after, seat));
 }
 
@@ -229,7 +344,7 @@ export async function sweep(env: Env) {
   const now = Date.now();
   // Rated games first: a player who stops moving loses on time (not "abandoned", which would return the stakes), then every
   // ended rated game is settled.
-  const rated = (await env.DB.prepare("SELECT * FROM play_games WHERE stake > 0 AND settled=0 AND status IN ('active','finished','aborted') ORDER BY updated_at LIMIT 100").all<Row>()).results;
+  const rated = (await env.DB.prepare("SELECT * FROM play_games WHERE rated = 1 AND settled=0 AND status IN ('active','finished','aborted') ORDER BY updated_at LIMIT 100").all<Row>()).results;
   for (const g of rated) await settle(env, await flagIfLate(env, g));
   await env.DB.batch([
     env.DB.prepare("UPDATE play_games SET status='aborted', reason='nobody joined', updated_at=? WHERE status='open' AND created_at < ?").bind(now, now - OPEN_TTL_MS),
