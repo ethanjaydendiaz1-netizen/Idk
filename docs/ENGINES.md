@@ -238,3 +238,21 @@ Notes:
   "bruteforce gain" is the optimiser repairing an ever-worse policy, not progress.
 - Bruteforce stays useful as a per-track optimiser (route chain search, segment optimiser). It is not a training signal
   for this policy.
+
+## Fine-tuning recipe C with population 192 + wide walls (simulator only) - `runs/experiments/finetune_C/`
+Setup:
+- Starts from C's weights.
+- 100 generations, lr/sigma halved, cosine schedule, wall friction 0.10-0.90, 2 seeds.
+- Judged against C on the same 21 held-out tracks x 8 scenarios.
+
+| seed | nominal (s) | harsh walls (s) | latency (s) | tracks C finishes and the fine-tune does not |
+|---|---|---|---|---|
+| 0 | -0.17 [-0.81, +0.30] | +0.44 [-2.01, +3.05] | +0.01 [-0.60, +0.43] | 3 (finish rate 89% vs 98%) |
+| 1 | +0.05 [-0.15, +0.28] | -2.10 [-4.45, -0.05] | +0.22 [-0.02, +0.49] | 0 |
+| pooled | -0.05 [-0.36, +0.20] | -0.86 [-2.60, +0.87] | +0.12 [-0.20, +0.38] | 3 |
+
+Verdict:
+- **No verified improvement.** Recipe C stays the champion.
+- The two seeds disagree. Seed 1 is faster on harsh walls only. Seed 0 lost three tracks.
+- What helps when training from scratch (efficiency round 3) did not carry over to fine-tuning an already-trained
+  policy with these settings.
