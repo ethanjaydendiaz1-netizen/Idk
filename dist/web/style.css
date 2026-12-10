@@ -32,6 +32,10 @@ aside{display:flex;flex-direction:column;gap:12px}
 .card h2{font:700 22px/1.1 "Barlow Condensed",sans-serif;margin:0 0 10px}
 .field{display:flex;flex-direction:column;gap:4px;font-size:14px;color:var(--dim);flex:1}
 .field select{width:100%}
+.field[hidden]{display:none}
+.seg{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-bottom:10px}
+.seg button[aria-pressed=true]{background:var(--ai);border-color:var(--ai);color:#1b1206}
+body.watch .pad{display:none}
 .row{display:flex;gap:10px;margin-top:8px}
 .btns{margin-top:12px}.btns button{flex:1}
 .check{display:flex;gap:10px;align-items:center;min-height:40px;font-size:15px;color:var(--dim);cursor:pointer}

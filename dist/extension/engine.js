@@ -17,15 +17,24 @@ export const DIFFICULTY = {
   insane: { label: 'Insane', brain: 'agent', delay: 0 },
 };
 
-const SIZES = { 2: [8, 6], 3: [9, 6], 4: [10, 7] };
+const SIZES = { 2: [8, 6], 3: [9, 6], 4: [10, 7], 5: [11, 7], 6: [12, 8] };
+export const MAX_WATCH = 6;
 const KIND = { bullet: 0, double: 0, pellet: 1, missile: 2, gatling: 3, frag: 4, shard: 5, rc: 6 };
 const BANNER_TICKS = 150;
+// With 5–6 computer tanks the frame budget is shared: each plans a little
+// less far ahead and samples fewer manoeuvres.
+// Watch mode is a show: the AIs get impatient quickly so rounds do not turn
+// into minute-long standoffs.
+export const SHOW = { pressureDelay: 2, pressureRamp: 6, standoff: 100, wExposureAttack: 10 };
+const LIGHT = { horizon: 45, tail: 24, k1: [3, 10, 22, 36], k1Calm: [4, 16], hypTicks: 120, aimEvery: 5, emergencySamples: 120, beam: 4, k2: [8, 20] };
 
 export class Match {
-  constructor({ rules = 'modern', ais = 1, difficulty = 'hard', flex = false, seed = Date.now() % 1e9 } = {}) {
+  // watch: every tank is a computer tank (AI vs AI free-for-all, 2–6 tanks)
+  constructor({ rules = 'modern', ais = 1, difficulty = 'hard', flex = false, seed = Date.now() % 1e9, watch = false, tanks = 4 } = {}) {
     const R = RULESETS[rules] || RULESETS.modern;
     this.rules = rules;
-    this.n = Math.max(2, Math.min(R.maxTanks, 1 + ais));
+    this.watch = watch;
+    this.n = watch ? Math.max(2, Math.min(MAX_WATCH, tanks)) : Math.max(2, Math.min(R.maxTanks, 1 + ais));
     this.diff = DIFFICULTY[difficulty] || DIFFICULTY.hard;
     this.flex = flex;
     this.cfg = makeConfig({ ...R.cfg, roundTimeLimit: 120 });
@@ -41,10 +50,12 @@ export class Match {
     this.round++;
     const [cols, rows] = SIZES[this.n];
     this.world = new World({ cfg: this.cfg, seed: hashSeed(this.seed, this.round), cols, rows, nTanks: this.n });
-    this.bots = [null];
-    for (let i = 1; i < this.n; i++) {
+    this.bots = [];
+    for (let i = 0; i < this.n; i++) {
+      if (i === 0 && !this.watch) { this.bots.push(null); continue; }
       const s = hashSeed(this.seed, this.round, i);
-      this.bots.push(this.diff.brain === 'legacy' ? new LegacyBot(i, { seed: s }) : new Agent(i, this.flex ? { style: 'flex' } : {}, s));
+      const params = { ...(this.flex ? { style: 'flex' } : {}), ...(this.n >= 5 ? LIGHT : {}), ...(this.watch ? SHOW : {}) };
+      this.bots.push(this.diff.brain === 'legacy' ? new LegacyBot(i, { seed: s }) : new Agent(i, params, s));
     }
     this.queues = this.bots.map(() => []);
     this.near = new Array(this.n).fill(0);
@@ -68,8 +79,9 @@ export class Match {
   step(input) {
     const w = this.world;
     if (this.banner) { if (--this.bannerT <= 0) this.newRound(); return; }
-    const acts = [input || {}];
-    for (let i = 1; i < this.n; i++) {
+    const acts = [];
+    for (let i = 0; i < this.n; i++) {
+      if (i === 0 && !this.watch) { acts.push(input || {}); continue; }
       if (!w.tanks[i].alive) { acts.push({}); continue; }
       const a = this.bots[i].act(w) || {};
       const q = this.queues[i];
@@ -81,12 +93,15 @@ export class Match {
     if (w.over) {
       const win = w.winner;
       if (win !== null && win !== undefined) this.scores[win]++;
-      this.banner = win === null || win === undefined ? (w.endReason === 'timeout' ? 'Time up: draw' : 'Everyone down: draw') : win === 0 ? 'You win the round' : `${this.name(win)} wins the round`;
+      this.banner = win === null || win === undefined ? (w.endReason === 'timeout' ? 'Time up: draw' : 'Everyone down: draw') : win === 0 && !this.watch ? 'You win the round' : `${this.name(win)} wins the round`;
       this.bannerT = BANNER_TICKS;
     }
   }
 
-  name(i) { return i === 0 ? 'You' : this.n > 2 ? `AI ${i}` : 'AI'; }
+  name(i) {
+    if (this.watch) return `Tank ${i + 1}`;
+    return i === 0 ? 'You' : this.n > 2 ? `AI ${i}` : 'AI';
+  }
 
   // Turn simulator events into the highlight feed.
   events(w) {
@@ -101,7 +116,7 @@ export class Match {
       } else if (e.type === 'pickup') this.note(`${this.name(e.tank)} picked up ${label(e.kind)}`, e.tank);
       else if (e.type === 'mineTrigger') this.note('A booby trap was triggered', -1);
     }
-    for (let i = 1; i < this.n; i++) {
+    for (let i = this.watch ? 0 : 1; i < this.n; i++) {
       const t = w.tanks[i];
       if (t.alive && w.time > 0.5 && t.stats.nearMisses > this.near[i]) this.noteOnce('near' + i, `${this.name(i)} dodged by a hair`, i);
       this.near[i] = t.stats.nearMisses;
@@ -116,12 +131,13 @@ export class Match {
   snapshot(withThoughts) {
     const w = this.world, cfg = w.cfg, r1 = (v) => Math.round(v * 10) / 10;
     const s = {
-      round: this.round, time: r1(w.time), scores: this.scores, n: this.n, banner: this.banner,
+      round: this.round, time: r1(w.time), scores: this.scores, n: this.n, banner: this.banner, watch: this.watch,
+      names: w.tanks.map((_, i) => this.name(i)),
       tanks: w.tanks.map((t) => [r1(t.x), r1(t.y), Math.round(t.a * 1000) / 1000, t.alive ? 1 : 0, t.shieldT > 0 ? 1 : 0, t.weapon ? t.weapon.type : '', t.chargeT > 0 ? 1 : 0, t.rcId >= 0 ? 1 : 0, t.weapon && t.weapon.shots > 1 ? t.weapon.shots : 0]),
       p: w.projectiles.map((p) => [r1(p.x), r1(p.y), KIND[p.kind] ?? 0, p.owner]),
       u: w.powerups.map((b) => [b.x, b.y, b.type]),
       beams: w.beams.map((b) => ({ pts: b.pts, kind: b.kind || 'laser' })),
-      mines: w.mines.filter((m) => m.owner === 0 || m.trig >= 0 || w.time - m.t0 < cfg.mineArm).map((m) => [r1(m.x), r1(m.y), m.trig >= 0 ? 1 : 0]),
+      mines: w.mines.filter((m) => this.watch || m.owner === 0 || m.trig >= 0 || w.time - m.t0 < cfg.mineArm).map((m) => [r1(m.x), r1(m.y), m.trig >= 0 ? 1 : 0]),
       feed: this.feed.slice(-8),
     };
     if (!this.mazeSent) { s.maze = { w: w.maze.width, h: w.maze.height, walls: w.walls.map((q) => [q.x0, q.y0, q.x1, q.y1]), R: cfg.tankRadius }; this.mazeSent = true; }

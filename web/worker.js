@@ -3,7 +3,7 @@
 // {type:'pause', paused} | {type:'thoughts', on}. Out: snapshots.
 import { Match } from './engine.js';
 
-let match = null, input = {}, paused = false, thoughts = false, fire = false;
+let match = null, input = {}, paused = false, thoughts = false, fire = false, speed = 1;
 let last = 0, acc = 0, timer = 0;
 const DT = 1000 / 60;
 
@@ -12,11 +12,11 @@ function loop() {
   acc += Math.min(now - last, 100); last = now;
   if (match && !paused) {
     let n = 0;
-    while (acc >= DT && n < 4) {
+    while (acc >= DT / speed && n < 4 * speed) {
       // a tap of the fire key counts once even if it was released between ticks
       const t = match.world.tanks[0], gatling = t.weapon && t.weapon.type === 'gatling';
       match.step({ drive: input.drive, turn: input.turn, fire: fire || (input.hold && gatling) });
-      fire = false; acc -= DT; n++;
+      fire = false; acc -= DT / speed; n++;
     }
     if (n) postMessage(match.snapshot(thoughts));
   } else acc = 0;
@@ -30,4 +30,5 @@ onmessage = (e) => {
   else if (m.type === 'fire') fire = true;
   else if (m.type === 'pause') paused = m.paused;
   else if (m.type === 'thoughts') thoughts = m.on;
+  else if (m.type === 'speed') speed = m.speed;
 };

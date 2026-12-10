@@ -4,13 +4,13 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Ricochet tanks</title>
-<meta name="claude:search" content="Playable tank maze game where shells ricochet off walls: drive your blue tank with the keyboard or on-screen buttons and duel one to three computer tanks driven by a planning AI that predicts every bounce, dodges bullet storms, sets ambushes and uses power-ups. Pick a rule preset (classic arsenal with gatling, death ray, RC missile and frag bomb, or the modern one with laser, shotgun and shield), a difficulty, and optionally watch the AI's planned path and predicted bullet paths. A top-down arcade shooter in a graphite cabinet.">
+<meta name="claude:search" content="Playable tank maze game where shells ricochet off walls, with a watch mode where two to six AI tanks fight a free-for-all: drive your blue tank with the keyboard or on-screen buttons and duel one to three computer tanks driven by a planning AI that predicts every bounce, dodges bullet storms, sets ambushes and uses power-ups. Pick a rule preset (classic arsenal with gatling, death ray, RC missile and frag bomb, or the modern one with laser, shotgun and shield), a difficulty, and optionally watch the AI's planned path and predicted bullet paths. A top-down arcade shooter in a graphite cabinet.">
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
 <header>
   <h1>Ricochet tanks</h1>
-  <p>Your blue tank against computer tanks that read every ricochet. One hit and you are out; your own shells bounce back.</p>
+  <p>Play your blue tank against computer tanks that read every ricochet, or sit back and watch up to six of them fight it out. One hit and you are out; your own shells bounce back.</p>
 </header>
 <main>
   <section class="stage">
@@ -39,13 +39,20 @@
   <aside>
     <div class="card">
       <h2>Match</h2>
+      <div class="seg" role="group" aria-label="Mode">
+        <button type="button" id="modePlay" aria-pressed="true">Play</button>
+        <button type="button" id="modeWatch" aria-pressed="false">Watch AI vs AI</button>
+      </div>
       <label class="field">Rules
         <select id="rules"></select>
       </label>
       <p class="note" id="rulesNote"></p>
       <div class="row">
-        <label class="field">Opponents
+        <label class="field" id="aisField">Opponents
           <select id="ais"><option value="1">1</option><option value="2">2</option><option value="3">3</option></select>
+        </label>
+        <label class="field" id="tanksField" hidden>Tanks
+          <select id="tanks"><option value="2">2</option><option value="3">3</option><option value="4" selected>4</option><option value="5">5</option><option value="6">6</option></select>
         </label>
         <label class="field">Difficulty
           <select id="diff">
@@ -56,6 +63,9 @@
           </select>
         </label>
       </div>
+      <label class="field" id="speedField" hidden>Speed
+        <select id="speed"><option value="0.5">0.5× slow motion</option><option value="1" selected>1×</option><option value="2">2×</option><option value="4">4×</option></select>
+      </label>
       <label class="check"><input type="checkbox" id="flex">Show-off dodging (lets shells pass closer)</label>
       <label class="check"><input type="checkbox" id="thoughts">Show what the AI is thinking</label>
       <div class="row btns">

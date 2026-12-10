@@ -4,7 +4,7 @@ import { RULESETS } from '../src/sim/rulesets.js';
 
 const $ = (id) => document.getElementById(id);
 const cv = $('cv'), ctx = cv.getContext('2d');
-const COLORS = ['#3d6df2', '#ff6a2b', '#d43c8f', '#e0a526'];
+const COLORS = ['#3d6df2', '#ff6a2b', '#d43c8f', '#e0a526', '#1fa3a3', '#a0663a'];
 const PU = {
   laser: ['L', 'Laser', 'instant beam that bounces; freezes you for a moment'],
   shotgun: ['S', 'Shotgun', '3 blasts of 20 short-range pellets'],
@@ -17,13 +17,29 @@ const PU = {
   rc: ['RC', 'RC missile', 'steer it with the turn keys; you stand still'],
   mine: ['M', 'Booby traps', '3 mines, invisible once armed'],
 };
-const S = { snap: null, maze: null, thoughts: false, running: false, paused: false, keys: new Set(), host: null };
+const S = { snap: null, maze: null, thoughts: false, running: false, paused: false, keys: new Set(), host: null, watch: false };
 
 // ---- settings ---------------------------------------------------------------
 $('rules').innerHTML = Object.entries(RULESETS).map(([k, r]) => `<option value="${k}">${esc(r.label)}</option>`).join('');
 $('rules').value = load('rules', 'modern');
 $('ais').value = load('ais', '1'); $('diff').value = load('diff', 'hard');
 $('flex').checked = load('flex', '0') === '1'; $('thoughts').checked = load('thoughts', '0') === '1';
+$('tanks').value = load('tanks', '4'); $('speed').value = load('speed', '1');
+function setMode(watch) {
+  S.watch = watch; save('mode', watch ? 'watch' : 'play');
+  $('modePlay').setAttribute('aria-pressed', String(!watch)); $('modeWatch').setAttribute('aria-pressed', String(watch));
+  $('aisField').hidden = watch; $('tanksField').hidden = !watch; $('speedField').hidden = !watch;
+  document.body.classList.toggle('watch', watch);
+  if (!S.running) {
+    $('coverTitle').textContent = watch ? 'AI vs AI' : 'Ready when you are';
+    $('coverText').textContent = watch ? 'Pick the rules and how many tanks, then watch them fight. P pauses.' : 'Arrow keys or WASD to drive, Space or M to fire. P pauses.';
+    $('go').textContent = watch ? 'Start watching' : 'Start match';
+  }
+}
+$('modePlay').addEventListener('click', () => setMode(false));
+$('modeWatch').addEventListener('click', () => setMode(true));
+$('tanks').addEventListener('change', () => save('tanks', $('tanks').value));
+$('speed').addEventListener('change', () => { save('speed', $('speed').value); send({ type: 'speed', speed: +$('speed').value }); });
 function syncRules() {
   const r = RULESETS[$('rules').value];
   $('rulesNote').textContent = r.note;
@@ -38,6 +54,7 @@ for (const id of ['ais', 'diff']) $(id).addEventListener('change', () => save(id
 $('flex').addEventListener('change', () => save('flex', $('flex').checked ? '1' : '0'));
 $('thoughts').addEventListener('change', () => { S.thoughts = $('thoughts').checked; save('thoughts', S.thoughts ? '1' : '0'); send({ type: 'thoughts', on: S.thoughts }); });
 S.thoughts = $('thoughts').checked;
+setMode(load('mode', 'play') === 'watch');
 
 function load(k, d) { try { return localStorage.getItem('ricochet.' + k) ?? d; } catch { return d; } }
 function save(k, v) { try { localStorage.setItem('ricochet.' + k, v); } catch { /* storage unavailable */ } }
@@ -53,16 +70,16 @@ function makeHost() {
   } catch { return inlineHost(); }
 }
 function inlineHost() {
-  let match = null, input = {}, fire = false, paused = false, thoughts = S.thoughts, last = performance.now(), acc = 0;
+  let match = null, input = {}, fire = false, paused = false, thoughts = S.thoughts, last = performance.now(), acc = 0, speed = 1;
   const ready = import('./engine.js');
   const frame = (now) => {
     acc += Math.min(now - last, 100); last = now;
     if (match && !paused) {
       let n = 0;
-      while (acc >= 1000 / 60 && n < 3) {
+      while (acc >= 1000 / 60 / speed && n < 3 * speed) {
         const t = match.world.tanks[0], g = t.weapon && t.weapon.type === 'gatling';
         match.step({ drive: input.drive, turn: input.turn, fire: fire || (input.hold && g) });
-        fire = false; acc -= 1000 / 60; n++;
+        fire = false; acc -= 1000 / 60 / speed; n++;
       }
       if (n) onSnap(match.snapshot(thoughts));
     } else acc = 0;
@@ -76,6 +93,7 @@ function inlineHost() {
       else if (m.type === 'fire') fire = true;
       else if (m.type === 'pause') paused = m.paused;
       else if (m.type === 'thoughts') thoughts = m.on;
+      else if (m.type === 'speed') speed = m.speed;
     },
   };
 }
@@ -84,8 +102,9 @@ function send(m) { if (S.host) S.host.send(m); }
 function start() {
   if (!S.host) S.host = makeHost();
   S.maze = null; S.snap = null;
-  const opts = { rules: $('rules').value, ais: +$('ais').value, difficulty: $('diff').value, flex: $('flex').checked, seed: (Math.random() * 1e9) | 0 };
+  const opts = { rules: $('rules').value, ais: +$('ais').value, difficulty: $('diff').value, flex: $('flex').checked, seed: (Math.random() * 1e9) | 0, watch: S.watch, tanks: +$('tanks').value };
   send({ type: 'thoughts', on: S.thoughts });
+  send({ type: 'speed', speed: S.watch ? +$('speed').value : 1 });
   send({ type: 'start', opts });
   S.running = true; setPause(false);
   $('cover').hidden = true;
@@ -135,13 +154,14 @@ function onSnap(s) {
   renderSide(s);
 }
 function renderSide(s) {
-  $('score').innerHTML = s.scores.map((v, i) => `<li><i style="background:${COLORS[i]}"></i>${i === 0 ? 'You' : s.n > 2 ? 'AI ' + i : 'AI'}<b>${v}</b></li>`).join('');
+  $('score').innerHTML = s.scores.map((v, i) => `<li><i style="background:${COLORS[i]}"></i>${esc(s.names[i])}<b>${v}</b></li>`).join('');
   const now = Date.now();
-  $('feed').innerHTML = s.feed.filter((f) => now - f.t < 9000).slice(-4).map((f) => `<p class="${f.who === 0 ? 'you' : 'ai'}">${esc(f.text)}</p>`).join('');
+  $('feed').innerHTML = s.feed.filter((f) => now - f.t < 9000).slice(-4).map((f) => `<p class="${f.who === 0 && !s.watch ? 'you' : 'ai'}"${s.watch && f.who >= 0 ? ` style="color:${COLORS[f.who]}"` : ''}>${esc(f.text)}</p>`).join('');
   const me = s.tanks[0], chips = [`<span class="chip">Round <b>${s.round}</b></span>`];
-  if (me[5]) chips.push(`<span class="chip you">Your weapon <b>${esc(PU[me[5]] ? PU[me[5]][1] : me[5])}${me[8] ? ' ×' + me[8] : ''}</b></span>`);
-  if (me[7]) chips.push('<span class="chip you">Steering the RC missile</span>');
-  for (let i = 1; i < s.n; i++) if (s.tanks[i][6]) chips.push('<span class="chip warn">Death ray charging</span>');
+  if (s.watch) chips.push(`<span class="chip">Alive <b>${s.tanks.filter((t) => t[3]).length} of ${s.n}</b></span>`);
+  if (!s.watch && me[5]) chips.push(`<span class="chip you">Your weapon <b>${esc(PU[me[5]] ? PU[me[5]][1] : me[5])}${me[8] ? ' ×' + me[8] : ''}</b></span>`);
+  if (!s.watch && me[7]) chips.push('<span class="chip you">Steering the RC missile</span>');
+  for (let i = s.watch ? 0 : 1; i < s.n; i++) if (s.tanks[i][6]) chips.push('<span class="chip warn">Death ray charging</span>');
   if (s.banner) chips.push(`<span class="chip warn">${esc(s.banner)}</span>`);
   $('hud').innerHTML = chips.join('');
 }
@@ -203,6 +223,7 @@ function draw() {
     ctx.beginPath(); ctx.arc(0, 0, R * 0.45 * sc, 0, 7); ctx.fill();
     ctx.restore();
     if (shield) { ctx.strokeStyle = '#6fe3ff'; ctx.lineWidth = 2.5 * sc / 2; ctx.beginPath(); ctx.arc(X(x), Y(y), (R + 5) * sc, 0, 7); ctx.stroke(); }
+    if (s.watch) { ctx.fillStyle = c; ctx.font = `700 ${9 * sc}px "Barlow Condensed", sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'alphabetic'; ctx.fillText(String(i + 1), X(x - R - 4), Y(y - R + 2)); }
     if (weapon && PU[weapon]) { ctx.fillStyle = '#9b59ff'; ctx.font = `700 ${10 * sc}px "Barlow Condensed", sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'alphabetic'; ctx.fillText(PU[weapon][0], X(x), Y(y - R - 6)); }
     const g = s.dbg && s.dbg[i];
     if (g && g.aim) {
