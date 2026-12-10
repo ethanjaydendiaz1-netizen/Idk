@@ -19,6 +19,19 @@ Stormphrax caveats: the project publishes no checksum, so its pin is "hash recor
 
 **Architecture diversity is still limited.** Every strength engine above is alpha-beta + NNUE. Stormphrax differs in where its network came from (its own reinforcement learning rather than Stockfish-derived data), not in search. Comparisons across them measure engine strength under fixed conditions; their centipawn scales differ and are never compared directly (`docs/ARCHITECTURE.md` §8).
 
+## Pinned, not yet run (milestone 12, 2026-12-10)
+
+These four are in `engines/catalog.json` with their licence, official release URL, size and SHA-256. The binaries were downloaded and hashed, but **not run in UCRN**: running a newly downloaded program needs the operator's permission in the environment used, and that permission was not given in this session. So there is no `expectedIdName`, no bench and no match for them. Run `node scripts/fetch-engines.mjs --only <id>` and a UCI handshake before using one in an experiment.
+
+| Catalogue id | Licence | Hash source |
+|---|---|---|
+| `viridithas-20.0.0-x86-64-v3` | MIT (the project README says versions up to 20.0.0 are MIT, later ones AGPL) | matches GitHub's published asset digest |
+| `plentychess-8.0.0-avx2` | GPL-3.0 | matches GitHub's published asset digest |
+| `halogen-16.0.0-avx2` | GPL-3.0 | matches GitHub's published asset digest |
+| `koivisto-9.0-avx2` | GPL-3.0 | no digest published: trust on first use |
+
+Checked and left out because the release has **Windows binaries only**: Berserk 14, Obsidian 16, Alexandria 9.1.0, Caissa 2.0, Integral v8 (Integral also has no licence file, so it could not be redistributed anyway). A Stockfish development pre-release exists but was not pinned: UCRN pins only releases.
+
 ## Investigated, not integrated
 
 | Engine | Finding | Why not |

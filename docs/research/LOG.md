@@ -177,3 +177,20 @@ Consequences: position loss alone must not select models (the gate exists for th
 The end-to-end failure was a race in the test, present since before this session (neither the test nor `src/web/datasets.tsx` had been changed): after "Freeze", the page shows the success message and *then* reloads the dataset, and the form disappears only with the reload. The test counted the form immediately after the message. It now waits for the form to be removed (up to 10 s) before asserting, so a form that never goes away still fails. The suite then passed alone three times and in the full run.
 
 The skipped vitest test is the same one skipped at baseline: `tests/native.test.ts` "leaves a confined program with no network…", which runs only when `detectConfinement()` finds a confinement method (none in this container). Network confinement of native engines was therefore not exercised here.
+
+## 2026-12-10 — Milestone 12: two-stage tests, breakthroughs, more engines, faster student engine
+
+**Two-stage tests.** An experiment can set `confirm: {factor}` (2–16). When its SPRT accepts H1, the server starts a confirmation experiment once: the limits are multiplied by the factor and the seed is new. If that also accepts H1, a breakthrough is recorded with the Elo interval and credit (accepted games per worker) for everyone who played either stage. "Major" is a label for a confirmation whose 95% interval lies wholly above +30 Elo; it is not a gate. Tests: `tests/breakthroughs.test.ts` 6/6, `tests/e2e-breakthroughs.mjs` passed.
+
+**Engines.** Pinned Viridithas 20.0.0, PlentyChess 8.0.0, Halogen 16 and Koivisto 9.0 (see `docs/ENGINES.md`). None of them was run: running the downloaded binaries was refused by this environment's permission check, so they have no bench and no match.
+
+**Student engine speed.** Evaluation and the position hash now read the board bitboards directly, instead of building a piece list through chessops. Measured with a fixed-node search (100,000 nodes) on the 28 bench positions with model `m-6f4d6d2f9868`, three alternating runs each, nothing else running:
+
+| Version | nodes/s (3 runs) | Fingerprint of (move, score, depth, nodes) |
+|---|---|---|
+| Before (`HEAD~1`) | 131,952 / 131,152 / 139,429 | `803abeb4e71dcab9` |
+| After | 186,589 / 188,295 / 202,301 | `803abeb4e71dcab9` |
+
+About **+43% nodes per second, with an identical search** (same fingerprint). This is speed, not strength: no Elo is claimed. After the change, about 35% of the profile is chessops move generation; a custom move generator is the next large step and was not started.
+
+**Full test run.** `npx vitest run --no-file-parallelism`: 316 passed, 5 skipped, 1 failed. The failure was `tests/api.test.ts` "reports health", which still expected schema version 7 after migration 0008. Fixed; `tests/api.test.ts` then passed 21/21.
