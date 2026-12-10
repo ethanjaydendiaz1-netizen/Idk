@@ -38,6 +38,16 @@ function setMode(watch) {
   }
 }
 // Fighting style per computer tank (remembered per seat).
+const MODES = {
+  balanced: ['Balanced', 'reads the fight and switches between attack, ambush, trap and retreat'],
+  attack: ['All-out attack', 'always hunting at close firing range, fires on thin chances'],
+  defense: ['Full defence', 'keeps away and in cover, fires only near-certain shots'],
+  sniper: ['Sniper', 'long range, long bank shots, only high-quality shots'],
+  trapper: ['Trapper', 'corners tanks in dead ends and covers the exit; lays mines'],
+  ambusher: ['Ambusher', 'waits hidden, pre-aimed where you will appear'],
+  collector: ['Collector', 'goes for every power-up and wins with weapons'],
+  trickster: ['Trickster', 'hunts multi-bounce trick shots and flashy close dodges'],
+};
 let styles = [];
 try { styles = JSON.parse(load('styles', '[]')) || []; } catch { styles = []; }
 function renderStyles() {
@@ -45,10 +55,10 @@ function renderStyles() {
   const rows = [];
   for (let i = watch ? 0 : 1; i < n; i++) {
     const v = styles[i] || 'balanced', name = watch ? `Tank ${i + 1}` : n > 2 ? `AI ${i}` : 'AI';
-    rows.push(`<label><span><i style="background:${COLORS[i]}"></i>${name}</span><select data-i="${i}"><option value="balanced"${v === 'balanced' ? ' selected' : ''}>Balanced</option><option value="attack"${v === 'attack' ? ' selected' : ''}>All-out attack</option><option value="defense"${v === 'defense' ? ' selected' : ''}>Full defence</option></select></label>`);
+    rows.push(`<label><span><i style="background:${COLORS[i]}"></i>${name}</span><select data-i="${i}">${Object.entries(MODES).map(([k, [t, d]]) => `<option value="${k}" title="${esc(d)}"${v === k ? ' selected' : ''}>${esc(t)}</option>`).join('')}</select><small>${esc((MODES[v] || MODES.balanced)[1])}</small></label>`);
   }
   $('styles').innerHTML = rows.join('');
-  for (const sel of $('styles').querySelectorAll('select')) sel.addEventListener('change', () => { styles[+sel.dataset.i] = sel.value; save('styles', JSON.stringify(styles)); });
+  for (const sel of $('styles').querySelectorAll('select')) sel.addEventListener('change', () => { styles[+sel.dataset.i] = sel.value; save('styles', JSON.stringify(styles)); sel.nextElementSibling.textContent = MODES[sel.value][1]; });
 }
 $('modePlay').addEventListener('click', () => setMode(false));
 $('modeWatch').addEventListener('click', () => setMode(true));

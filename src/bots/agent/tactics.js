@@ -51,8 +51,8 @@ export class Tactics {
       opts.push({ key: 'attack', u: att, src: [{ x: opp.x, y: opp.y }], cost: (d) => (d > standoff ? d - standoff : (P.tooCloseCost ?? 0.6) * (standoff - d)), wExp: P.wExposureAttack * (1 - 0.5 * pressure) });
 
       // ambush: opponent is coming; we have ammo; we are not in a trap
-      if (chaser && ammo >= 3 && !info.pocketSize[myCell] && dCells >= 2 && !oppShielded) {
-        const u = 1.15 + (oppProfile.pursue || 0) * 0.5 - 0.8 * pressure + (P.ambushBias || 0);
+      if ((chaser || P.alwaysAmbush) && ammo >= 3 && !info.pocketSize[myCell] && dCells >= 2 && !oppShielded) {
+        const u = 1.15 + ((oppProfile && oppProfile.pursue) || 0) * 0.5 - 0.8 * pressure + (P.ambushBias || 0);
         opts.push({ key: 'ambush', u, src: [{ x: me.x, y: me.y }], cost: (d) => 0.5 * d, wExp: P.wExposureRetreat, ambush: true });
       }
 
@@ -63,7 +63,7 @@ export class Tactics {
         const inSame = info.pocketSize[myCell] && info.pocketMouth[myCell] === mouth;
         if (!inSame) {
           const c = m.center(mouth);
-          opts.push({ key: 'trap' + mouth, u: 1.25 + 0.3 / ps, src: [c], cost: (d) => d, wExp: P.wExposureAttack, mode: 'trap' });
+          opts.push({ key: 'trap' + mouth, u: 1.25 + 0.3 / ps + (P.trapBias || 0), src: [c], cost: (d) => d, wExp: P.wExposureAttack, mode: 'trap' });
         }
       }
 

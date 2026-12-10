@@ -51,6 +51,34 @@ export const STYLES = {
     fireThr: [0.15, 0.22, 0.35], doubleThr: 0.15, shotgunThr: 0.35, gatlingThr: 0.12, fragThr: 0.25, deathrayThr: 0.45, minAimScore: 0.08,
     comfort: 4, wClear: 0.3, stormHold: false,
   },
+  // Sniper: long sight lines, long bank shots (4 s of prediction), and only
+  // high-quality shots; backs off when someone gets close.
+  sniper: {
+    standoff: 260, minStandoff: 200, tooCloseCost: 2, attackBias: 0.3, retreatBias: 0.2,
+    wExposureAttack: 30, fireThr: [0.45, 0.55, 0.7], minAimScore: 0.2, aimMaxT: 4, hypTicks: 240, wAim: 90, pressureDelay: 14,
+  },
+  // Trapper: hunts tanks into dead ends and covers the exit with spread
+  // shots (joint coverage); lays booby traps more readily.
+  trapper: {
+    trapBias: 1.2, trapMaxPocket: 7, attackBias: 0.2, standoff: 120, minStandoff: 80,
+    mineSpacing: 1, fireThr: [0.25, 0.35, 0.5],
+  },
+  // Ambusher: holds an unexposed spot pre-aimed where the enemy will appear,
+  // and waits for it, whatever the enemy does.
+  ambusher: {
+    alwaysAmbush: true, ambushBias: 1.2, wAmbushAim: 60, attackBias: -0.4, pressureDelay: 20,
+    fireThr: [0.3, 0.4, 0.55], wExposureRetreat: 120,
+  },
+  // Collector: power-ups first (and races for them), fights with the weapons.
+  collector: {
+    powerupGain: 4, wExposurePowerup: 15, attackBias: -0.2,
+  },
+  // Trickster: prefers multi-bounce bank shots and close, flashy dodges —
+  // made for highlight reels; still never takes a hit it can avoid.
+  trickster: {
+    trickBonus: 0.35, comfort: 4, wClear: 0.3, safety: 0.6, wMove: 0.4,
+    fireThr: [0.25, 0.35, 0.5], aimMaxT: 4, hypTicks: 240,
+  },
   // Full defence: keeps its distance and cover, never gets impatient, fires
   // only on high-probability shots, and gives every shell a wide berth.
   defense: {
@@ -343,7 +371,9 @@ export class Agent {
       ctx.extraDelay = Math.abs(n);
       const r = evaluateWeapon(ctx, me.x, me.y, ang, spec, opp);
       const rot = Math.abs(n) * dt;
-      const score = scoreShot({ ...r, tHit: r.tHit + rot }) - P.rotPenalty * rot * 0.1;
+      let score = scoreShot({ ...r, tHit: r.tHit + rot }) - P.rotPenalty * rot * 0.1;
+      // Trickster: rewards bank shots (up to 3 bounces) when they are real chances
+      if (P.trickBonus && r.bounces && r.p >= 0.2) score *= 1 + P.trickBonus * Math.min(3, r.bounces);
       if (!best || score > best.score) best = { ang, n, score, p: r.p };
     }
     ctx.extraDelay = 0;

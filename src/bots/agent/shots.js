@@ -34,7 +34,7 @@ export function evaluateRay(ctx, x, y, angle, spec) {
   const selfTailR2 = (R + spec.r + 8) ** 2;
   const nH = hyps.length;
   const hitAt = new Int32Array(nH).fill(-1);
-  let remaining = nH, veto = false, risk = 0;
+  let remaining = nH, veto = false, risk = 0, bSum = 0, bW = 0;
   const K = Math.min(Math.floor(maxT / dt), ctx.hypTicks);
   let si = 0;
   for (let k = 1; k <= K; k++) {
@@ -58,7 +58,7 @@ export function evaluateRay(ctx, x, y, angle, spec) {
       if (hitAt[h] >= 0) continue;
       const H = hyps[h];
       const d2 = (bx - H.xs[k]) ** 2 + (by - H.ys[k]) ** 2;
-      if (d2 < hitR2) { hitAt[h] = k; remaining--; }
+      if (d2 < hitR2) { hitAt[h] = k; remaining--; bSum += H.w * s[6]; bW += H.w; }
     }
     if (remaining === 0 && k > self.n) break;
   }
@@ -73,7 +73,8 @@ export function evaluateRay(ctx, x, y, angle, spec) {
     if (hitAt[h] >= 0 || prior >= 0) pAll += hyps[h].w;
   }
   const tHit = p > 0 ? tSum / p : Infinity;
-  return { p, pAll, tHit, veto, risk, hitAt };
+  // bounces: average number of wall bounces before the hit (trick shots)
+  return { p, pAll, tHit, veto, risk, hitAt, bounces: bW > 0 ? bSum / bW : 0 };
 }
 
 // Laser: instant beam with bounces against the opponent's current position.

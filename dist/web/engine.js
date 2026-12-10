@@ -23,7 +23,7 @@ const KIND = { bullet: 0, double: 0, pellet: 1, missile: 2, gatling: 3, frag: 4,
 const BANNER_TICKS = 150;
 // With 5–6 computer tanks the frame budget is shared: each plans a little
 // less far ahead and samples fewer manoeuvres.
-export const STYLE_NAMES = { balanced: 'Balanced', attack: 'Attack', defense: 'Defense' };
+export const STYLE_NAMES = { balanced: 'Balanced', attack: 'Attack', defense: 'Defense', sniper: 'Sniper', trapper: 'Trapper', ambusher: 'Ambusher', collector: 'Collector', trickster: 'Trickster' };
 const LIGHT = { horizon: 45, tail: 24, k1: [3, 10, 22, 36], k1Calm: [4, 16], hypTicks: 120, aimEvery: 5, emergencySamples: 120, beam: 4, k2: [8, 20] };
 
 export class Match {
@@ -54,7 +54,7 @@ export class Match {
       if (i === 0 && !this.watch) { this.bots.push(null); continue; }
       const s = hashSeed(this.seed, this.round, i);
       const st = this.styles[i] || 'balanced';
-      const params = { reactTicks: this.diff.delay, ...(STYLES[st] || {}), ...(this.flex ? STYLES.flex : {}), ...(this.n >= 4 ? LIGHT : {}) };
+      const params = { reactTicks: this.diff.delay, ...(this.n >= 4 ? LIGHT : {}), ...(STYLES[st] || {}), ...(this.flex ? STYLES.flex : {}) };
       this.bots.push(this.diff.brain === 'legacy' ? new LegacyBot(i, { seed: s }) : new Agent(i, params, s));
     }
     this.queues = this.bots.map(() => []);
