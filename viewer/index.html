@@ -1,0 +1,242 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ricochet tank replays</title>
+<meta name="claude:search" content="Replay viewer for a tank maze game where bullets ricochet off walls. Pick a recorded round, play or scrub it, and jump to highlight moments such as trick shots and bullet-storm escapes. Overlays show the AI tank's planned path, the bullet paths it predicts and its current tactic, like a sports broadcast's tactical replay.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=Barlow:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE occasion: a broadcast replay booth for a game, confident and technical
+   IDEA the tactical replay board a sports broadcast uses: the field, the play, the analyst's chalk lines
+   PICTURE the arena itself, large, with the agent's plan and predicted bullet paths drawn over the action
+   COLOUR graphite housing in both themes, pale concrete floor, agent orange, rival blue, threat red
+   TYPE Barlow Condensed 700 for titles and figures + Barlow for text
+   LAYOUT laptop: arena left (wide), highlight reel column right; phone: title, arena, transport, reel */
+:root{color-scheme:dark;--bg:#16181d;--panel:#1f2229;--edge:#2e323b;--ink:#eef0f3;--dim:#a3a9b5;--floor:#e8e5de;--wall:#2a2d34;--me:#ff6a2b;--foe:#3d6df2;--threat:#e5304a;--ok:#41c486}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Barlow,system-ui,sans-serif;overflow-x:clip}
+header{display:flex;flex-wrap:wrap;align-items:baseline;gap:8px 20px;padding:18px max(3vw,16px) 6px}
+h1{font:700 clamp(30px,4vw,42px)/1.05 "Barlow Condensed",sans-serif;letter-spacing:-.01em;margin:0}
+header p{margin:0;color:var(--dim);font-size:15px;max-width:62ch}
+main{display:grid;grid-template-columns:minmax(0,1fr) 320px;gap:16px;padding:10px max(3vw,16px) 24px}
+.stage{display:flex;flex-direction:column;gap:10px}
+.fig{position:relative;background:var(--panel);border:1px solid var(--edge);border-radius:10px;overflow:hidden;aspect-ratio:7/5}
+.fig canvas{position:absolute;inset:0;width:100%;height:100%}
+.hud{position:absolute;left:10px;top:10px;display:flex;gap:6px;flex-wrap:wrap;pointer-events:none}
+.chip{font:600 14px/1 Barlow,sans-serif;padding:6px 9px;border-radius:6px;background:rgba(22,24,29,.82);color:var(--ink)}
+.chip b{font-family:"Barlow Condensed",sans-serif;font-size:16px}
+.chip.me{color:var(--me)}.chip.danger{background:var(--threat);color:#fff}
+.bar{display:flex;flex-wrap:wrap;align-items:center;gap:10px}
+button,select{font:600 15px Barlow,sans-serif;color:var(--ink);background:var(--panel);border:1px solid var(--edge);border-radius:8px;min-height:44px;padding:0 14px;cursor:pointer}
+button:hover,select:hover{border-color:#4a505c}
+button:focus-visible,select:focus-visible,input:focus-visible{outline:2px solid var(--me);outline-offset:2px}
+button[aria-pressed=true]{background:#2c2f37;border-color:var(--me)}
+#play{min-width:92px;background:var(--me);border-color:var(--me);color:#1b1206}
+.scrub{position:relative;flex:1 1 260px;height:44px;display:flex;align-items:center}
+.scrub input{width:100%;accent-color:var(--me);height:44px;margin:0}
+.marks{position:absolute;left:8px;right:8px;top:4px;height:8px;pointer-events:none}
+.marks i{position:absolute;top:0;width:3px;height:8px;border-radius:2px;background:var(--dim)}
+.marks i.me{background:var(--me)}
+.time{font:700 18px "Barlow Condensed",sans-serif;white-space:nowrap;font-variant-numeric:tabular-nums;width:6.5em;text-align:right}
+.toggles{display:flex;flex-wrap:wrap;gap:8px}
+.toggles label{display:flex;align-items:center;gap:8px;font-size:15px;color:var(--dim);min-height:36px;padding-right:6px;cursor:pointer}
+.toggles input{width:18px;height:18px;accent-color:var(--me)}
+.sw{display:inline-block;width:18px;height:3px;border-radius:2px}
+aside{display:flex;flex-direction:column;gap:12px}
+.card{background:var(--panel);border:1px solid var(--edge);border-radius:10px;padding:14px}
+.card h2{font:700 22px/1.1 "Barlow Condensed",sans-serif;margin:0 0 8px}
+.result{display:grid;grid-template-columns:auto 1fr;gap:4px 12px;font-size:15px}
+.result dt{color:var(--dim)}.result dd{margin:0}
+ol{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:6px;max-height:420px;overflow:auto}
+ol button{width:100%;text-align:left;display:grid;grid-template-columns:3.2em 1fr;gap:8px;align-items:start;padding:8px 10px;min-height:44px;font-weight:500}
+ol button .t{font:700 16px "Barlow Condensed",sans-serif;color:var(--dim);font-variant-numeric:tabular-nums}
+ol button .k{display:block;font:700 15px "Barlow Condensed",sans-serif;letter-spacing:.01em}
+ol button.me .k{color:var(--me)}ol button.foe .k{color:#8fa9ff}
+.empty{color:var(--dim);font-size:15px}
+.legend{display:flex;flex-wrap:wrap;gap:6px 14px;font-size:14px;color:var(--dim)}
+.legend span{display:flex;align-items:center;gap:6px}
+.dot{width:12px;height:12px;border-radius:50%}
+#status{color:var(--dim);font-size:15px}
+@media(max-width:900px){main{grid-template-columns:minmax(0,1fr)}ol{max-height:none}}
+@media(prefers-reduced-motion:reduce){*{scroll-behavior:auto}}
+</style>
+</head>
+<body>
+<header>
+  <h1>Ricochet tank replays</h1>
+  <p>Recorded rounds of the planning AI (orange) against benchmark opponents (blue). The overlays show what the AI was thinking on each frame.</p>
+</header>
+<main>
+  <section class="stage">
+    <div class="fig" id="fig">
+      <canvas id="cv" aria-label="Replay of the arena"></canvas>
+      <div class="hud" id="hud"></div>
+    </div>
+    <div class="bar">
+      <button id="play" type="button">Play</button>
+      <div class="scrub"><div class="marks" id="marks"></div><input id="seek" type="range" min="0" max="0" value="0" aria-label="Replay position"></div>
+      <span class="time" id="time">0.0 s</span>
+    </div>
+    <div class="bar">
+      <select id="round" aria-label="Round"></select>
+      <select id="speed" aria-label="Playback speed"><option value="0.25">0.25×</option><option value="0.5">0.5×</option><option value="1" selected>1×</option><option value="2">2×</option></select>
+      <button id="prev" type="button" aria-label="Back one frame">◀ Frame</button>
+      <button id="next" type="button" aria-label="Forward one frame">Frame ▶</button>
+    </div>
+    <div class="toggles">
+      <label><input type="checkbox" id="tPlan" checked><span class="sw" style="background:var(--me)"></span>AI's planned path</label>
+      <label><input type="checkbox" id="tThr" checked><span class="sw" style="background:var(--threat)"></span>Bullet paths it predicts</label>
+      <label><input type="checkbox" id="tAim" checked><span class="sw" style="background:#ffd36b"></span>Best shot it found</label>
+    </div>
+    <p id="status">Loading replays…</p>
+  </section>
+  <aside>
+    <div class="card">
+      <h2 id="rtitle">Round</h2>
+      <dl class="result" id="rinfo"></dl>
+    </div>
+    <div class="card">
+      <h2>Highlights</h2>
+      <ol id="hl"></ol>
+    </div>
+    <div class="card legend">
+      <span><i class="dot" style="background:var(--me)"></i>Planning AI</span>
+      <span><i class="dot" style="background:var(--foe)"></i>Opponent</span>
+      <span><i class="dot" style="background:#3a3d44"></i>Bullet</span>
+      <span><i class="dot" style="background:#9b59ff"></i>Power-up box</span>
+    </div>
+  </aside>
+</main>
+<script>
+{
+const $ = (id) => document.getElementById(id);
+const cv = $('cv'), ctx = cv.getContext('2d');
+const S = { data: [], r: 0, f: 0, playing: false, speed: 1, acc: 0, last: 0 };
+const KINDS = ['bullet', 'double', 'pellet', 'missile'];
+const PU = { laser: 'L', shotgun: 'S', double: 'D', homing: 'H', shield: '◯' };
+const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const col = (n) => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+
+function rep() { return S.data[S.r]; }
+function fit() {
+  const r = cv.getBoundingClientRect(), d = window.devicePixelRatio || 1;
+  cv.width = Math.round(r.width * d); cv.height = Math.round(r.height * d);
+  draw();
+}
+function draw() {
+  const R = rep(); if (!R) return;
+  const m = R.meta, F = R.frames[S.f];
+  const W = cv.width, H = cv.height, pad = 12 * (window.devicePixelRatio || 1);
+  const sc = Math.min((W - 2 * pad) / m.width, (H - 2 * pad) / m.height);
+  const ox = (W - m.width * sc) / 2, oy = (H - m.height * sc) / 2;
+  const X = (x) => ox + x * sc, Y = (y) => oy + y * sc;
+  ctx.clearRect(0, 0, W, H);
+  ctx.fillStyle = col('--floor'); ctx.fillRect(X(0), Y(0), m.width * sc, m.height * sc);
+  ctx.fillStyle = col('--wall');
+  for (const [x0, y0, x1, y1] of m.walls) ctx.fillRect(X(x0), Y(y0), (x1 - x0) * sc, (y1 - y0) * sc);
+  const meIdx = m.names.indexOf('agent');
+  const line = (pts, color, w, dash) => {
+    if (!pts || pts.length < 2) return;
+    ctx.beginPath(); ctx.moveTo(X(pts[0][0]), Y(pts[0][1]));
+    for (const p of pts.slice(1)) ctx.lineTo(X(p[0]), Y(p[1]));
+    ctx.strokeStyle = color; ctx.lineWidth = w; ctx.setLineDash(dash || []); ctx.stroke(); ctx.setLineDash([]);
+  };
+  const dbg = F.d && F.d[meIdx];
+  if (dbg && $('tThr').checked) for (const t of dbg.thr || []) line(t, 'rgba(229,48,74,.45)', 1.6 * sc / 2, [4 * sc / 2, 3 * sc / 2]);
+  for (const b of F.b || []) line(b, '#ff3d7f', 3 * sc / 2);
+  for (const [x, y, type] of F.u || []) {
+    const s = 9 * sc;
+    ctx.fillStyle = '#9b59ff'; ctx.beginPath(); ctx.roundRect(X(x) - s, Y(y) - s, 2 * s, 2 * s, 3 * sc); ctx.fill();
+    ctx.fillStyle = '#fff'; ctx.font = `700 ${11 * sc}px Barlow Condensed, sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillText(PU[type] || '?', X(x), Y(y) + sc * 0.5);
+  }
+  if (dbg && $('tPlan').checked) line(dbg.plan, col('--me'), 2.2 * sc / 2, [2 * sc, 2 * sc]);
+  F.k.forEach(([x, y, a, alive, shield, weapon], i) => {
+    if (!alive) {
+      ctx.strokeStyle = i === meIdx ? col('--me') : col('--foe'); ctx.lineWidth = 2 * sc / 2;
+      ctx.beginPath(); ctx.moveTo(X(x - 9), Y(y - 9)); ctx.lineTo(X(x + 9), Y(y + 9)); ctx.moveTo(X(x + 9), Y(y - 9)); ctx.lineTo(X(x - 9), Y(y + 9)); ctx.stroke();
+      return;
+    }
+    const c = i === meIdx ? col('--me') : col('--foe'), r = m.tankRadius;
+    ctx.save(); ctx.translate(X(x), Y(y)); ctx.rotate(a);
+    ctx.fillStyle = 'rgba(0,0,0,.18)'; ctx.beginPath(); ctx.roundRect(-r + 2 * sc / 2, -r * 0.82 + 2 * sc / 2, 2 * r * sc, 1.64 * r * sc, 3 * sc); ctx.fill();
+    ctx.fillStyle = c; ctx.beginPath(); ctx.roundRect(-r * sc, -r * 0.82 * sc, 2 * r * sc, 1.64 * r * sc, 3 * sc); ctx.fill();
+    ctx.fillStyle = 'rgba(255,255,255,.25)'; ctx.fillRect(-r * sc, -r * 0.82 * sc, 2 * r * sc, 2.5 * sc);
+    ctx.fillStyle = '#23262c'; ctx.fillRect(0, -2.2 * sc, (r + 4) * sc, 4.4 * sc);
+    ctx.beginPath(); ctx.arc(0, 0, r * 0.45 * sc, 0, 7); ctx.fill();
+    ctx.restore();
+    if (shield) { ctx.strokeStyle = '#6fe3ff'; ctx.lineWidth = 2.5 * sc / 2; ctx.beginPath(); ctx.arc(X(x), Y(y), (r + 5) * sc, 0, 7); ctx.stroke(); }
+    if (weapon) { ctx.fillStyle = '#9b59ff'; ctx.font = `700 ${10 * sc}px Barlow Condensed, sans-serif`; ctx.textAlign = 'center'; ctx.fillText(PU[weapon] || '', X(x), Y(y - r - 7)); }
+    if (i === meIdx && dbg && dbg.aim && $('tAim').checked) {
+      const L = 70; ctx.strokeStyle = 'rgba(255,211,107,.95)'; ctx.lineWidth = 2 * sc / 2; ctx.setLineDash([3 * sc, 2 * sc]);
+      ctx.beginPath(); ctx.moveTo(X(x), Y(y)); ctx.lineTo(X(x + Math.cos(dbg.aim[0]) * L), Y(y + Math.sin(dbg.aim[0]) * L)); ctx.stroke(); ctx.setLineDash([]);
+    }
+  });
+  for (const [x, y, k, owner] of F.p) {
+    const kind = KINDS[k];
+    const r = kind === 'missile' ? 4.5 : kind === 'pellet' ? 1.8 : 2.8;
+    ctx.fillStyle = kind === 'missile' ? '#c22d7a' : '#2c2f36';
+    ctx.beginPath(); ctx.arc(X(x), Y(y), Math.max(1.5, r * sc), 0, 7); ctx.fill();
+  }
+  // HUD
+  const chips = [];
+  if (dbg) chips.push(`<span class="chip me">Tactic <b>${esc(dbg.m || '—')}</b></span>`);
+  if (dbg && dbg.danger) chips.push('<span class="chip danger">Danger: escaping</span>');
+  if (dbg && dbg.aim) chips.push(`<span class="chip">Shot quality <b>${Math.round(dbg.aim[1] * 100)}%</b></span>`);
+  $('hud').innerHTML = chips.join('');
+  $('time').textContent = F.t.toFixed(1) + ' s';
+  $('seek').value = S.f;
+}
+function loadRound(i) {
+  S.r = i; S.f = 0; const R = rep();
+  $('seek').max = R.frames.length - 1;
+  const names = R.meta.names, meIdx = names.indexOf('agent'), foe = names[1 - meIdx];
+  $('rtitle').textContent = `AI vs ${foe}`;
+  const w = R.result.winner;
+  const outcome = w === null ? (R.result.reason === 'timeout' ? 'Draw (time limit)' : 'Draw') : (names[w] === 'agent' ? 'AI wins' : `${names[w]} wins`);
+  const rows = [['Result', outcome], ['Length', R.result.time.toFixed(1) + ' s'], ['Maze', `${R.meta.arena}, seed ${R.meta.seed}`]];
+  $('rinfo').innerHTML = rows.map(([a, b]) => `<dt>${esc(a)}</dt><dd>${esc(b)}</dd>`).join('');
+  const hl = R.highlights.slice().sort((a, b) => a.t - b.t);
+  const T = R.frames[R.frames.length - 1].t || 1;
+  $('marks').innerHTML = hl.map((h) => `<i class="${h.tank === meIdx ? 'me' : ''}" style="left:${(100 * h.t / T).toFixed(2)}%"></i>`).join('');
+  $('hl').innerHTML = hl.length ? hl.map((h, k) => `<li><button type="button" data-k="${k}" class="${h.tank === meIdx ? 'me' : 'foe'}"><span class="t">${h.t.toFixed(1)}s</span><span><span class="k">${esc(h.type)}</span>${esc(h.text)}</span></button></li>`).join('') : '<li class="empty">No highlights in this round.</li>';
+  $('hl').querySelectorAll('button').forEach((b) => b.addEventListener('click', () => { seekTime(hl[+b.dataset.k].t - 0.8); setPlay(true); }));
+  draw();
+}
+function seekTime(t) {
+  const fr = rep().frames; let i = 0;
+  while (i < fr.length - 1 && fr[i].t < t) i++;
+  S.f = Math.max(0, i); draw();
+}
+function setPlay(p) { S.playing = p; $('play').textContent = p ? 'Pause' : 'Play'; S.last = performance.now(); if (p) requestAnimationFrame(tick); }
+function tick(now) {
+  if (!S.playing) return;
+  const R = rep(); S.acc += (now - S.last) / 1000 * S.speed; S.last = now;
+  while (S.acc >= R.meta.dt) { S.acc -= R.meta.dt; if (S.f < R.frames.length - 1) S.f++; else { setPlay(false); break; } }
+  draw(); requestAnimationFrame(tick);
+}
+$('play').addEventListener('click', () => setPlay(!S.playing));
+$('seek').addEventListener('input', (e) => { S.f = +e.target.value; draw(); });
+$('speed').addEventListener('change', (e) => { S.speed = +e.target.value; });
+$('prev').addEventListener('click', () => { setPlay(false); S.f = Math.max(0, S.f - 1); draw(); });
+$('next').addEventListener('click', () => { setPlay(false); S.f = Math.min(rep().frames.length - 1, S.f + 1); draw(); });
+$('round').addEventListener('change', (e) => { setPlay(false); loadRound(+e.target.value); });
+['tPlan', 'tThr', 'tAim'].forEach((id) => $(id).addEventListener('change', draw));
+document.addEventListener('keydown', (e) => { if (e.code === 'Space' && e.target.tagName !== 'BUTTON' && e.target.tagName !== 'SELECT') { e.preventDefault(); setPlay(!S.playing); } });
+const ro = new ResizeObserver(fit); ro.observe($('fig'));
+fetch('replays.json').then(async (res) => {
+  const total = +res.headers.get('content-length') || 0, reader = res.body.getReader(); let got = 0; const parts = [];
+  for (;;) { const { done, value } = await reader.read(); if (done) break; parts.push(value); got += value.length; $('status').textContent = `Loading replays… ${(got / 1e6).toFixed(1)} MB${total ? ' of ' + (total / 1e6).toFixed(1) + ' MB' : ''}`; }
+  const text = new TextDecoder().decode(await new Blob(parts).arrayBuffer());
+  S.data = JSON.parse(text);
+  $('round').innerHTML = S.data.map((R, i) => { const n = R.meta.names; return `<option value="${i}">${i + 1}. AI vs ${esc(n[1 - n.indexOf('agent')])}, ${esc(R.meta.arena)} maze</option>`; }).join('');
+  $('status').textContent = 'Space plays and pauses. Click a highlight to jump to it. Rounds are generated by the benchmark code in this project.';
+  loadRound(0); fit();
+}).catch(() => { $('status').textContent = 'The replay data could not be loaded.'; });
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,15 @@
+agent vs legacy — 30 seeds × 2 sides × [small,medium,large,pu] = 240 rounds (127 s)
+agent                  win  96.3% [93–98]  draw   0.8%  surv   7.4s  shots   4.9  acc  17.5%  selfK   0.0%  pu 0.09  near   5.3  lat 4.31/55.1/100ms  idleMove 55%  flips 1.35/s
+legacy                 win   2.9% [1–6]  draw   0.8%  surv   6.4s  shots   4.4  acc   0.9%  selfK  11.7%  pu 0.01  near   5.7  lat 0.03/4.5/12ms  idleMove 2%  flips 2.57/s
+-- small
+agent                  win 100.0% [94–100]  draw   0.0%  surv   6.1s  shots   4.5  acc  19.9%  selfK   0.0%  pu 0.03  near   4.7  lat 4.50/55.1/100ms  idleMove 44%  flips 1.39/s
+legacy                 win   0.0% [0–6]  draw   0.0%  surv   5.1s  shots   3.6  acc   0.0%  selfK  11.7%  pu 0.00  near   4.9  lat 0.04/4.5/7ms  idleMove 1%  flips 2.28/s
+-- medium
+agent                  win  93.3% [84–97]  draw   1.7%  surv   7.4s  shots   5.0  acc  16.3%  selfK   0.0%  pu 0.03  near   5.2  lat 4.08/12.0/22ms  idleMove 60%  flips 1.37/s
+legacy                 win   5.0% [2–14]  draw   1.7%  surv   6.5s  shots   4.4  acc   1.5%  selfK  13.3%  pu 0.00  near   5.7  lat 0.03/2.5/4ms  idleMove 2%  flips 2.07/s
+-- large
+agent                  win  96.7% [89–99]  draw   0.0%  surv   8.0s  shots   5.3  acc  16.2%  selfK   0.0%  pu 0.07  near   5.5  lat 4.41/13.8/41ms  idleMove 55%  flips 1.24/s
+legacy                 win   3.3% [1–11]  draw   0.0%  surv   7.0s  shots   4.6  acc   0.7%  selfK  10.0%  pu 0.00  near   5.9  lat 0.03/0.6/8ms  idleMove 4%  flips 2.27/s
+-- pu
+agent                  win  95.0% [86–98]  draw   1.7%  surv   8.1s  shots   4.7  acc  18.0%  selfK   0.0%  pu 0.23  near   6.0  lat 4.24/15.8/33ms  idleMove 60%  flips 1.39/s
+legacy                 win   3.3% [1–11]  draw   1.7%  surv   7.2s  shots   4.9  acc   1.0%  selfK  11.7%  pu 0.05  near   6.2  lat 0.03/0.5/12ms  idleMove 2%  flips 3.68/s

@@ -7,11 +7,11 @@ import { advanceBouncing } from '../../sim/geometry.js';
 // Returns array of tracks: { xs, ys (Float32Array, index k = position after k
 // ticks), lethalFrom (first tick it can kill us), end (last valid tick), r,
 // grow (extra radius per tick), owner, kind, id }.
-export function predictThreats(world, selfId, ticks) {
+export function predictThreats(world, selfId, ticks, projectiles = world.projectiles) {
   const cfg = world.cfg, dt = cfg.dt, walls = world.walls;
   const me = world.tanks[selfId];
   const tracks = [];
-  for (const p of world.projectiles) {
+  for (const p of projectiles) {
     const xs = new Float32Array(ticks + 1), ys = new Float32Array(ticks + 1);
     const q = { x: p.x, y: p.y, vx: p.vx, vy: p.vy, r: p.r, age: p.age, kind: p.kind, target: p.target };
     xs[0] = q.x; ys[0] = q.y;

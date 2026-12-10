@@ -170,18 +170,18 @@ export class World {
     this.beams.push({ owner: t.id, pts, t: this.time });
     if (victim) {
       if (victim.shieldT > 0) return;
-      this.kill(victim, t.id, 'laser');
+      this.kill(victim, t.id, 'laser', pts.length - 2);
     }
   }
 
-  kill(victim, killerId, kind) {
+  kill(victim, killerId, kind, bounces = 0) {
     if (!victim.alive) return;
     victim.alive = false;
     victim.stats.deaths++;
     victim.stats.killedBy = killerId;
     if (killerId === victim.id) victim.stats.selfKills++;
     else if (killerId >= 0) this.tanks[killerId].stats.kills++;
-    this.events.push({ type: 'kill', victim: victim.id, killer: killerId, kind });
+    this.events.push({ type: 'kill', victim: victim.id, killer: killerId, kind, bounces, x: victim.x, y: victim.y });
   }
 
   // actions[i] = {drive:-1|0|1, turn:-1|0|1, fire:bool}
@@ -296,7 +296,7 @@ export class World {
         }
         // A close pass on an earlier tick that ends in a hit is not a near miss.
         if (p.near && p.near.has(hitTank.id)) hitTank.stats.nearMisses--;
-        this.kill(hitTank, p.owner, p.kind);
+        this.kill(hitTank, p.owner, p.kind, bouncesSoFar);
         continue; // projectile consumed
       }
       keep.push(p);

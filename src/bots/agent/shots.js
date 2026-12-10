@@ -56,10 +56,18 @@ export function evaluateRay(ctx, x, y, angle, spec) {
     }
     if (remaining === 0 && k > self.n) break;
   }
-  let p = 0, tSum = 0;
-  for (let h = 0; h < nH; h++) if (hitAt[h] >= 0) { p += hyps[h].w; tSum += hyps[h].w * hitAt[h] * dt; }
+  // p = probability mass newly covered by this shot: futures that bullets
+  // already in flight will hit earlier do not count again (joint coverage).
+  // pAll = total mass covered by this shot and the bullets in flight.
+  const cov = ctx.covered;
+  let p = 0, tSum = 0, pAll = 0;
+  for (let h = 0; h < nH; h++) {
+    const prior = cov && cov[h] >= 0 ? cov[h] : -1;
+    if (hitAt[h] >= 0 && (prior < 0 || hitAt[h] < prior)) { p += hyps[h].w; tSum += hyps[h].w * hitAt[h] * dt; }
+    if (hitAt[h] >= 0 || prior >= 0) pAll += hyps[h].w;
+  }
   const tHit = p > 0 ? tSum / p : Infinity;
-  return { p, tHit, veto, risk, hitAt };
+  return { p, pAll, tHit, veto, risk, hitAt };
 }
 
 // Laser: instant beam with bounces against the opponent's current position.

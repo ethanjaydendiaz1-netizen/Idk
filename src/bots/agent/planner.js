@@ -191,6 +191,8 @@ export class Planner {
       const d = Math.hypot(s.x - e.x, s.y - e.y);
       if (d < 600 && segmentClear(e.x, e.y, s.x, s.y, ctx.walls, 2.5)) c += e.w * (1 + 120 / Math.max(d, 40));
     }
+    if (ctx.pocket) c += ctx.pocket(s.x, s.y);
+    if (ctx.danger) c += ctx.danger(s.x, s.y);
     const open = ctx.nav.opennessAt(s.x, s.y);
     c += P.wOpen * (1 - open);
     return c;

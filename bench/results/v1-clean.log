@@ -1,0 +1,60 @@
+agent vs legacy — 30 seeds × 2 sides × [small,medium,large] = 180 rounds (198 s)
+agent                  win  93.9% [89–97]  draw   1.1%  surv   8.6s  shots   7.3  acc  11.4%  selfK   1.1%  pu 0.04  near   8.2  lat 7.68/55.4/88ms  idleMove 41%  flips 1.31/s
+legacy                 win   5.0% [3–9]  draw   1.1%  surv   7.7s  shots   5.0  acc   1.0%  selfK  11.7%  pu 0.02  near   6.4  lat 0.07/8.2/16ms  idleMove 3%  flips 3.32/s
+-- small
+agent                  win  96.7% [89–99]  draw   0.0%  surv   7.1s  shots   6.7  acc  12.8%  selfK   1.7%  pu 0.07  near   7.9  lat 5.97/55.4/88ms  idleMove 37%  flips 1.31/s
+legacy                 win   3.3% [1–11]  draw   0.0%  surv   6.2s  shots   4.1  acc   0.4%  selfK  11.7%  pu 0.02  near   5.2  lat 0.05/8.0/16ms  idleMove 1%  flips 2.96/s
+-- medium
+agent                  win  90.0% [80–95]  draw   3.3%  surv   8.8s  shots   7.3  acc  11.0%  selfK   1.7%  pu 0.03  near   7.4  lat 7.74/26.7/53ms  idleMove 44%  flips 1.30/s
+legacy                 win   6.7% [3–16]  draw   3.3%  surv   7.9s  shots   5.2  acc   1.6%  selfK  13.3%  pu 0.03  near   6.4  lat 0.06/4.4/13ms  idleMove 3%  flips 3.12/s
+-- large
+agent                  win  95.0% [86–98]  draw   0.0%  surv   9.9s  shots   8.0  acc  10.6%  selfK   0.0%  pu 0.03  near   9.1  lat 9.32/35.6/76ms  idleMove 43%  flips 1.31/s
+legacy                 win   5.0% [2–14]  draw   0.0%  surv   9.0s  shots   5.7  acc   0.9%  selfK  10.0%  pu 0.00  near   7.5  lat 0.09/8.2/12ms  idleMove 5%  flips 3.89/s
+agent vs aggressive — 30 seeds × 2 sides × [small,medium,large] = 180 rounds (24 s)
+agent                  win  95.6% [91–98]  draw   4.4%  surv   2.4s  shots   4.1  acc  24.3%  selfK   0.6%  pu 0.00  near   4.3  lat 3.56/63.3/106ms  idleMove 50%  flips 1.32/s
+aggressive             win   0.0% [0–2]  draw   4.4%  surv   1.4s  shots   3.5  acc   1.1%  selfK   1.1%  pu 0.00  near   3.8  lat 0.01/4.7/5ms  idleMove 42%  flips 0.19/s
+-- small
+agent                  win  93.3% [84–97]  draw   6.7%  surv   2.3s  shots   4.0  acc  24.1%  selfK   1.7%  pu 0.00  near   4.3  lat 3.33/63.3/106ms  idleMove 43%  flips 1.37/s
+aggressive             win   0.0% [0–6]  draw   6.7%  surv   1.3s  shots   3.5  acc   1.4%  selfK   3.3%  pu 0.00  near   3.8  lat 0.01/4.7/5ms  idleMove 38%  flips 0.18/s
+-- medium
+agent                  win  96.7% [89–99]  draw   3.3%  surv   2.3s  shots   3.9  acc  25.8%  selfK   0.0%  pu 0.00  near   4.2  lat 3.19/11.6/14ms  idleMove 55%  flips 1.42/s
+aggressive             win   0.0% [0–6]  draw   3.3%  surv   1.3s  shots   3.3  acc   1.0%  selfK   0.0%  pu 0.00  near   3.7  lat 0.01/3.3/3ms  idleMove 41%  flips 0.20/s
+-- large
+agent                  win  96.7% [89–99]  draw   3.3%  surv   2.6s  shots   4.3  acc  23.3%  selfK   0.0%  pu 0.00  near   4.4  lat 4.14/15.3/30ms  idleMove 53%  flips 1.17/s
+aggressive             win   0.0% [0–6]  draw   3.3%  surv   1.6s  shots   3.5  acc   0.9%  selfK   0.0%  pu 0.00  near   3.9  lat 0.01/0.1/0ms  idleMove 47%  flips 0.20/s
+agent vs defensive — 30 seeds × 2 sides × [small,medium,large] = 180 rounds (143 s)
+agent                  win  89.4% [84–93]  draw  10.0%  surv  12.7s  shots   6.7  acc  12.9%  selfK   0.0%  pu 0.02  near   6.8  lat 4.44/48.6/110ms  idleMove 36%  flips 0.92/s
+defensive              win   0.6% [0–3]  draw  10.0%  surv  11.8s  shots   2.0  acc   0.6%  selfK   3.3%  pu 0.02  near   3.1  lat 0.00/0.3/5ms  idleMove 0%  flips 0.80/s
+-- small
+agent                  win  91.7% [82–96]  draw   6.7%  surv   9.9s  shots   6.2  acc  14.1%  selfK   0.0%  pu 0.03  near   6.3  lat 4.28/48.6/110ms  idleMove 34%  flips 1.11/s
+defensive              win   1.7% [0–9]  draw   6.7%  surv   9.0s  shots   1.7  acc   1.0%  selfK   5.0%  pu 0.03  near   2.7  lat 0.01/0.3/5ms  idleMove 0%  flips 0.84/s
+-- medium
+agent                  win  91.7% [82–96]  draw   8.3%  surv  11.8s  shots   6.5  acc  13.9%  selfK   0.0%  pu 0.02  near   6.6  lat 4.53/34.1/97ms  idleMove 36%  flips 0.82/s
+defensive              win   0.0% [0–6]  draw   8.3%  surv  10.8s  shots   1.9  acc   0.0%  selfK   1.7%  pu 0.03  near   3.2  lat 0.00/0.1/1ms  idleMove 0%  flips 0.89/s
+-- large
+agent                  win  85.0% [74–92]  draw  15.0%  surv  16.5s  shots   7.5  acc  11.1%  selfK   0.0%  pu 0.00  near   7.6  lat 4.53/23.8/81ms  idleMove 38%  flips 0.81/s
+defensive              win   0.0% [0–6]  draw  15.0%  surv  15.7s  shots   2.2  acc   0.8%  selfK   3.3%  pu 0.00  near   3.4  lat 0.00/0.0/1ms  idleMove 0%  flips 0.69/s
+agent vs random — 30 seeds × 2 sides × [small,medium,large] = 180 rounds (31 s)
+agent                  win 100.0% [98–100]  draw   0.0%  surv   2.5s  shots   3.8  acc  10.4%  selfK   0.0%  pu 0.00  near   3.8  lat 4.10/62.3/62ms  idleMove 40%  flips 0.98/s
+random                 win   0.0% [0–2]  draw   0.0%  surv   1.5s  shots   2.1  acc   0.0%  selfK  60.6%  pu 0.00  near   1.7  lat 0.00/0.1/0ms  idleMove 61%  flips 0.25/s
+-- small
+agent                  win 100.0% [94–100]  draw   0.0%  surv   2.3s  shots   3.9  acc  11.1%  selfK   0.0%  pu 0.00  near   3.9  lat 3.93/62.3/62ms  idleMove 36%  flips 1.02/s
+random                 win   0.0% [0–6]  draw   0.0%  surv   1.3s  shots   2.0  acc   0.0%  selfK  56.7%  pu 0.00  near   1.7  lat 0.00/0.1/0ms  idleMove 62%  flips 0.24/s
+-- medium
+agent                  win 100.0% [94–100]  draw   0.0%  surv   2.4s  shots   3.5  acc   8.6%  selfK   0.0%  pu 0.00  near   3.5  lat 3.78/14.3/20ms  idleMove 39%  flips 0.88/s
+random                 win   0.0% [0–6]  draw   0.0%  surv   1.4s  shots   2.0  acc   0.0%  selfK  70.0%  pu 0.00  near   1.5  lat 0.00/0.0/0ms  idleMove 61%  flips 0.26/s
+-- large
+agent                  win 100.0% [94–100]  draw   0.0%  surv   2.8s  shots   4.0  acc  11.4%  selfK   0.0%  pu 0.00  near   4.0  lat 4.59/19.2/24ms  idleMove 46%  flips 1.03/s
+random                 win   0.0% [0–6]  draw   0.0%  surv   1.7s  shots   2.3  acc   0.0%  selfK  55.0%  pu 0.00  near   1.9  lat 0.00/0.1/0ms  idleMove 61%  flips 0.27/s
+agent vs stationary — 30 seeds × 2 sides × [small,medium,large] = 180 rounds (41 s)
+agent                  win  98.3% [95–99]  draw   1.7%  surv   3.8s  shots   4.6  acc  21.6%  selfK   0.0%  pu 0.00  near   4.6  lat 4.07/46.3/105ms  idleMove 24%  flips 0.49/s
+stationary             win   0.0% [0–2]  draw   1.7%  surv   2.8s  shots   0.0  acc   0.0%  selfK   0.0%  pu 0.00  near   0.1  lat 0.00/0.0/0ms  idleMove 0%  flips 0.00/s
+-- small
+agent                  win  98.3% [91–100]  draw   1.7%  surv   3.7s  shots   4.5  acc  21.8%  selfK   0.0%  pu 0.00  near   4.5  lat 4.11/46.3/105ms  idleMove 24%  flips 0.34/s
+stationary             win   0.0% [0–6]  draw   1.7%  surv   2.7s  shots   0.0  acc   0.0%  selfK   0.0%  pu 0.00  near   0.2  lat 0.00/0.0/0ms  idleMove 0%  flips 0.00/s
+-- medium
+agent                  win  98.3% [91–100]  draw   1.7%  surv   3.8s  shots   4.5  acc  21.8%  selfK   0.0%  pu 0.00  near   4.5  lat 3.84/10.7/26ms  idleMove 26%  flips 0.42/s
+stationary             win   0.0% [0–6]  draw   1.7%  surv   2.8s  shots   0.0  acc   0.0%  selfK   0.0%  pu 0.00  near   0.1  lat 0.00/0.0/0ms  idleMove 0%  flips 0.00/s
+-- large
+agent                  win  98.3% [91–100]  draw   1.7%  surv   3.8s  shots   4.7  acc  21.1%  selfK   0.0%  pu 0.00  near   4.7  lat 4.25/33.5/48ms  idleMove 21%  flips 0.69/s
+stationary             win   0.0% [0–6]  draw   1.7%  surv   2.8s  shots   0.0  acc   0.0%  selfK   0.0%  pu 0.00  near   0.1  lat 0.00/0.0/0ms  idleMove 0%  flips 0.00/s

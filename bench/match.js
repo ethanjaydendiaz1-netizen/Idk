@@ -12,6 +12,8 @@ export const ARENAS = {
   large: { cols: 9, rows: 7 },
   open: { cols: 7, rows: 5, cfg: { extraOpenings: 0.6 } },
   tight: { cols: 7, rows: 5, cfg: { extraOpenings: 0.0 } },
+  // power-up-rich: boxes from the first second, frequent respawns
+  pu: { cols: 7, rows: 5, cfg: { powerupFirstSpawn: [0.5, 1.5], powerupInterval: [2, 4], powerupMaxOnMap: 3 } },
 };
 
 export function makeBot(spec, id, seed) {

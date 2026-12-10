@@ -9,6 +9,7 @@ import { OpponentModel, CONTROLS } from './opponent.js';
 import { weaponSpec, evaluateWeapon, evaluateRay, scoreShot } from './shots.js';
 import { Planner, C_COLL } from './planner.js';
 import { Tactics } from './tactics.js';
+import { MazeInfo } from './mazeinfo.js';
 
 export const DEFAULT_PARAMS = Object.freeze({
   // planner
@@ -18,13 +19,20 @@ export const DEFAULT_PARAMS = Object.freeze({
   refineAbove: 2000, beam: 8, k2: [6, 14, 26],
   // tactics
   tacticsEvery: 12, standoff: 130, retreatDist: 260, hysteresis: 1.2, powerupGain: 1.6,
+  pressureDelay: 8, pressureRamp: 20, trapMaxPocket: 4, wPocket: 40, wAmbushAim: 30,
   wGoal: 1.0, wExposureAttack: 20, wExposureRetreat: 70, wExposurePowerup: 35,
   // aiming / firing
   aimEvery: 3, aimMaxT: 3.0, hypTicks: 180, wAim: 60, wPreAim: 10,
   minAimScore: 0.12, rotPenalty: 0.25,
   fireThr: [0.3, 0.42, 0.6], doubleThr: 0.25, shotgunThr: 0.5,
-  shieldTrigger: 15, homingMaxCells: 2,
+  shieldTrigger: 15, homingMaxCells: 2, wLaserDanger: 250,
 });
+
+// Optional "flex" style: lets bullets pass much closer and moves less, for
+// show-off dodges. Off by default (it is measurably riskier; see REPORT.md).
+export const STYLES = {
+  flex: { comfort: 3, wClear: 0.25, safety: 0.5, wMove: 0.45 },
+};
 
 const navCache = new WeakMap();
 
@@ -32,7 +40,7 @@ export class Agent {
   constructor(id, params = {}, seed = 1) {
     this.id = id;
     this.name = params.name || 'agent';
-    this.P = { ...DEFAULT_PARAMS, ...params };
+    this.P = { ...DEFAULT_PARAMS, ...(STYLES[params.style] || {}), ...params };
     this.rng = new Rng(seed);
     this.opp = new OpponentModel();
     this.tactics = new Tactics(this.P);
@@ -67,24 +75,27 @@ export class Agent {
     const reach = (P.horizon + P.tail) * dt * cfg.tankSpeed + cfg.tankRadius + 20;
     const localWalls = world.walls.filter((w) => w.x1 > me.x - reach && w.x0 < me.x + reach && w.y1 > me.y - reach && w.y0 < me.y + reach);
     const tracks = filterNear(predictThreats(world, this.id, P.horizon + P.tail), me.x, me.y, reach + 40);
+    this.lastTracks = tracks;
 
     // --- Tactics -------------------------------------------------------
-    if (world.tick % P.tacticsEvery === 0 || !this.tactics.goal) this.tactics.update(world, me, opp, this.nav, ammo, oppAmmo);
+    if (world.events.some((e) => e.type === 'fire' || e.type === 'kill') || world.tick === 0) this.tactics.noteAction(world.time);
+    if (world.tick % P.tacticsEvery === 0 || !this.tactics.goal) {
+      const profile = opp ? { ...this.opp.dominant(opp.id), approach: this.opp.profile.get(opp.id)?.approach ?? 0 } : null;
+      this.tactics.update(world, me, opp, this.nav, ammo, oppAmmo, profile);
+    }
 
     // --- Aim search ----------------------------------------------------
     const spec = weaponSpec(cfg, me.weapon);
     let hyps = null;
-    if (opp) {
-      const oppWalls = world.walls; // opponent may be anywhere
-      hyps = this.opp.hypotheses(world, opp, P.hypTicks, inferred, oppWalls);
-    }
+    if (opp) hyps = this.opp.hypotheses(world, opp, P.hypTicks, inferred, me);
     const selfPath = this.planner.path || { xs: [me.x], ys: [me.y], n: 0 };
-    const shotCtx = { walls: world.walls, cfg, hyps: hyps || [], hypTicks: P.hypTicks, self: selfPath, maxT: P.aimMaxT };
+    const covered = hyps ? this.coverage(world, hyps) : null;
+    const shotCtx = { walls: world.walls, cfg, hyps: hyps || [], hypTicks: P.hypTicks, self: selfPath, maxT: P.aimMaxT, covered };
     if (opp && spec.type !== 'shield' && (world.tick % P.aimEvery === 0 || !this.aim)) this.aim = this.searchAim(world, me, opp, spec, shotCtx);
 
     let aimHeading = null, wAim = 0;
     if (opp && this.aim && this.aim.score >= P.minAimScore) { aimHeading = this.aim.ang; wAim = P.wAim * (0.5 + this.aim.score); }
-    else if (opp) { aimHeading = this.preAim(world, me, opp); wAim = P.wPreAim; }
+    else if (opp) { aimHeading = this.preAim(world, me, opp); wAim = this.tactics.ambush ? P.wAmbushAim : P.wPreAim; }
 
     // --- Motion plan ---------------------------------------------------
     const exposure = opp && oppAmmo > 0 && me.shieldT < 1 ? { x: opp.x, y: opp.y, w: this.tactics.wExposure ?? P.wExposureAttack } : null;
@@ -95,14 +106,100 @@ export class Agent {
       aim: aimHeading, wAim, exposure,
       wMoveScale: holding ? 3 : 1,
       frozenTicks: Math.ceil(me.frozenT / dt),
+      pocket: opp && oppAmmo > 1 ? this.pocketCost(world) : null,
+      danger: opp ? this.weaponDanger(world, opp) : null,
     });
     const ctrl = plan.tail && plan.k1 < 1 ? CONTROLS[plan.tail[0]] : CONTROLS[plan.i1];
     const out = { drive: ctrl[0], turn: ctrl[1], fire: false };
 
     // --- Fire decision (arbiter) ----------------------------------------
     if (opp && world.canFire(me)) out.fire = this.decideFire(world, me, opp, spec, shotCtx, plan, ammo);
-    this.debug = { mode: this.tactics.mode, cost: plan.cost, coll: plan.coll, aim: this.aim, threats: tracks.length };
+    this.debug = { mode: this.tactics.mode, cost: plan.cost, coll: plan.coll, aim: this.aim, threats: tracks.length, pressure: this.tactics.pressure };
     return out;
+  }
+
+  // Compact snapshot of what the agent is thinking, for the replay viewer:
+  // its plan, the projectile paths it predicts, its aim and current tactic.
+  debugFrame() {
+    const r = (v) => Math.round(v);
+    const out = { m: this.tactics.mode || '', pr: Math.round((this.tactics.pressure || 0) * 100) / 100 };
+    const path = this.planner && this.planner.path;
+    if (path) { out.plan = []; for (let k = 0; k <= path.n; k += 6) out.plan.push([r(path.xs[k]), r(path.ys[k])]); }
+    if (this.aim && this.aim.score >= this.P.minAimScore) out.aim = [Math.round(this.aim.ang * 100) / 100, Math.round(this.aim.score * 100) / 100];
+    out.thr = (this.lastTracks || []).slice(0, 10).map((t) => {
+      const pts = [];
+      for (let k = 0; k <= Math.min(t.end, 60); k += 6) pts.push([r(t.xs[k]), r(t.ys[k])]);
+      return pts;
+    });
+    out.danger = this.debug.coll >= 0 ? 1 : 0;
+    return out;
+  }
+
+  // For each opponent hypothesis, the earliest tick at which one of OUR
+  // bullets already in flight hits it (-1 if none).
+  coverage(world, hyps) {
+    const P = this.P, cfg = world.cfg, R = cfg.tankRadius;
+    const covered = new Int32Array(hyps.length).fill(-1);
+    const own = world.projectiles.filter((p) => p.owner === this.id && p.kind !== 'missile');
+    if (!own.length) return covered;
+    const tracks = predictThreats(world, -1, P.hypTicks, own);
+    for (const t of tracks) {
+      const r2 = (R + t.r - 0.5) ** 2;
+      for (let h = 0; h < hyps.length; h++) {
+        const H = hyps[h];
+        for (let k = 1; k <= t.end; k++) {
+          if (covered[h] >= 0 && k >= covered[h]) break;
+          if ((t.xs[k] - H.xs[k]) ** 2 + (t.ys[k] - H.ys[k]) ** 2 < r2) { covered[h] = k; break; }
+        }
+      }
+    }
+    return covered;
+  }
+
+  // Danger from the opponent's special weapon at a position.
+  //  laser: instant and bouncing, so we trace its beam from the opponent in
+  //         every direction and avoid every spot it can light up;
+  //  shotgun: short range, so close positions in its line of sight.
+  weaponDanger(world, opp) {
+    const type = opp.weapon && opp.weapon.type, cfg = world.cfg, P = this.P;
+    if (type === 'laser') {
+      if (!this.laserLit || world.tick - this.laserLit.tick >= 6 || this.laserLit.id !== opp.id) {
+        const nav = this.nav, lit = new Uint8Array(nav.nx * nav.ny);
+        const rad = Math.ceil((cfg.tankRadius + 2) / nav.res);
+        for (let i = 0; i < 120; i++) {
+          const ang = (i / 120) * 2 * Math.PI;
+          for (const sg of traceProjectile(world.walls, opp.x, opp.y, ang, 1, 1, cfg.laserRange, cfg, 16)) {
+            const L = Math.hypot(sg[2] - sg[0], sg[3] - sg[1]), n = Math.ceil(L / nav.res);
+            for (let j = 0; j <= n; j++) {
+              const k = nav.node(sg[0] + (sg[2] - sg[0]) * j / n, sg[1] + (sg[3] - sg[1]) * j / n);
+              const ci = k % nav.nx, cj = (k / nav.nx) | 0;
+              for (let dj = -rad; dj <= rad; dj++) for (let di = -rad; di <= rad; di++) {
+                const a = ci + di, b = cj + dj;
+                if (a >= 0 && b >= 0 && a < nav.nx && b < nav.ny) lit[b * nav.nx + a] = 1;
+              }
+            }
+          }
+        }
+        this.laserLit = { tick: world.tick, id: opp.id, lit };
+      }
+      const lit = this.laserLit.lit, nav = this.nav;
+      return (x, y) => (lit[nav.node(x, y)] ? P.wLaserDanger : 0);
+    }
+    if (type === 'shotgun') {
+      return (x, y) => {
+        const d = Math.hypot(x - opp.x, y - opp.y);
+        return d < 150 && segmentClear(opp.x, opp.y, x, y, world.walls, 1.5) ? P.wLaserDanger * (1 - d / 150) : 0;
+      };
+    }
+    return null;
+  }
+
+  // Penalty for ending a plan inside a one-exit pocket (trap) while the
+  // opponent can shoot: preserves escape routes.
+  pocketCost(world) {
+    const info = MazeInfo.of(world.maze), m = world.maze, w = this.P.wPocket;
+    if (this.tactics.mode === 'powerup') return null;
+    return (x, y) => w * info.trapValue(m.cellOf(x, y));
   }
 
   pickOpponent(world, me) {
@@ -151,7 +248,13 @@ export class Agent {
   decideFire(world, me, opp, spec, ctx, plan, ammo) {
     const P = this.P, path = this.planner.path, cfg = world.cfg;
     if (spec.type === 'shield') {
-      return plan.coll >= 0 && plan.coll <= P.shieldTrigger;
+      // Raise the shield when a hit is coming, or when a bullet is about to
+      // graze us and the best plan is already strained.
+      if (plan.coll >= 0 && plan.coll <= P.shieldTrigger) return true;
+      if (plan.cost >= P.refineAbove) for (const t of this.lastTracks) for (let k = 1; k <= Math.min(20, t.end); k++) {
+        if (Math.hypot(t.xs[k] - this.planner.cx[k], t.ys[k] - this.planner.cy[k]) < cfg.tankRadius + t.r + 6) return true;
+      }
+      return false;
     }
     // State after this tick's movement (the world moves tanks before firing).
     const x = path.xs[1], y = path.ys[1], a = path.as[1];
@@ -162,11 +265,20 @@ export class Agent {
     if (r.veto) return false;
     if (opp.shieldT > r.tHit) return false;
     let thr;
-    if (spec.type === 'laser') return r.p >= 1;
+    if (spec.type === 'laser') return r.p >= 1 && this.safeWhileFrozen(world, x, y);
     if (spec.type === 'shotgun') thr = P.shotgunThr;
     else if (spec.type === 'double') thr = P.doubleThr;
     else thr = ammo >= 4 ? P.fireThr[0] : ammo >= 2 ? P.fireThr[1] : P.fireThr[2];
+    thr *= 1 - 0.35 * this.tactics.pressure;
     return scoreShot(r) >= thr * 0.5 && r.p >= thr;
+  }
+
+  // Firing a laser locks the tank briefly: only fire if nothing reaches us
+  // while we cannot move.
+  safeWhileFrozen(world, x, y) {
+    const n = Math.ceil(world.cfg.laserFreeze / world.cfg.dt) + 12;
+    for (let k = 1; k <= Math.min(n, this.planner.H2); k++) if (this.planner.tickCost(x, y, k, this.lastTracks) < 0) return false;
+    return true;
   }
 
   // Fire a homing missile only if, when it starts homing, it will be clearly

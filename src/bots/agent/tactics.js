@@ -1,53 +1,113 @@
-// Utility-based tactical layer with hysteresis. Picks a goal (attack at a
-// standoff distance, retreat, collect a power-up) and turns it into a
-// distance field plus weights for the motion planner.
+// Utility-based tactical layer with hysteresis. Each update scores the
+// available goals and turns the winner into a distance field + weights for the
+// motion planner. Goals:
+//   attack   – close to a standoff distance and line up shots,
+//   ambush   – vs. an opponent that is coming for us: hold an unexposed spot,
+//              pre-aim where it will appear, fire as it emerges,
+//   trap     – opponent inside a one-exit pocket: take the pocket's mouth and
+//              cover it (the shot planner's joint coverage spreads the shots),
+//   retreat  – no ammo, or opponent shielded / holding a deadly weapon,
+//   powerup  – go for a box when worth it (value, distance, race, exposure).
+// "Pressure" rises when nothing happens for a while, making the agent bolder
+// so that a camping opponent cannot run the clock out.
+import { MazeInfo } from './mazeinfo.js';
+import { segmentClear } from '../../sim/geometry.js';
 
-const POWERUP_VALUE = { laser: 1.0, shotgun: 0.8, shield: 0.7, homing: 0.55, double: 0.6 };
+// How much each power-up is worth to us (see docs/ARCHITECTURE.md §E).
+export const POWERUP_VALUE = { laser: 1.0, shotgun: 0.75, shield: 0.8, homing: 0.55, double: 0.65 };
 
 export class Tactics {
   constructor(params) {
     this.P = params;
     this.mode = null; this.modeKey = null; this.util = 0;
-    this.goal = null; this.nextUpdate = 0; this.lastFieldKey = null;
+    this.goal = null; this.wExposure = params.wExposureAttack;
+    this.lastAction = 0; this.pressure = 0;
   }
 
-  update(world, me, opp, nav, ammo, oppAmmo) {
-    const P = this.P, cfg = world.cfg, m = world.maze, D = m.cellDist();
+  noteAction(t) { this.lastAction = t; }
+
+  update(world, me, opp, nav, ammo, oppAmmo, oppProfile) {
+    const P = this.P, m = world.maze, D = m.cellDist(), info = MazeInfo.of(m);
     const myCell = m.cellOf(me.x, me.y);
+    this.pressure = Math.min(1, Math.max(0, (world.time - this.lastAction - P.pressureDelay) / P.pressureRamp));
     const opts = [];
     if (opp) {
+      const oppCell = m.cellOf(opp.x, opp.y);
+      const dCells = D[myCell][oppCell];
       const oppShielded = opp.shieldT > 0.5;
-      const dangerousWeapon = opp.weapon && ['laser', 'shotgun', 'homing'].includes(opp.weapon.type);
-      let att = 1.0;
+      const deadly = opp.weapon && ['laser', 'shotgun', 'homing'].includes(opp.weapon.type);
+      const chaser = oppProfile && (oppProfile.pursue > 0.35 || oppProfile.approach > 0.3);
+      const pressure = this.pressure;
+
+      // attack
+      let att = 1.0 + 0.6 * pressure;
       if (oppAmmo === 0) att += 0.5;
       if (ammo === 0) att -= 0.8;
       if (me.shieldT > 1) att += 0.8;
       if (oppShielded) att -= 1.5;
-      let standoff = P.standoff;
+      let standoff = P.standoff * (1 - 0.45 * pressure);
       if (me.weapon && me.weapon.type === 'shotgun') standoff = 50;
-      if (me.shieldT > 1) standoff = 40;
-      opts.push({ key: 'attack', u: att, src: { x: opp.x, y: opp.y }, cost: (d) => (d > standoff ? d - standoff : 0.6 * (standoff - d)), wExp: P.wExposureAttack });
-      let ret = 0.3 + (ammo === 0 && oppAmmo > 0 ? 1.0 : 0) + (oppShielded ? 1.6 : 0) + (dangerousWeapon ? 0.5 : 0);
-      opts.push({ key: 'retreat', u: ret, src: { x: opp.x, y: opp.y }, cost: (d) => Math.max(0, P.retreatDist - d), wExp: P.wExposureRetreat });
+      if (me.shieldT > 1) standoff = 30;
+      opts.push({ key: 'attack', u: att, src: [{ x: opp.x, y: opp.y }], cost: (d) => (d > standoff ? d - standoff : 0.6 * (standoff - d)), wExp: P.wExposureAttack * (1 - 0.5 * pressure) });
+
+      // ambush: opponent is coming; we have ammo; we are not in a trap
+      if (chaser && ammo >= 3 && !info.pocketSize[myCell] && dCells >= 2 && !oppShielded) {
+        const u = 1.15 + (oppProfile.pursue || 0) * 0.5 - 0.8 * pressure;
+        opts.push({ key: 'ambush', u, src: [{ x: me.x, y: me.y }], cost: (d) => 0.5 * d, wExp: P.wExposureRetreat, ambush: true });
+      }
+
+      // trap: opponent inside a small pocket, we are outside it
+      const ps = info.pocketSize[oppCell];
+      if (ps && ps <= P.trapMaxPocket && ammo >= 2 && !oppShielded) {
+        const mouth = info.pocketMouth[oppCell];
+        const inSame = info.pocketSize[myCell] && info.pocketMouth[myCell] === mouth;
+        if (!inSame) {
+          const c = m.center(mouth);
+          opts.push({ key: 'trap' + mouth, u: 1.25 + 0.3 / ps, src: [c], cost: (d) => d, wExp: P.wExposureAttack, mode: 'trap' });
+        }
+      }
+
+      // retreat
+      const ret = 0.3 + (ammo === 0 && oppAmmo > 0 ? 1.0 : 0) + (oppShielded ? 1.6 : 0) + (deadly ? 0.6 : 0);
+      opts.push({ key: 'retreat', u: ret, src: [{ x: opp.x, y: opp.y }], cost: (d) => Math.max(0, P.retreatDist - d), wExp: P.wExposureRetreat });
     }
+
+    // power-ups: value × safety / distance, losing races is not worth it
     if (!me.weapon) {
       for (const b of world.powerups) {
-        const myD = D[myCell][m.cellOf(b.x, b.y)];
-        const opD = opp ? D[m.cellOf(opp.x, opp.y)][m.cellOf(b.x, b.y)] : 99;
+        const bc = m.cellOf(b.x, b.y);
+        const myD = D[myCell][bc];
+        const opD = opp ? D[m.cellOf(opp.x, opp.y)][bc] : 99;
         let u = P.powerupGain * (POWERUP_VALUE[b.type] ?? 0.5) / (1 + myD / 2.5);
-        if (opD < myD * 0.8) u *= 0.35;
-        opts.push({ key: 'box' + b.id, u, src: { x: b.x, y: b.y }, cost: (d) => d, wExp: P.wExposurePowerup });
+        if (opD < myD * 0.8) u *= 0.35;                 // we would lose the race
+        if (opp && oppAmmo > 0) u *= 1 - 0.6 * this.routeExposure(world, myCell, bc, opp);
+        if (info.pocketSize[bc] && opp && oppAmmo > 1) u *= 0.7; // box inside a dead end
+        opts.push({ key: 'box' + b.id, u, src: [{ x: b.x, y: b.y }], cost: (d) => d, wExp: P.wExposurePowerup, mode: 'powerup' });
       }
     }
-    if (!opts.length) { this.mode = null; return; }
+    if (!opts.length) { this.mode = null; this.goal = null; return; }
+
     let best = opts[0];
     for (const o of opts) if (o.u > best.u) best = o;
     const cur = opts.find((o) => o.key === this.modeKey);
     if (cur && best !== cur && best.u < cur.u * P.hysteresis + 0.05) best = cur;
-    this.modeKey = best.key; this.mode = best.key.startsWith('box') ? 'powerup' : best.key; this.util = best.u;
-    // Distance field from the goal's source; rebuilt on every update since the
-    // opponent moves.
-    this.goal = { field: nav.field([best.src]), cost: best.cost };
+    this.modeKey = best.key;
+    this.mode = best.mode || best.key;
+    this.util = best.u;
+    this.ambush = !!best.ambush;
+    // Fields are rebuilt each update because the targets move.
+    if (!(best.ambush && this.goal && this.goal.key === 'ambush')) this.goal = { key: best.key, field: nav.field(best.src), cost: best.cost };
     this.wExposure = best.wExp;
+  }
+
+  // Fraction of the maze route to a cell that the opponent can see.
+  routeExposure(world, from, to, opp) {
+    const m = world.maze, path = m.path(from, to);
+    let seen = 0;
+    for (const c of path) {
+      const p = m.center(c);
+      if (segmentClear(opp.x, opp.y, p.x, p.y, world.walls, 2.5)) seen++;
+    }
+    return seen / path.length;
   }
 }
