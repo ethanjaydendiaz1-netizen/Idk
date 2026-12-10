@@ -45,10 +45,10 @@ export class Tactics {
       if (ammo === 0) att -= 0.8;
       if (me.shieldT > 1) att += 0.8;
       if (oppShielded) att -= 1.5;
-      let standoff = P.standoff * (1 - 0.45 * pressure);
+      let standoff = Math.max(P.minStandoff || 0, P.standoff * (1 - 0.45 * pressure));
       if (me.weapon && me.weapon.type === 'shotgun') standoff = 50;
       if (me.shieldT > 1) standoff = 30;
-      opts.push({ key: 'attack', u: att, src: [{ x: opp.x, y: opp.y }], cost: (d) => (d > standoff ? d - standoff : 0.6 * (standoff - d)), wExp: P.wExposureAttack * (1 - 0.5 * pressure) });
+      opts.push({ key: 'attack', u: att, src: [{ x: opp.x, y: opp.y }], cost: (d) => (d > standoff ? d - standoff : (P.tooCloseCost ?? 0.6) * (standoff - d)), wExp: P.wExposureAttack * (1 - 0.5 * pressure) });
 
       // ambush: opponent is coming; we have ammo; we are not in a trap
       if (chaser && ammo >= 3 && !info.pocketSize[myCell] && dCells >= 2 && !oppShielded) {

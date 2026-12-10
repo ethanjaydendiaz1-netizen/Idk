@@ -38,13 +38,15 @@ export const DEFAULT_PARAMS = Object.freeze({
 // show-off dodges. Off by default (it is measurably riskier; see REPORT.md).
 export const STYLES = {
   flex: { comfort: 3, wClear: 0.25, safety: 0.5, wMove: 0.45 },
-  // All-out attack: always hunting, closes to point-blank range, fires on
+  // All-out attack: always hunting, holds a close firing range, fires on
   // thin chances, takes tight gaps and pushes through storms. Collisions stay
   // hard constraints in the planner, so it still dodges every shell it can:
   // it only stops pushing when no way through exists.
   attack: {
     attackBias: 2, retreatBias: -3, ambushBias: -3, powerupGain: 0.8,
-    standoff: 45, wGoal: 2, wExposureAttack: 4, wPocket: 0, wMove: 0.05,
+    // keeps a firing range (not ramming): close enough to pressure, far
+    // enough to have time to dodge the return fire and to bank shots
+    standoff: 115, minStandoff: 90, tooCloseCost: 2, wGoal: 2, wExposureAttack: 4, wPocket: 0, wMove: 0.05,
     pressureDelay: 0, pressureRamp: 1,
     fireThr: [0.15, 0.22, 0.35], doubleThr: 0.15, shotgunThr: 0.35, gatlingThr: 0.12, fragThr: 0.25, deathrayThr: 0.45, minAimScore: 0.08,
     comfort: 4, wClear: 0.3, stormHold: false,
