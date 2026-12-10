@@ -368,6 +368,33 @@ def cmd_shortcut_lab(a):
     print("wrote", out, "(simulator hypotheses: confirm in the game before trusting any of it)")
 
 
+def cmd_route_chain(a):
+    """Shortcut finder + chain combinations + refinement, with fallback to the optimised reference line (simulator, glitchless)."""
+    from dataclasses import replace as _rep
+    from .learning.nn2 import load_any_policy
+    from .learning.nn_train2 import track_for
+    from .sim.vehicle import VehicleParams
+    from .discovery.route_chain import RouteChainSearch
+    P = load_any_policy(a.policy); c = P["meta"].get("config", {})
+    vp = VehicleParams()
+    if c.get("vehicle"):
+        vp = _rep(vp, **{k: v for k, v in c["vehicle"].items() if hasattr(vp, k)})
+    key = int(a.track) if str(a.track).isdigit() else a.track
+    w = track_for(key)[0]
+    rc = RouteChainSearch(w, P["theta"], P["spec"], vp, dt=float(c.get("dt", 0.02)), recover=bool(c.get("recover", True)), S=a.S, log=print)
+    rep = rc.run(beam=a.beam, max_depth=a.depth, max_refine=a.refine, iters_per_segment=a.iters, K=a.K, seed=a.seed)
+    print(f"\n{rep['world']} [{rep['category']}] choice: {rep['choice']} {'+'.join(rep['chosen_ids'])} -> refined lap {rep['chosen_refined_lap']:.3f}s (simulator)")
+    for d in rep["decisions"]:
+        print("  *", d)
+    os.makedirs(a.out, exist_ok=True)
+    out = os.path.join(a.out, f"route_chain_{rep['world']}.json")
+    json.dump(rep, open(out, "w"), indent=1, default=float)
+    snap, A = rc.refined_inputs.get(tuple(rep["chosen_ids"]), (None, None))
+    if A is not None:
+        np.save(os.path.join(a.out, f"route_chain_{rep['world']}_inputs.npy"), A)
+    print("wrote", out)
+
+
 def cmd_bruteforce(a):
     """Optimisation engine: segment-by-segment input bruteforce of a policy's lap (deterministic simulator)."""
     from dataclasses import replace as _rep
@@ -649,6 +676,12 @@ def main(argv=None):
     s.add_argument("policy"); s.add_argument("track"); s.add_argument("--iters", type=int, default=40, help="mutation rounds per segment")
     s.add_argument("--K", type=int, default=32, help="candidates per round"); s.add_argument("--seed", type=int, default=0)
     s.add_argument("--out", default="runs/optimise"); s.set_defaults(f=cmd_bruteforce)
+    s = sub.add_parser("route-chain", help="find shortcuts, chain combinations, refine; fall back to the optimised reference line (simulator, glitchless)")
+    s.add_argument("policy", help="v2-feature policy that drives explicit routes, e.g. runs/nn2/digitalC_s0/policy.json"); s.add_argument("track")
+    s.add_argument("--S", type=int, default=8); s.add_argument("--beam", type=int, default=3); s.add_argument("--depth", type=int, default=4)
+    s.add_argument("--refine", type=int, default=3, help="chains to refine before falling back to the reference line")
+    s.add_argument("--iters", type=int, default=20); s.add_argument("--K", type=int, default=32); s.add_argument("--seed", type=int, default=0)
+    s.add_argument("--out", default="runs/route_chain"); s.set_defaults(f=cmd_route_chain)
     s = sub.add_parser("edition-export", help="standalone copy of the engine for one game (TMNF or TM2020)")
     s.add_argument("edition_key", choices=["tmnf", "tm2020"]); s.add_argument("dest"); s.set_defaults(f=cmd_edition_export)
     sub.add_parser("editions", help="list the TMNF / TM2020 editions and their defaults").set_defaults(f=cmd_edition_info)

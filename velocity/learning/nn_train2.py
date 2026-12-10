@@ -87,6 +87,9 @@ class TrainConfig:
     hard_replay: int = 0                     # adaptive exploration: this many of each generation's tracks are drawn from a pool of
                                              # recently FAILED training tracks (curriculum-level experience replay); 0 = off
     hard_pool: int = 24                      # pool capacity (oldest dropped)
+    guided_k: int = 0                        # guided ES (Maheswaranathan et al. 2019): perturbations are drawn partly from the subspace
+                                             # spanned by the last k gradient estimates; 0 = off (plain isotropic OpenAI-ES)
+    guided_alpha: float = 0.5                # share of perturbation variance kept isotropic (the rest goes to the gradient subspace)
 
     def to_dict(self):
         d = asdict(self); d["spec"] = self.spec.to_dict()
@@ -267,11 +270,13 @@ def train_es2(cfg: TrainConfig, theta0=None, checkpoint=None, log=print):
     adam = {"t": 0, "m": np.zeros(P), "v": np.zeros(P)}
     best, best_score, hist, g0 = theta.copy(), -np.inf, [], 0
     hard, fails = [], {"fell": 0, "stuck_wall": 0, "stalled": 0, "finished": 0, "runs": 0}
+    ghist = []                                                         # recent gradient estimates (guided ES)
     if checkpoint and os.path.exists(checkpoint):
         try:
             ck = json.load(open(checkpoint))
             theta, best, best_score, hist, g0 = np.array(ck["theta"]), np.array(ck["best"]), ck["best_score"], ck["hist"], ck["gen"]
             hard = [k if isinstance(k, str) else int(k) for k in ck.get("hard", [])]
+            ghist = [np.array(x) for x in ck.get("ghist", [])]
             adam = {"t": ck["adam_t"], "m": np.array(ck["adam_m"]), "v": np.array(ck["adam_v"])}
             rng.bit_generator.state = ck["rng"]
         except (OSError, ValueError, KeyError):
@@ -299,6 +304,10 @@ def train_es2(cfg: TrainConfig, theta0=None, checkpoint=None, log=print):
                     pick = rng.choice(len(hard), n_h, replace=False)
                     keys = list(keys[:cfg.tracks_per_gen - n_h]) + [hard[int(i)] for i in pick]
             half = rng.standard_normal((cfg.popsize // 2, P))
+            if cfg.guided_k and len(ghist) >= cfg.guided_k:              # covariance a*I + (1-a)*(P/k)*U U^T: same total variance as plain ES
+                U = np.linalg.qr(np.array(ghist[-cfg.guided_k:]).T)[0]   # (P, k) orthonormal basis of recent gradient directions
+                z = rng.standard_normal((cfg.popsize // 2, U.shape[1]))
+                half = np.sqrt(cfg.guided_alpha) * half + np.sqrt((1 - cfg.guided_alpha) * P / U.shape[1]) * (z @ U.T)
             eps = np.concatenate([half, -half])
             if cfg.schedule == "cosine":
                 frac = cfg.final_frac + (1 - cfg.final_frac) * 0.5 * (1 + np.cos(np.pi * g / max(cfg.generations - 1, 1)))
@@ -316,6 +325,8 @@ def train_es2(cfg: TrainConfig, theta0=None, checkpoint=None, log=print):
             ranks = np.mean([centred_ranks(r["fitness"].mean(1)) for r in results], 0)       # per-track ranks: hard tracks don't dominate
             grad = (ranks @ eps) / (len(eps) * sigma)
             theta = theta * (1 - cfg.weight_decay) + _adam(adam, grad, lr)
+            if cfg.guided_k:
+                ghist.append(grad.copy()); ghist[:] = ghist[-cfg.guided_k:]
             fin = float(np.mean([r["finished"].mean() for r in results]))
             for key, r in zip(keys, results):                     # failure analyzer: why runs did not finish
                 f, fl = r["finished"], r["fell"]
@@ -346,7 +357,8 @@ def train_es2(cfg: TrainConfig, theta0=None, checkpoint=None, log=print):
                     _atomic_json(checkpoint, {"theta": theta.tolist(), "best": best.tolist(), "best_score": best_score, "hist": hist, "gen": g + 1,
                                               "adam_t": adam["t"], "adam_m": adam["m"].tolist(), "adam_v": adam["v"].tolist(),
                                               "rng": rng.bit_generator.state, "config": cfg.to_dict(),
-                                              "hard": [k if isinstance(k, str) else int(k) for k in hard]})
+                                              "hard": [k if isinstance(k, str) else int(k) for k in hard],
+                                              "ghist": [x.tolist() for x in ghist]})
     finally:
         if pool:
             pool.shutdown()
