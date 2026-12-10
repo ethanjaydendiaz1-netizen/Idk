@@ -1,0 +1,13 @@
+{
+  "name": "ricochet-tank-ai",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Deterministic tank-maze ricochet simulator and a hard-coded tactical AI agent, with benchmarks.",
+  "type": "module",
+  "scripts": {
+    "test": "node --test test/*.test.js",
+    "bench": "node bench/run.js",
+    "scenarios": "node bench/scenarios.js"
+  },
+  "license": "MIT"
+}

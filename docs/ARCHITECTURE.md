@@ -1,0 +1,123 @@
+# Phase 2–3 — Intelligence architecture
+
+## Overview
+
+```
+src/sim/        deterministic simulator (the "game")
+  config.js     every physics / rule constant
+  rng.js        seeded PRNG (mulberry32)
+  maze.js       random maze (randomised Prim + extra openings), wall rectangles, cell graph
+  geometry.js   swept circle vs. rectangle, reflection, ray casting
+  world.js      tanks, projectiles, power-ups, step(), events
+src/bots/       baseline opponents + the advanced agent
+  baselines.js  stationary, random, aggressive, defensive, Laika-style "legacy"
+  agent/        the advanced agent (modules below)
+bench/          match runner, scenarios, metrics, reports
+test/           unit and regression tests
+```
+
+The bot sees the full world state and returns `{drive, turn, fire}` each tick.
+
+## Agent modules
+
+```
+              ┌───────────────┐
+ observation →│ WorldModel    │ predicted bullet tracks, opponent model, flow fields
+              └──────┬────────┘
+       ┌─────────────┼──────────────┐
+       ▼             ▼              ▼
+ ThreatPredictor  ShotPlanner    Tactics (utility)
+ (exact rollout   (angle sweep,  chooses goal: attack / hold /
+  of projectiles)  bounce sim,    retreat / power-up / escape
+       │           self-risk)        │
+       └──────┬──────┴───────────────┘
+              ▼
+        MotionPlanner (receding-horizon search over action sequences)
+              ▼
+        Arbiter → {drive, turn, fire}
+```
+
+### A. Threat prediction — exact rollout, not ray approximation
+The simulator is deterministic, and so is bullet motion: a bullet's future is
+fully determined by position, velocity and walls. So the predictor re-uses the
+simulator's own swept-collision code to roll each projectile forward over the
+horizon (≈1.2 s) and stores its position per tick. This gives multi-bounce
+ricochets, corners and time-to-impact for free, with no modelling error.
+Uncertainty only exists for homing missiles (target can switch) and for bullets
+that may be fired in future; those are handled by inflating the danger radius
+and by the opponent threat field below.
+
+### B. Dodging — receding-horizon search (sampled MPC)
+Each tick the planner evaluates candidate action sequences — a first action
+held for *k* ticks followed by a second action — over the horizon, using the
+exact tank kinematics and wall collision. For each candidate, at every future
+tick it measures the clearance to every predicted projectile at *that same
+tick*. This is the time-aware version of velocity obstacles: a corridor a
+bullet will pass through in 0.8 s is safe now.
+
+Cost of a candidate:
+- collision with a predicted projectile → huge cost scaled by how early it
+  happens (later collisions are more uncertain and can still be fixed),
+- clearance margin below a comfort distance (soft),
+- escape room at the end state (free space around it, not cornered),
+- progress toward the tactical goal (flow-field distance),
+- turning toward the desired aim heading,
+- switching from the previous plan (hysteresis against oscillation),
+- movement while already safe and on goal (avoid unnecessary motion).
+
+Why this and not the alternatives:
+- *Potential fields*: cheap but get stuck in local minima in mazes and know
+  nothing about time. Used only as a soft term (wall/escape room).
+- *Velocity obstacles*: assume straight lines; bullets bounce. Our rollout is
+  the bounce-aware generalisation.
+- *Full beam search / MCTS*: higher cost, little gain with a 9-action space
+  and short horizon; a two-segment sampled search covers the manoeuvres that
+  matter (sidestep, turn-then-drive, reverse) at ~100 candidates.
+- *Monte Carlo trajectory evaluation*: used for the opponent's future shots
+  only (sampled, cheap), not for our own motion.
+
+### C. Offensive — shot planner
+For a sweep of candidate headings (current heading ± reachable turn), roll a
+virtual bullet forward through its whole lifetime with bounces and test:
+- **hit**: does it come within hit radius of the opponent's predicted
+  position? The opponent is modelled as a set of reachable positions (constant
+  velocity plus "could turn/brake" spread); a shot scores by the fraction of
+  that set it covers, so shots that are trivially dodged score low;
+- **self-risk**: does it come back through our own planned trajectory, or our
+  current position, in its lifetime? Any risk vetoes the shot unless the hit
+  is near-certain and early.
+- **time to hit**: earlier is better (less time to dodge).
+Ammo management: keep a reserve; low-quality shots are only fired when ammo is
+full. The motion planner gets the best heading as a soft aim target, so the
+tank lines up shots while dodging.
+
+### D. Tactics — utility selection with hysteresis
+Each 0.25 s the tactical layer scores goals: attack (move to a cell with good
+shot potential at a moderate distance), hold/ambush (stay if we have a
+firing lane and are safe), retreat (opponent has ammo and line of fire, we
+are empty), collect power-up (value × safety / distance, versus the
+opponent's distance to it), and escape (danger high). The winner must beat the
+current goal by a margin to switch. The goal is turned into a BFS flow
+field over the cell graph that the motion planner follows.
+
+### E. Emergency mode
+If no candidate avoids a collision, the planner extends the search (more
+candidate timings, three segments) and, failing that, picks the plan that
+maximises the time until impact (best chance of the projectile expiring or
+the next replan finding an out).
+
+### F. Arbiter
+One command per tick: drive and turn come from the first action of the best
+plan; fire comes from the shot planner, and only if the current heading is
+the planned heading and the shot passes the self-risk check against the
+committed plan. This rules out contradictory commands.
+
+## Baseline opponents for benchmarking
+- **stationary**: never moves, never fires (dodging-free target).
+- **random**: random actions held for random durations, fires randomly.
+- **aggressive**: paths to the enemy, fires whenever roughly aimed.
+- **defensive**: keeps distance, fires only on a clear direct line.
+- **legacy** (Laika-style): reimplementation of the published official AI
+  design (Section 4 of RESEARCH.md) at its hardest setting: 23-ray 230° arc
+  with 2 bounces, timeless safe-spot dodge search, A* pursuit. This is the
+  "existing bot" that the agent is compared against.
