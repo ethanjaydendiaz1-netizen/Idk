@@ -54,11 +54,18 @@ export class OpponentModel {
     if (hist.length && hist[0].tick === world.tick - this.lag) {
       const preds = hist[0].preds;
       const s2 = 2 * this.sigma * this.sigma;
+      let sum = 0, n = 0;
       for (let i = 0; i < TYPES.length; i++) {
         if (!preds[i]) continue;
         const e2 = (preds[i][0] - t.x) ** 2 + (preds[i][1] - t.y) ** 2;
         lw[i] = this.forget * lw[i] + Math.log(Math.exp(-e2 / s2) + 0.02);
+        sum += lw[i]; n++;
       }
+      // A type that made no prediction (e.g. no power-up on the map) tracks the
+      // average, so it neither wins by default nor starts hopelessly behind.
+      for (let i = 0; i < TYPES.length; i++) if (!preds[i] && n) lw[i] = sum / n;
+      this.scored = this.scored || new Map();
+      this.scored.set(t.id, preds.map(Boolean));
     }
   }
 
@@ -81,7 +88,8 @@ export class OpponentModel {
 
   // Which behaviour fits this opponent best so far (for tactics/debug).
   dominant(id) {
-    const w = this.weights(id, TYPES.map(() => true));
+    const avail = (this.scored && this.scored.get(id)) || TYPES.map(() => true);
+    const w = this.weights(id, avail);
     let best = 0;
     for (let i = 1; i < TYPES.length; i++) if (w[i] > w[best]) best = i;
     return { type: TYPES[best], w: w[best], pursue: w[10], flee: w[11] };

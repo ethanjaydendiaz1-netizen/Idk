@@ -55,7 +55,7 @@ export class Planner {
     const sp = ctrl[0] > 0 ? cfg.tankSpeed : ctrl[0] < 0 ? -cfg.tankReverseSpeed : 0;
     if (sp) {
       s.x += Math.cos(s.a) * sp * dt; s.y += Math.sin(s.a) * sp * dt;
-      resolveCircleWalls(s, cfg.tankRadius, walls);
+      resolveCircleWalls(s, cfg.tankRadius, this.nav ? this.nav.wallsNear(s.x, s.y) : walls);
     }
   }
 
@@ -65,6 +65,9 @@ export class Planner {
     const { me, tracks, walls } = ctx;
     const H = this.H, P = this.P;
     const frozen = ctx.frozenTicks || 0;
+    this.nav = ctx.nav;
+    // Nothing to dodge → a coarser set of timings is enough.
+    const K1 = tracks.length ? this.K1 : this.P.k1Calm;
     let maxK1 = 0;
     for (const k of this.K1) if (k > maxK1) maxK1 = k;
 
@@ -93,8 +96,8 @@ export class Planner {
       if (!best || r.cost < best.cost) best = r;
     };
     for (let i1 = 0; i1 < CONTROLS.length; i1++) {
-      for (const k1 of this.K1) for (let i2 = 0; i2 < CONTROLS.length; i2++) {
-        if (i2 === i1 && k1 !== this.K1[0]) continue; // same as the shortest k1
+      for (const k1 of K1) for (let i2 = 0; i2 < CONTROLS.length; i2++) {
+        if (i2 === i1 && k1 !== K1[0]) continue; // same plan as the shortest k1
         consider(i1, k1, i2);
       }
     }

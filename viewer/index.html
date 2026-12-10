@@ -162,7 +162,7 @@ function draw() {
     }
     const c = i === meIdx ? col('--me') : col('--foe'), r = m.tankRadius;
     ctx.save(); ctx.translate(X(x), Y(y)); ctx.rotate(a);
-    ctx.fillStyle = 'rgba(0,0,0,.18)'; ctx.beginPath(); ctx.roundRect(-r + 2 * sc / 2, -r * 0.82 + 2 * sc / 2, 2 * r * sc, 1.64 * r * sc, 3 * sc); ctx.fill();
+    ctx.fillStyle = 'rgba(0,0,0,.16)'; ctx.beginPath(); ctx.roundRect(-r * sc + 1.5 * sc, -r * 0.82 * sc + 1.5 * sc, 2 * r * sc, 1.64 * r * sc, 3 * sc); ctx.fill();
     ctx.fillStyle = c; ctx.beginPath(); ctx.roundRect(-r * sc, -r * 0.82 * sc, 2 * r * sc, 1.64 * r * sc, 3 * sc); ctx.fill();
     ctx.fillStyle = 'rgba(255,255,255,.25)'; ctx.fillRect(-r * sc, -r * 0.82 * sc, 2 * r * sc, 2.5 * sc);
     ctx.fillStyle = '#23262c'; ctx.fillRect(0, -2.2 * sc, (r + 4) * sc, 4.4 * sc);

@@ -2,201 +2,248 @@
  "args": {
   "a": "agent",
   "b": "aggressive",
-  "n": 25,
+  "n": 30,
   "arenas": [
    "small",
    "medium",
-   "large"
+   "large",
+   "pu"
   ],
   "seed0": 1000,
-  "out": "bench/results/v1/aggressive.json",
+  "out": "/home/user/Idk/bench/results/v1/aggressive.json",
   "cfg": {},
   "workers": 4,
-  "quiet": true
+  "quiet": false
  },
  "overall": {
   "agent": {
-   "rounds": 150,
-   "winRate": 0.9533333333333334,
+   "rounds": 240,
+   "winRate": 0.9541666666666667,
    "winCI": [
-    0.9068124260764263,
-    0.9772137410981221
+    0.9198052204282001,
+    0.9742177846701916
    ],
-   "drawRate": 0.04666666666666667,
-   "lossRate": 0,
-   "survivalS": 2.4145555555555513,
-   "shotsPerRound": 4.1,
-   "killsPerRound": 0.9866666666666667,
-   "accuracy": 0.24065040650406505,
-   "selfKillRate": 0.006666666666666667,
+   "drawRate": 0.041666666666666664,
+   "lossRate": 0.004166666666666667,
+   "survivalS": 2.366666666666664,
+   "shotsPerRound": 4.008333333333334,
+   "killsPerRound": 0.9875,
+   "accuracy": 0.24636174636174638,
+   "selfKillRate": 0.008333333333333333,
    "powerupsPerRound": 0,
-   "nearMissesPerRound": 4.3133333333333335,
-   "latMeanMs": 4.378712903141601,
-   "latP99Ms": 105.07505399999998,
-   "latMaxMs": 105.07505399999998,
-   "idleMoveFrac": 0.5201813416853658,
-   "flipsPerSec": 1.2828031778497695
+   "nearMissesPerRound": 4.245833333333334,
+   "latMeanMs": 4.969301510113029,
+   "latP99Ms": 103.465733,
+   "latMaxMs": 168.39340400000003,
+   "idleMoveFrac": 0.5135317397440161,
+   "flipsPerSec": 1.3459137532233598
   },
   "aggressive": {
-   "rounds": 150,
-   "winRate": 0,
+   "rounds": 240,
+   "winRate": 0.004166666666666667,
    "winCI": [
-    0,
-    0.02497113914571871
+    0.0007358790897501466,
+    0.023220656628519416
    ],
-   "drawRate": 0.04666666666666667,
-   "lossRate": 0.9533333333333334,
-   "survivalS": 1.4252222222222217,
-   "shotsPerRound": 3.566666666666667,
-   "killsPerRound": 0.04,
-   "accuracy": 0.011214953271028037,
-   "selfKillRate": 0.013333333333333334,
-   "powerupsPerRound": 0,
-   "nearMissesPerRound": 3.8466666666666667,
-   "latMeanMs": 0.012438776586819727,
-   "latP99Ms": 8.073741000000041,
-   "latMaxMs": 8.073741000000041,
-   "idleMoveFrac": 0.4356679062980131,
-   "flipsPerSec": 0.18060557314020628
+   "drawRate": 0.041666666666666664,
+   "lossRate": 0.9541666666666667,
+   "survivalS": 1.3887499999999997,
+   "shotsPerRound": 3.4375,
+   "killsPerRound": 0.0375,
+   "accuracy": 0.01090909090909091,
+   "selfKillRate": 0.008333333333333333,
+   "powerupsPerRound": 0.008333333333333333,
+   "nearMissesPerRound": 3.7708333333333335,
+   "latMeanMs": 0.013039290254387997,
+   "latP99Ms": 12.109284000000002,
+   "latMaxMs": 12.109284000000002,
+   "idleMoveFrac": 0.4179112723765261,
+   "flipsPerSec": 0.1940198491687642
   }
  },
  "byArena": {
   "small": {
    "agent": {
-    "rounds": 50,
-    "winRate": 0.92,
+    "rounds": 60,
+    "winRate": 0.9333333333333333,
     "winCI": [
-     0.8116149745493629,
-     0.9684509967442093
+     0.8407442010623228,
+     0.973771725856802
     ],
-    "drawRate": 0.08,
+    "drawRate": 0.06666666666666667,
     "lossRate": 0,
-    "survivalS": 2.2813333333333294,
-    "shotsPerRound": 4.02,
-    "killsPerRound": 0.96,
-    "accuracy": 0.23880597014925373,
-    "selfKillRate": 0.02,
+    "survivalS": 2.2541666666666633,
+    "shotsPerRound": 4.016666666666667,
+    "killsPerRound": 0.9666666666666667,
+    "accuracy": 0.24066390041493776,
+    "selfKillRate": 0.016666666666666666,
     "powerupsPerRound": 0,
-    "nearMissesPerRound": 4.32,
-    "latMeanMs": 4.282083646438241,
-    "latP99Ms": 105.07505399999998,
-    "latMaxMs": 105.07505399999998,
-    "idleMoveFrac": 0.45510563931938885,
-    "flipsPerSec": 1.3416626209454066
+    "nearMissesPerRound": 4.283333333333333,
+    "latMeanMs": 5.354467383347295,
+    "latP99Ms": 103.465733,
+    "latMaxMs": 168.39340400000003,
+    "idleMoveFrac": 0.43048842891782685,
+    "flipsPerSec": 1.3653985465198688
    },
    "aggressive": {
-    "rounds": 50,
+    "rounds": 60,
     "winRate": 0,
     "winCI": [
      0,
-     0.07135003417431873
+     0.06017393047793289
     ],
-    "drawRate": 0.08,
-    "lossRate": 0.92,
-    "survivalS": 1.3259999999999996,
-    "shotsPerRound": 3.64,
-    "killsPerRound": 0.06,
-    "accuracy": 0.016483516483516484,
-    "selfKillRate": 0.04,
+    "drawRate": 0.06666666666666667,
+    "lossRate": 0.9333333333333333,
+    "survivalS": 1.2891666666666663,
+    "shotsPerRound": 3.55,
+    "killsPerRound": 0.05,
+    "accuracy": 0.014084507042253521,
+    "selfKillRate": 0.03333333333333333,
     "powerupsPerRound": 0,
-    "nearMissesPerRound": 3.76,
-    "latMeanMs": 0.014701438337117265,
-    "latP99Ms": 8.073741000000041,
-    "latMaxMs": 8.073741000000041,
-    "idleMoveFrac": 0.3968170599625524,
-    "flipsPerSec": 0.1657213451737666
+    "nearMissesPerRound": 3.7666666666666666,
+    "latMeanMs": 0.01899576467702341,
+    "latP99Ms": 12.109284000000002,
+    "latMaxMs": 12.109284000000002,
+    "idleMoveFrac": 0.37728338134584266,
+    "flipsPerSec": 0.17503168267650246
    }
   },
   "medium": {
    "agent": {
-    "rounds": 50,
-    "winRate": 0.98,
+    "rounds": 60,
+    "winRate": 0.9666666666666667,
     "winCI": [
-     0.8950431352816304,
-     0.9964608319110235
+     0.8863601247107462,
+     0.9908108735098498
     ],
-    "drawRate": 0.02,
+    "drawRate": 0.03333333333333333,
     "lossRate": 0,
-    "survivalS": 2.327666666666663,
-    "shotsPerRound": 3.86,
+    "survivalS": 2.314166666666663,
+    "shotsPerRound": 3.8833333333333333,
     "killsPerRound": 1,
-    "accuracy": 0.25906735751295334,
+    "accuracy": 0.2575107296137339,
     "selfKillRate": 0,
     "powerupsPerRound": 0,
-    "nearMissesPerRound": 4.14,
-    "latMeanMs": 4.260364328560073,
-    "latP99Ms": 23.06887900000038,
-    "latMaxMs": 32.60267399999975,
-    "idleMoveFrac": 0.5561141895790728,
-    "flipsPerSec": 1.3081235100522222
+    "nearMissesPerRound": 4.166666666666667,
+    "latMeanMs": 4.532979212409103,
+    "latP99Ms": 29.83278699999937,
+    "latMaxMs": 35.01651800000036,
+    "idleMoveFrac": 0.5451217537272416,
+    "flipsPerSec": 1.422258821108457
    },
    "aggressive": {
-    "rounds": 50,
+    "rounds": 60,
     "winRate": 0,
     "winCI": [
      0,
-     0.07135003417431873
+     0.06017393047793289
     ],
-    "drawRate": 0.02,
-    "lossRate": 0.98,
-    "survivalS": 1.3203333333333331,
-    "shotsPerRound": 3.32,
-    "killsPerRound": 0.02,
-    "accuracy": 0.006024096385542169,
+    "drawRate": 0.03333333333333333,
+    "lossRate": 0.9666666666666667,
+    "survivalS": 1.3275000000000001,
+    "shotsPerRound": 3.316666666666667,
+    "killsPerRound": 0.03333333333333333,
+    "accuracy": 0.010050251256281407,
     "selfKillRate": 0,
     "powerupsPerRound": 0,
-    "nearMissesPerRound": 3.66,
-    "latMeanMs": 0.010852811121887285,
-    "latP99Ms": 4.036783000001378,
-    "latMaxMs": 4.0495780000001105,
-    "idleMoveFrac": 0.41487291618636246,
-    "flipsPerSec": 0.21958288507168028
+    "nearMissesPerRound": 3.683333333333333,
+    "latMeanMs": 0.012061434012836759,
+    "latP99Ms": 3.2281309999998484,
+    "latMaxMs": 4.0573980000008305,
+    "idleMoveFrac": 0.4122512285473349,
+    "flipsPerSec": 0.20296575753975354
    }
   },
   "large": {
    "agent": {
-    "rounds": 50,
-    "winRate": 0.96,
+    "rounds": 60,
+    "winRate": 0.9666666666666667,
     "winCI": [
-     0.8653966212204534,
-     0.9889613473391734
+     0.8863601247107462,
+     0.9908108735098498
     ],
-    "drawRate": 0.04,
+    "drawRate": 0.03333333333333333,
     "lossRate": 0,
-    "survivalS": 2.634666666666663,
-    "shotsPerRound": 4.42,
+    "survivalS": 2.582777777777774,
+    "shotsPerRound": 4.3,
     "killsPerRound": 1,
-    "accuracy": 0.22624434389140272,
+    "accuracy": 0.23255813953488372,
     "selfKillRate": 0,
     "powerupsPerRound": 0,
-    "nearMissesPerRound": 4.48,
-    "latMeanMs": 4.5936907344264855,
-    "latP99Ms": 26.30922500000088,
-    "latMaxMs": 39.30184200000076,
-    "idleMoveFrac": 0.549324196157636,
-    "flipsPerSec": 1.1986234025516804
+    "nearMissesPerRound": 4.433333333333334,
+    "latMeanMs": 5.292939080644833,
+    "latP99Ms": 42.39641399999891,
+    "latMaxMs": 43.93192999999883,
+    "idleMoveFrac": 0.5333950226037545,
+    "flipsPerSec": 1.1678137411975231
    },
    "aggressive": {
-    "rounds": 50,
+    "rounds": 60,
     "winRate": 0,
     "winCI": [
      0,
-     0.07135003417431873
+     0.06017393047793289
     ],
-    "drawRate": 0.04,
-    "lossRate": 0.96,
-    "survivalS": 1.6293333333333322,
-    "shotsPerRound": 3.74,
-    "killsPerRound": 0.04,
-    "accuracy": 0.0106951871657754,
+    "drawRate": 0.03333333333333333,
+    "lossRate": 0.9666666666666667,
+    "survivalS": 1.5755555555555545,
+    "shotsPerRound": 3.55,
+    "killsPerRound": 0.03333333333333333,
+    "accuracy": 0.009389671361502348,
     "selfKillRate": 0,
     "powerupsPerRound": 0,
-    "nearMissesPerRound": 4.12,
-    "latMeanMs": 0.011762080301454638,
-    "latP99Ms": 4.103322999999364,
-    "latMaxMs": 4.109016000002157,
-    "idleMoveFrac": 0.4953137427451242,
-    "flipsPerSec": 0.15651248917517196
+    "nearMissesPerRound": 3.933333333333333,
+    "latMeanMs": 0.011590474702368774,
+    "latP99Ms": 4.035286000002088,
+    "latMaxMs": 4.060126000000309,
+    "idleMoveFrac": 0.4698592510655917,
+    "flipsPerSec": 0.19743231346143938
+   }
+  },
+  "pu": {
+   "agent": {
+    "rounds": 60,
+    "winRate": 0.95,
+    "winCI": [
+     0.8629926537490016,
+     0.9828508088208587
+    ],
+    "drawRate": 0.03333333333333333,
+    "lossRate": 0.016666666666666666,
+    "survivalS": 2.3155555555555525,
+    "shotsPerRound": 3.8333333333333335,
+    "killsPerRound": 0.9833333333333333,
+    "accuracy": 0.2565217391304348,
+    "selfKillRate": 0.016666666666666666,
+    "powerupsPerRound": 0,
+    "nearMissesPerRound": 4.1,
+    "latMeanMs": 4.696820364050885,
+    "latP99Ms": 22.187236000005214,
+    "latMaxMs": 37.863406999997096,
+    "idleMoveFrac": 0.5451217537272416,
+    "flipsPerSec": 1.4281839040675914
+   },
+   "aggressive": {
+    "rounds": 60,
+    "winRate": 0.016666666666666666,
+    "winCI": [
+     0.002948083860873682,
+     0.08855338226779477
+    ],
+    "drawRate": 0.03333333333333333,
+    "lossRate": 0.95,
+    "survivalS": 1.3627777777777779,
+    "shotsPerRound": 3.3333333333333335,
+    "killsPerRound": 0.03333333333333333,
+    "accuracy": 0.01,
+    "selfKillRate": 0,
+    "powerupsPerRound": 0.03333333333333333,
+    "nearMissesPerRound": 3.7,
+    "latMeanMs": 0.009509487625323002,
+    "latP99Ms": 4.046155999996699,
+    "latMaxMs": 4.059144999999262,
+    "idleMoveFrac": 0.4122512285473349,
+    "flipsPerSec": 0.20064964299736163
    }
   }
  }

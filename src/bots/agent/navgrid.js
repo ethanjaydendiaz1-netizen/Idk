@@ -33,6 +33,20 @@ export class NavGrid {
       if (n > maxOpen) maxOpen = n;
     }
     for (let k = 0; k < N; k++) this.open[k] /= maxOpen;
+    // Walls a tank whose centre lies in each node could touch (exact superset:
+    // node half-diagonal + tank radius + one tick of motion).
+    const reach = R + res * 0.75 + 2;
+    this.near = new Array(N);
+    const EMPTY = [];
+    for (let k = 0; k < N; k++) {
+      const cx = ((k % this.nx) + 0.5) * res, cy = (((k / this.nx) | 0) + 0.5) * res;
+      let list = null;
+      for (const w of maze.walls) {
+        const qx = cx < w.x0 ? w.x0 : cx > w.x1 ? w.x1 : cx, qy = cy < w.y0 ? w.y0 : cy > w.y1 ? w.y1 : cy;
+        if ((cx - qx) ** 2 + (cy - qy) ** 2 < reach * reach) (list || (list = [])).push(w);
+      }
+      this.near[k] = list || EMPTY;
+    }
     this.heap = new Int32Array(N * 8 + 16);
     this.heapKey = new Float32Array(N * 8 + 16);
   }
@@ -43,6 +57,7 @@ export class NavGrid {
     return j * this.nx + i;
   }
 
+  wallsNear(x, y) { return this.near[this.node(x, y)]; }
   clearanceAt(x, y) { return this.clear[this.node(x, y)]; }
   opennessAt(x, y) { return this.open[this.node(x, y)]; }
 

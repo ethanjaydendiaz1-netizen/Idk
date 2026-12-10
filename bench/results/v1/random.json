@@ -2,201 +2,248 @@
  "args": {
   "a": "agent",
   "b": "random",
-  "n": 25,
+  "n": 30,
   "arenas": [
    "small",
    "medium",
-   "large"
+   "large",
+   "pu"
   ],
   "seed0": 1000,
-  "out": "bench/results/v1/random.json",
+  "out": "/home/user/Idk/bench/results/v1/random.json",
   "cfg": {},
   "workers": 4,
-  "quiet": true
+  "quiet": false
  },
  "overall": {
   "agent": {
-   "rounds": 150,
+   "rounds": 240,
    "winRate": 1,
    "winCI": [
-    0.9750288608542812,
+    0.9842455102000642,
     1
    ],
    "drawRate": 0,
    "lossRate": 0,
-   "survivalS": 2.4882222222222175,
-   "shotsPerRound": 3.86,
-   "killsPerRound": 0.3933333333333333,
-   "accuracy": 0.10189982728842832,
+   "survivalS": 2.481319444444441,
+   "shotsPerRound": 3.7125,
+   "killsPerRound": 0.37083333333333335,
+   "accuracy": 0.09988776655443322,
    "selfKillRate": 0,
-   "powerupsPerRound": 0,
-   "nearMissesPerRound": 3.86,
-   "latMeanMs": 4.274180238044724,
-   "latP99Ms": 105.042433,
-   "latMaxMs": 105.042433,
-   "idleMoveFrac": 0.40944141360294173,
-   "flipsPerSec": 1.004845774599114
+   "powerupsPerRound": 0.008333333333333333,
+   "nearMissesPerRound": 3.7125,
+   "latMeanMs": 6.0490012204554935,
+   "latP99Ms": 105.976971,
+   "latMaxMs": 118.16171200000099,
+   "idleMoveFrac": 0.40037794258943704,
+   "flipsPerSec": 0.9565093330092652
   },
   "random": {
-   "rounds": 150,
+   "rounds": 240,
    "winRate": 0,
    "winCI": [
     0,
-    0.02497113914571871
+    0.015754489799935698
    ],
    "drawRate": 0,
    "lossRate": 1,
-   "survivalS": 1.4734444444444437,
-   "shotsPerRound": 2.1266666666666665,
+   "survivalS": 1.4670833333333324,
+   "shotsPerRound": 2.0875,
    "killsPerRound": 0,
    "accuracy": 0,
-   "selfKillRate": 0.6066666666666667,
-   "powerupsPerRound": 0,
-   "nearMissesPerRound": 1.7333333333333334,
-   "latMeanMs": 0.0018264776585542575,
-   "latP99Ms": 4.040530000000217,
-   "latMaxMs": 5.021553999999924,
-   "idleMoveFrac": 0.5756024397609809,
-   "flipsPerSec": 0.25723425417329493
+   "selfKillRate": 0.6291666666666667,
+   "powerupsPerRound": 0.004166666666666667,
+   "nearMissesPerRound": 1.6625,
+   "latMeanMs": 0.0017556482221597097,
+   "latP99Ms": 4.054423999999926,
+   "latMaxMs": 4.054423999999926,
+   "idleMoveFrac": 0.6129019287607582,
+   "flipsPerSec": 0.2550706365840544
   }
  },
  "byArena": {
   "small": {
    "agent": {
-    "rounds": 50,
+    "rounds": 60,
     "winRate": 1,
     "winCI": [
-     0.9286499658256813,
-     1
+     0.9398260695220669,
+     0.9999999999999999
     ],
     "drawRate": 0,
     "lossRate": 0,
-    "survivalS": 2.4216666666666637,
-    "shotsPerRound": 4.16,
-    "killsPerRound": 0.44,
-    "accuracy": 0.10576923076923077,
+    "survivalS": 2.3477777777777744,
+    "shotsPerRound": 3.9,
+    "killsPerRound": 0.43333333333333335,
+    "accuracy": 0.1111111111111111,
     "selfKillRate": 0,
     "powerupsPerRound": 0,
-    "nearMissesPerRound": 4.16,
-    "latMeanMs": 4.641347840502432,
-    "latP99Ms": 105.042433,
-    "latMaxMs": 105.042433,
-    "idleMoveFrac": 0.3942572635547824,
-    "flipsPerSec": 1.089872288633124
+    "nearMissesPerRound": 3.9,
+    "latMeanMs": 6.141362433096904,
+    "latP99Ms": 105.976971,
+    "latMaxMs": 105.976971,
+    "idleMoveFrac": 0.3632320517697128,
+    "flipsPerSec": 1.020378298744603
    },
    "random": {
-    "rounds": 50,
+    "rounds": 60,
     "winRate": 0,
     "winCI": [
      0,
-     0.07135003417431873
+     0.06017393047793289
     ],
     "drawRate": 0,
     "lossRate": 1,
-    "survivalS": 1.405999999999999,
-    "shotsPerRound": 2.12,
+    "survivalS": 1.3327777777777774,
+    "shotsPerRound": 2.0166666666666666,
     "killsPerRound": 0,
     "accuracy": 0,
-    "selfKillRate": 0.56,
+    "selfKillRate": 0.5666666666666667,
     "powerupsPerRound": 0,
-    "nearMissesPerRound": 1.84,
-    "latMeanMs": 0.004021343866023508,
-    "latP99Ms": 4.040530000000217,
-    "latMaxMs": 5.021553999999924,
-    "idleMoveFrac": 0.5803457666364643,
-    "flipsPerSec": 0.2551887504494587
+    "nearMissesPerRound": 1.7,
+    "latMeanMs": 0.00407290419172816,
+    "latP99Ms": 4.054423999999926,
+    "latMaxMs": 4.054423999999926,
+    "idleMoveFrac": 0.6169548055303868,
+    "flipsPerSec": 0.24221774783117964
    }
   },
   "medium": {
    "agent": {
-    "rounds": 50,
+    "rounds": 60,
     "winRate": 1,
     "winCI": [
-     0.9286499658256813,
-     1
+     0.9398260695220669,
+     0.9999999999999999
     ],
     "drawRate": 0,
     "lossRate": 0,
-    "survivalS": 2.254999999999997,
-    "shotsPerRound": 3.52,
+    "survivalS": 2.3869444444444405,
+    "shotsPerRound": 3.4833333333333334,
     "killsPerRound": 0.3,
-    "accuracy": 0.08522727272727272,
+    "accuracy": 0.0861244019138756,
     "selfKillRate": 0,
     "powerupsPerRound": 0,
-    "nearMissesPerRound": 3.52,
-    "latMeanMs": 3.9126597137125714,
-    "latP99Ms": 22.188586000000214,
-    "latMaxMs": 24.82957600000009,
-    "idleMoveFrac": 0.3931765451574408,
-    "flipsPerSec": 0.8230962750214413
+    "nearMissesPerRound": 3.4833333333333334,
+    "latMeanMs": 6.100256350931725,
+    "latP99Ms": 28.855539000000135,
+    "latMaxMs": 52.33835200000249,
+    "idleMoveFrac": 0.3871546939144745,
+    "flipsPerSec": 0.8794539117683046
    },
    "random": {
-    "rounds": 50,
+    "rounds": 60,
     "winRate": 0,
     "winCI": [
      0,
-     0.07135003417431873
+     0.06017393047793289
     ],
     "drawRate": 0,
     "lossRate": 1,
-    "survivalS": 1.2413333333333327,
-    "shotsPerRound": 1.9,
+    "survivalS": 1.3733333333333324,
+    "shotsPerRound": 2,
     "killsPerRound": 0,
     "accuracy": 0,
     "selfKillRate": 0.7,
     "powerupsPerRound": 0,
-    "nearMissesPerRound": 1.42,
-    "latMeanMs": 0.000812807662169039,
-    "latP99Ms": 0.0205389999991894,
-    "latMaxMs": 0.0205389999991894,
-    "idleMoveFrac": 0.5751219387686967,
-    "flipsPerSec": 0.2541696755265164
+    "nearMissesPerRound": 1.5333333333333334,
+    "latMeanMs": 0.0007901623077808293,
+    "latP99Ms": 0.03449399999954039,
+    "latMaxMs": 0.12612500000250293,
+    "idleMoveFrac": 0.6126016156405806,
+    "flipsPerSec": 0.2555441292451887
    }
   },
   "large": {
    "agent": {
-    "rounds": 50,
+    "rounds": 60,
     "winRate": 1,
     "winCI": [
-     0.9286499658256813,
-     1
+     0.9398260695220669,
+     0.9999999999999999
     ],
     "drawRate": 0,
     "lossRate": 0,
-    "survivalS": 2.7879999999999954,
-    "shotsPerRound": 3.9,
-    "killsPerRound": 0.44,
-    "accuracy": 0.11282051282051282,
+    "survivalS": 2.75444444444444,
+    "shotsPerRound": 3.95,
+    "killsPerRound": 0.45,
+    "accuracy": 0.11392405063291139,
     "selfKillRate": 0,
     "powerupsPerRound": 0,
-    "nearMissesPerRound": 3.9,
-    "latMeanMs": 4.268533159919159,
-    "latP99Ms": 22.857653999999457,
-    "latMaxMs": 39.43716800000038,
-    "idleMoveFrac": 0.4408904320966018,
-    "flipsPerSec": 1.101568760142777
+    "nearMissesPerRound": 3.95,
+    "latMeanMs": 6.211440630686244,
+    "latP99Ms": 73.12596599999961,
+    "latMaxMs": 118.16171200000099,
+    "idleMoveFrac": 0.4637539315090729,
+    "flipsPerSec": 1.0327505740022018
    },
    "random": {
-    "rounds": 50,
+    "rounds": 60,
     "winRate": 0,
     "winCI": [
      0,
-     0.07135003417431873
+     0.06017393047793289
     ],
     "drawRate": 0,
     "lossRate": 1,
-    "survivalS": 1.7729999999999975,
-    "shotsPerRound": 2.36,
+    "survivalS": 1.7394444444444421,
+    "shotsPerRound": 2.283333333333333,
     "killsPerRound": 0,
     "accuracy": 0,
-    "selfKillRate": 0.56,
+    "selfKillRate": 0.55,
     "powerupsPerRound": 0,
-    "nearMissesPerRound": 1.94,
-    "latMeanMs": 0.0006452814474702248,
-    "latP99Ms": 0.018625999997311737,
-    "latMaxMs": 0.06773600000087754,
-    "idleMoveFrac": 0.5713396138777818,
-    "flipsPerSec": 0.2623443365439098
+    "nearMissesPerRound": 1.85,
+    "latMeanMs": 0.0010360760848034229,
+    "latP99Ms": 0.024947999998403247,
+    "latMaxMs": 0.03711800000019139,
+    "idleMoveFrac": 0.6094496782314849,
+    "flipsPerSec": 0.2653553536108651
+   }
+  },
+  "pu": {
+   "agent": {
+    "rounds": 60,
+    "winRate": 1,
+    "winCI": [
+     0.9398260695220669,
+     0.9999999999999999
+    ],
+    "drawRate": 0,
+    "lossRate": 0,
+    "survivalS": 2.4361111111111087,
+    "shotsPerRound": 3.5166666666666666,
+    "killsPerRound": 0.3,
+    "accuracy": 0.08530805687203792,
+    "selfKillRate": 0,
+    "powerupsPerRound": 0.03333333333333333,
+    "nearMissesPerRound": 3.5166666666666666,
+    "latMeanMs": 5.742945467107101,
+    "latP99Ms": 26.852208999996947,
+    "latMaxMs": 62.17413400000078,
+    "idleMoveFrac": 0.3873710931644873,
+    "flipsPerSec": 0.8934545475219529
+   },
+   "random": {
+    "rounds": 60,
+    "winRate": 0,
+    "winCI": [
+     0,
+     0.06017393047793289
+    ],
+    "drawRate": 0,
+    "lossRate": 1,
+    "survivalS": 1.422777777777778,
+    "shotsPerRound": 2.05,
+    "killsPerRound": 0,
+    "accuracy": 0,
+    "selfKillRate": 0.7,
+    "powerupsPerRound": 0.016666666666666666,
+    "nearMissesPerRound": 1.5666666666666667,
+    "latMeanMs": 0.001123450304326427,
+    "latP99Ms": 0.04736099999718135,
+    "latMaxMs": 4.042394999996759,
+    "idleMoveFrac": 0.6126016156405806,
+    "flipsPerSec": 0.25716531564898365
    }
   }
  }

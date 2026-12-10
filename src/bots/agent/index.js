@@ -13,7 +13,7 @@ import { MazeInfo } from './mazeinfo.js';
 
 export const DEFAULT_PARAMS = Object.freeze({
   // planner
-  horizon: 60, tail: 30, k1: [3, 8, 16, 28, 45],
+  horizon: 60, tail: 30, k1: [3, 8, 16, 28, 45], k1Calm: [3, 12, 30],
   comfort: 10, wClear: 0.6, safety: 1.0, wTail: 3000, wMove: 0.15, wSwitch: 3,
   wOpen: 15, emergencySamples: 250,
   refineAbove: 2000, beam: 8, k2: [6, 14, 26],
