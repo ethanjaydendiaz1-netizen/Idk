@@ -15,7 +15,7 @@ export const DEFAULT_PARAMS = Object.freeze({
   // planner
   horizon: 60, tail: 30, k1: [3, 8, 16, 28, 45], k1Calm: [3, 12, 30],
   comfort: 10, wClear: 0.6, safety: 1.0, wTail: 3000, wMove: 0.15, wSwitch: 3,
-  wOpen: 15, emergencySamples: 250,
+  wOpen: 15, emergencySamples: 250, wEscape: 1500, escapeTop: 6,
   refineAbove: 2000, beam: 8, k2: [6, 14, 26],
   // tactics
   tacticsEvery: 12, standoff: 130, retreatDist: 260, hysteresis: 1.2, powerupGain: 1.6,
@@ -94,6 +94,9 @@ export const STYLES = {
     standoff: 230, retreatDist: 320, wExposureAttack: 60, wExposureRetreat: 110,
     pressureDelay: 1e9, fireThr: [0.4, 0.55, 0.7],
     comfort: 14, wClear: 0.9, safety: 2, wOpen: 40,
+    // thinks further ahead: longer look past the plan, and a plan must leave
+    // several ways out of every ricochet still in flight
+    tail: 45, wEscape: 7000, escapeTop: 14, stormCount: 4,
     // never let itself be cornered: dead ends and pockets are heavily
     // penalised everywhere, and the retreat runs to junctions it reaches first
     wPocket: 220, wDeadEnd: 120, pocketAlways: true, trapMaxPocket: 6, trapBias: 0.3,
@@ -460,7 +463,12 @@ export class Agent {
     else if (spec.type === 'double') thr = P.doubleThr;
     else if (spec.type === 'gatling') thr = P.gatlingThr;
     else if (spec.type === 'frag') thr = P.fragThr;
-    else thr = ammo >= 4 ? P.fireThr[0] : ammo >= 2 ? P.fireThr[1] : P.fireThr[2];
+    else {
+      // thresholds follow the share of the magazine left, so the agent fits
+      // any rule set (5 shells, 10, a 30-shell frenzy)
+      const max = world.cfg.maxBullets, f = ammo / max;
+      thr = f >= 0.8 || ammo >= max - 1 && max <= 5 ? P.fireThr[0] : f >= 0.4 ? P.fireThr[1] : P.fireThr[2];
+    }
     thr *= 1 - 0.35 * this.tactics.pressure;
     return scoreShot(r) >= thr * 0.5 && r.p >= thr;
   }

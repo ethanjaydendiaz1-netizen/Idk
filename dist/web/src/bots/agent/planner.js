@@ -5,6 +5,7 @@
 // SAME future tick (a time-aware velocity-obstacle test that handles bounces).
 import { resolveCircleWalls, segPointDist2, segmentClear, angleWrap } from '../../sim/geometry.js';
 import { CONTROLS } from './opponent.js';
+import { nextSpeed } from '../../sim/kinematics.js';
 
 export const C_COLL = 1e5;
 
@@ -28,6 +29,7 @@ export class Planner {
     this.px = CONTROLS.map(() => new Float32Array(n));
     this.py = CONTROLS.map(() => new Float32Array(n));
     this.pa = CONTROLS.map(() => new Float32Array(n));
+    this.pv = CONTROLS.map(() => new Float32Array(n));
     this.pc = CONTROLS.map(() => new Float64Array(n));  // cumulative cost
     this.pk = CONTROLS.map(() => new Int32Array(1));     // collision tick (or -1)
     this.pm = CONTROLS.map(() => new Int32Array(n));     // cumulative moving ticks
@@ -87,7 +89,7 @@ export class Planner {
   step(s, ctrl, walls) {
     const cfg = this.cfg, dt = cfg.dt;
     s.a += ctrl[1] * cfg.tankTurnRate * dt;
-    const sp = ctrl[0] > 0 ? cfg.tankSpeed : ctrl[0] < 0 ? -cfg.tankReverseSpeed : 0;
+    const sp = s.v = nextSpeed(cfg, s.v || 0, ctrl[0]);
     if (sp) {
       s.x += Math.cos(s.a) * sp * dt; s.y += Math.sin(s.a) * sp * dt;
       resolveCircleWalls(s, cfg.tankRadius, this.nav ? this.nav.wallsNear(s.x, s.y) : walls);
@@ -101,6 +103,7 @@ export class Planner {
     const H = this.H, P = this.P;
     const frozen = ctx.frozenTicks || 0;
     this.nav = ctx.nav;
+    this.walls = walls;
     // hazards we already stand in are ignored (every plan would "collide")
     this.hazards = ctx.hazards ? ctx.hazards.filter((h) => (me.x - h.x) ** 2 + (me.y - h.y) ** 2 >= h.r * h.r) : null;
     // Nothing to dodge → a coarser set of timings is enough.
@@ -111,13 +114,13 @@ export class Planner {
 
     // 1. First-segment prefixes.
     for (let i = 0; i < CONTROLS.length; i++) {
-      const s = { x: me.x, y: me.y, a: me.a };
-      const px = this.px[i], py = this.py[i], pa = this.pa[i], pc = this.pc[i], pm = this.pm[i];
-      px[0] = s.x; py[0] = s.y; pa[0] = s.a; pc[0] = 0; pm[0] = 0;
+      const s = { x: me.x, y: me.y, a: me.a, v: frozen ? 0 : me.sp || 0 };
+      const px = this.px[i], py = this.py[i], pa = this.pa[i], pc = this.pc[i], pm = this.pm[i], pv = this.pv[i];
+      px[0] = s.x; py[0] = s.y; pa[0] = s.a; pv[0] = s.v; pc[0] = 0; pm[0] = 0;
       this.pk[i][0] = -1;
       for (let k = 1; k <= maxK1; k++) {
         if (k > frozen) this.step(s, CONTROLS[i], walls);
-        px[k] = s.x; py[k] = s.y; pa[k] = s.a;
+        px[k] = s.x; py[k] = s.y; pa[k] = s.a; pv[k] = s.v;
         pm[k] = pm[k - 1] + (CONTROLS[i][0] !== 0 && k > frozen ? 1 : 0);
         if (this.pk[i][0] >= 0) { pc[k] = pc[k - 1]; continue; }
         const c = this.costAt(s.x, s.y, k);
@@ -166,6 +169,24 @@ export class Planner {
       }
     }
 
+    // 3b. Think ahead: a plan is only as good as the options it leaves. From
+    // the end state of the best few plans, try every control for the tail
+    // window; plans whose end leaves few (or no) ways to survive what is
+    // still coming are penalised. This keeps the tank out of spots where
+    // ricochets close in from several sides (getting cornered by bullets).
+    if (P.wEscape && best.cost < C_COLL && this.tailBusy()) {
+      if (best.cost < P.refineAbove) pool.sort((a, b) => a.cost - b.cost);
+      const cands = [];
+      for (const r of pool) { if (r.coll < 0) cands.push(r); if (cands.length >= P.escapeTop) break; }
+      if (!cands.includes(best)) cands.push(best);
+      let nb = null;
+      for (const r of cands) {
+        const c = r.cost + this.escapeCost(r);
+        if (!nb || c < nb.cost) nb = { ...r, cost: c };
+      }
+      best = nb;
+    }
+
     // 4. Emergency: no collision-free candidate → wider random search.
     if (best.cost >= C_COLL && ctx.rng) {
       const extra = this.emergency(ctx, best);
@@ -183,7 +204,7 @@ export class Planner {
     const { tracks, walls } = ctx;
     const H = this.H, P = this.P, frozen = ctx.frozenTicks || 0;
     const kStart = Math.min(k1, H);
-    const s = { x: this.px[i1][kStart], y: this.py[i1][kStart], a: this.pa[i1][kStart] };
+    const s = { x: this.px[i1][kStart], y: this.py[i1][kStart], a: this.pa[i1][kStart], v: this.pv[i1][kStart] };
     let cost = this.pc[i1][kStart];
     let moving = this.pm[i1][kStart];
     let coll = this.pk[i1][0] >= 0 && this.pk[i1][0] <= kStart ? this.pk[i1][0] : -1;
@@ -200,7 +221,7 @@ export class Planner {
     }
     if (coll >= 0) {
       cost += C_COLL * (1 + (this.H2 - coll) / this.H2);
-      return { cost, i1, k1, i2, coll, x: s.x, y: s.y, a: s.a };
+      return { cost, i1, k1, i2, coll, x: s.x, y: s.y, a: s.a, v: s.v };
     }
     // Stationary tail: is the end state in the path of something arriving soon after?
     for (let k = H + 1; k <= this.H2; k++) {
@@ -219,7 +240,28 @@ export class Planner {
     cost += this.cw[this.cw.length - 1] * this.endCost(ctx, s);
     cost += P.wMove * ctx.wMoveScale * moving;
     if (this.prev && i1 !== (this.prev.k1 > 1 ? this.prev.i1 : this.prev.i2)) cost += P.wSwitch;
-    return { cost, i1, k1, i2, coll: -1, x: s.x, y: s.y, a: s.a };
+    return { cost, i1, k1, i2, coll: -1, x: s.x, y: s.y, a: s.a, v: s.v };
+  }
+
+  // Anything predicted to be lethal after the horizon?
+  tailBusy() {
+    for (let k = this.H + 1; k <= this.H2; k++) if (this.active[k].length) return true;
+    return false;
+  }
+
+  // Penalty for how few continuations survive from a plan's end state.
+  escapeCost(r) {
+    const P = this.P;
+    let fails = 0;
+    for (let i = 0; i < CONTROLS.length; i++) {
+      const s = { x: r.x, y: r.y, a: r.a, v: r.v };
+      for (let k = this.H + 1; k <= this.H2; k++) {
+        this.step(s, CONTROLS[i], this.walls);
+        if (this.costAt(s.x, s.y, k) < 0) { fails++; break; }
+      }
+    }
+    if (fails === CONTROLS.length) return P.wEscape * 3;
+    return P.wEscape * (fails / CONTROLS.length) ** 2;
   }
 
   endCost(ctx, s) {
@@ -253,8 +295,8 @@ export class Planner {
 
   // Re-simulate the chosen plan to expose its trajectory.
   chosen(ctx, best) {
-    const s = { x: ctx.me.x, y: ctx.me.y, a: ctx.me.a };
     const frozen = ctx.frozenTicks || 0;
+    const s = { x: ctx.me.x, y: ctx.me.y, a: ctx.me.a, v: frozen ? 0 : ctx.me.sp || 0 };
     this.cx[0] = s.x; this.cy[0] = s.y; this.ca[0] = s.a;
     if (!this.seq) this.seq = new Int8Array(this.H + 1);
     for (let k = 1; k <= this.H; k++) {

@@ -7,28 +7,46 @@ import { advanceBouncing } from '../../sim/geometry.js';
 // Returns array of tracks: { xs, ys (Float32Array, index k = position after k
 // ticks), lethalFrom (first tick it can kill us), end (last valid tick), r,
 // grow (extra radius per tick), owner, kind, id }.
-export function predictThreats(world, selfId, ticks, projectiles = world.projectiles) {
+// Projectile paths do not depend on who is looking, so all agents share one
+// rollout per projectile per tick (a big saving with many tanks and shells).
+const cache = new WeakMap();
+function rollout(world, p, ticks) {
+  let c = cache.get(world);
+  if (!c || c.tick !== world.tick) { c = { tick: world.tick, map: new Map() }; cache.set(world, c); }
+  const hit = c.map.get(p.id);
+  if (hit && hit.ticks >= ticks) return hit;
   const cfg = world.cfg, dt = cfg.dt, walls = world.walls;
+  const xs = new Float32Array(ticks + 1), ys = new Float32Array(ticks + 1);
+  const q = { x: p.x, y: p.y, vx: p.vx, vy: p.vy, r: p.r, age: p.age, kind: p.kind, target: p.target };
+  xs[0] = q.x; ys[0] = q.y;
+  let end = ticks, firstBounce = p.bounces > 0 ? 0 : Infinity;
+  for (let k = 1; k <= ticks; k++) {
+    q.age += dt;
+    if (q.age >= p.life) { end = k - 1; break; }
+    if (q.kind === 'missile' && q.age >= cfg.homingDelay) world.steerMissile(q, dt);
+    const b = advanceBouncing(q, dt, walls, q.r, cfg.maxBouncesPerStep);
+    if (b > 0 && firstBounce === Infinity) firstBounce = k;
+    xs[k] = q.x; ys[k] = q.y;
+  }
+  const r = { xs, ys, end, firstBounce, ticks };
+  if (p.id !== undefined && p.id >= 0) c.map.set(p.id, r);
+  return r;
+}
+
+export function predictThreats(world, selfId, ticks, projectiles = world.projectiles) {
+  const cfg = world.cfg, dt = cfg.dt;
   const me = world.tanks[selfId];
   const tracks = [];
   for (const p of projectiles) {
-    const xs = new Float32Array(ticks + 1), ys = new Float32Array(ticks + 1);
-    const q = { x: p.x, y: p.y, vx: p.vx, vy: p.vy, r: p.r, age: p.age, kind: p.kind, target: p.target };
-    xs[0] = q.x; ys[0] = q.y;
-    let end = ticks, bounced = p.bounces > 0, lethalFrom = 0;
+    const ro = rollout(world, p, ticks);
+    const xs = ro.xs, ys = ro.ys, end = Math.min(ro.end, ticks);
+    let lethalFrom = 0;
     const own = p.owner === selfId && !p.armed;
-    if (own) lethalFrom = ticks + 1;
-    for (let k = 1; k <= ticks; k++) {
-      q.age += dt;
-      if (q.age >= p.life) { end = k - 1; break; }
-      if (q.kind === 'missile' && q.age >= cfg.homingDelay) world.steerMissile(q, dt);
-      const b = advanceBouncing(q, dt, walls, q.r, cfg.maxBouncesPerStep);
-      if (b > 0) bounced = true;
-      xs[k] = q.x; ys[k] = q.y;
-      if (own && lethalFrom > ticks) {
-        const away = Math.hypot(q.x - me.x, q.y - me.y) > cfg.tankRadius + q.r + 1;
-        if (bounced || away) lethalFrom = k;
-      }
+    if (own) {
+      // our own shell becomes dangerous once it bounced or left our hull
+      lethalFrom = ticks + 1;
+      const R = cfg.tankRadius + p.r + 1;
+      for (let k = 1; k <= end; k++) if (k >= ro.firstBounce || Math.hypot(xs[k] - me.x, ys[k] - me.y) > R) { lethalFrom = k; break; }
     }
     if (lethalFrom > end) continue;
     const grow = p.kind === 'missile' ? 0.25 : p.kind === 'rc' ? 0.5 : 0; // rc: steered by a player

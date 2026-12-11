@@ -18,9 +18,15 @@ export const DIFFICULTY = {
 };
 
 // Chaos modifiers: rule changes that make every fight harder, for bots and you.
+// The arena's own pace: quicker shells, twice the shells, a much shorter
+// cooldown than the simulator's research defaults (5 shells, 0.1 s, 130).
+export const GAME = { bulletSpeed: 175, maxBullets: 10, fireCooldown: 0.04, bulletLife: 7 };
+
 export const MODS = {
-  frenzy: { maxBullets: 15, fireCooldown: 0.05 },
-  fast: { bulletSpeed: 190 },
+  frenzy: { maxBullets: 30, fireCooldown: 0.015 },
+  fast: { bulletSpeed: 260 },
+  momentum: { tankAccel: 170, tankBrake: 340 },
+  turbo: { tankSpeed: 125, tankReverseSpeed: 95, tankTurnRate: 5.4 },
   longlife: { bulletLife: 15 },
   big: { bulletRadius: 4.5 },
   rain: { powerups: true, powerupFirstSpawn: [0.5, 1], powerupInterval: [1.5, 3], powerupMaxOnMap: 5 },
@@ -32,7 +38,7 @@ const BANNER_TICKS = 150;
 // With 5–6 computer tanks the frame budget is shared: each plans a little
 // less far ahead and samples fewer manoeuvres.
 export const STYLE_NAMES = { balanced: 'Balanced', attack: 'Attack', defense: 'Defense', sniper: 'Sniper', trapper: 'Trapper', ambusher: 'Ambusher', collector: 'Collector', trickster: 'Trickster' };
-const LIGHT = { horizon: 45, tail: 24, k1: [3, 10, 22, 36], k1Calm: [4, 16], hypTicks: 120, aimEvery: 5, emergencySamples: 120, beam: 4, k2: [8, 20] };
+const LIGHT = { horizon: 45, tail: 24, escapeTop: 4, k1: [3, 10, 22, 36], k1Calm: [4, 16], hypTicks: 120, aimEvery: 5, emergencySamples: 120, beam: 4, k2: [8, 20] };
 
 export class Match {
   // watch: every tank is a computer tank (AI vs AI free-for-all, 2–6 tanks)
@@ -46,7 +52,7 @@ export class Match {
     this.styles = styles; // per tank: balanced | attack | defense
     const extra = Object.assign({}, ...mods.map((k) => MODS[k] || {}));
     if (extra.powerups && R.cfg.powerups === false) extra.powerupTypes = RULESETS.modern.cfg.powerupTypes;
-    this.cfg = makeConfig({ ...R.cfg, ...extra, roundTimeLimit: 120 });
+    this.cfg = makeConfig({ ...GAME, ...R.cfg, ...extra, roundTimeLimit: 120 });
     this.seed = seed;
     this.round = 0;
     this.scores = new Array(this.n).fill(0);

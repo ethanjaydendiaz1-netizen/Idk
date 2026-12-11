@@ -1,4 +1,5 @@
 // Deterministic world: tanks, projectiles, power-ups, rules.
+import { nextSpeed } from './kinematics.js';
 import { DEFAULT_CONFIG } from './config.js';
 import { Rng } from './rng.js';
 import { Maze } from './maze.js';
@@ -26,7 +27,7 @@ export class World {
   makeTank(id) {
     return {
       id, x: 0, y: 0, a: 0, alive: true, cooldown: 0, weapon: null,
-      shieldT: 0, frozenT: 0, chargeT: 0, rcId: -1, vx: 0, vy: 0, lastDrive: 0, lastTurn: 0,
+      shieldT: 0, frozenT: 0, chargeT: 0, rcId: -1, vx: 0, vy: 0, sp: 0, lastDrive: 0, lastTurn: 0,
       stats: { shots: 0, kills: 0, selfKills: 0, deaths: 0, powerups: 0, nearMisses: 0, distance: 0, timeAlive: 0, killedBy: null },
     };
   }
@@ -290,11 +291,11 @@ export class World {
         t.chargeT = Math.max(0, t.chargeT - dt);
         if (t.chargeT === 0) this.fireDeathRay(t);
       }
-      if (t.frozenT > 0 || t.rcId >= 0) { t.frozenT = Math.max(0, t.frozenT - dt); }
+      if (t.frozenT > 0 || t.rcId >= 0) { t.frozenT = Math.max(0, t.frozenT - dt); t.sp = 0; }
       else {
         t.a += turn * cfg.tankTurnRate * dt;
         if (t.a > Math.PI) t.a -= 2 * Math.PI; else if (t.a < -Math.PI) t.a += 2 * Math.PI;
-        const sp = drive > 0 ? cfg.tankSpeed : drive < 0 ? -cfg.tankReverseSpeed : 0;
+        const sp = t.sp = nextSpeed(cfg, t.sp, drive);
         t.x += Math.cos(t.a) * sp * dt; t.y += Math.sin(t.a) * sp * dt;
         resolveCircleWalls(t, cfg.tankRadius, this.walls);
       }

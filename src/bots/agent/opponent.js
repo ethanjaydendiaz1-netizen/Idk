@@ -12,6 +12,7 @@
 // actually is, and the type's log-likelihood is updated (exponential
 // forgetting). This is how the agent learns whether it faces a chaser, a
 // camper, a dodger or a power-up hunter, and predicts it accordingly.
+import { nextSpeed } from '../../sim/kinematics.js';
 import { resolveCircleWalls, segmentClear, angleWrap } from '../../sim/geometry.js';
 
 export const CONTROLS = [];
@@ -37,10 +38,16 @@ export class OpponentModel {
     if (p && p.tick === world.tick - 1) {
       const da = angleWrap(t.a - p.a);
       if (Math.abs(da) > cfg.tankTurnRate * cfg.dt * 0.5) turn = Math.sign(da);
-      const along = Math.cos(t.a) * (t.x - p.x) + Math.sin(t.a) * (t.y - p.y);
-      if (Math.abs(along) > cfg.tankReverseSpeed * cfg.dt * 0.4) drive = Math.sign(along);
+      if (cfg.tankAccel) {
+        // momentum rules: the command is the one whose speed update matches
+        let best = 1e9;
+        for (const d of [1, 0, -1]) { const e = Math.abs(nextSpeed(cfg, p.sp, d) - (t.sp || 0)); if (e < best - 1e-6) { best = e; drive = d; } }
+      } else {
+        const along = Math.cos(t.a) * (t.x - p.x) + Math.sin(t.a) * (t.y - p.y);
+        if (Math.abs(along) > cfg.tankReverseSpeed * cfg.dt * 0.4) drive = Math.sign(along);
+      }
     }
-    this.prev.set(t.id, { x: t.x, y: t.y, a: t.a, tick: world.tick });
+    this.prev.set(t.id, { x: t.x, y: t.y, a: t.a, sp: t.sp || 0, tick: world.tick });
     return { drive, turn };
   }
 
@@ -104,13 +111,13 @@ export class OpponentModel {
 
     const run = (policy) => {
       const xs = new Float32Array(ticks + 1), ys = new Float32Array(ticks + 1);
-      const s = { x: t.x, y: t.y, a: t.a };
+      const s = { x: t.x, y: t.y, a: t.a, v: frozen ? 0 : t.sp || 0 };
       xs[0] = s.x; ys[0] = s.y;
       for (let k = 1; k <= ticks; k++) {
         if (k > frozen) {
           const [d, tr] = policy(s, k);
           s.a += tr * cfg.tankTurnRate * dt;
-          const sp = d > 0 ? cfg.tankSpeed : d < 0 ? -cfg.tankReverseSpeed : 0;
+          const sp = s.v = nextSpeed(cfg, s.v, d);
           if (sp) { s.x += Math.cos(s.a) * sp * dt; s.y += Math.sin(s.a) * sp * dt; resolveCircleWalls(s, R, walls); }
         }
         xs[k] = s.x; ys[k] = s.y;
