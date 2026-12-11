@@ -129,6 +129,7 @@ export class Tactics {
   }
 
   ambushSpot(world, me, opp, m, D, info) {
+    const P = this.P;
     const myCell = m.cellOf(me.x, me.y), oppCell = m.cellOf(opp.x, opp.y);
     const route = m.path(oppCell, myCell);
     if (route.length < 3) return null;
