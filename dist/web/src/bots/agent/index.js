@@ -79,7 +79,7 @@ export const STYLES = {
     wHeat: -75, comfort: 3, wClear: 0.1, safety: 0.5, stormHold: false, wMove: 0.02, wOpen: 5, wSpace: 30, spaceDist: 70,
     noLighten: true, horizon: 60, tail: 30, k1: [3, 8, 16, 28, 45], k2: [6, 14, 26], beam: 8, maxTracks: 120, emergencySamples: 300,
     longTicks: 200, longBeam: 16, deepBeam: 100, escapeTop: 8,
-    wExposureAttack: 6, attackBias: 0.4, retreatBias: -1, pressureDelay: 4, flexMax: 8, flexCalm: 0,
+    wExposureAttack: 6, attackBias: 0.4, retreatBias: -1, pressureDelay: 4, flexMax: 8, flexCalm: 0, flexRetreat: 12, flexRetreatHeat: 45,
   },
   ghost: {
     wExposureAttack: 70, wExposureRetreat: 150, trickBonus: 0.25, wMove: 0.04, comfort: 13, wClear: 0.8,
@@ -89,7 +89,7 @@ export const STYLES = {
     attackBias: 0.3, retreatBias: 0.2, ambushBias: 0.4, strike: true,
     standoff: 180, retreatDist: 280, wExposureAttack: 35, wExposureRetreat: 100,
     pressureDelay: 6, fireThr: [0.26, 0.36, 0.52],
-    comfort: 14, wClear: 0.9, wOpen: 40, qualityBias: -1, maxOwnNear: 2,
+    comfort: 14, wClear: 0.9, wOpen: 40, maxOwnNear: 2,
     tail: 45, wEscape: 2500, escapeTop: 10, stormCount: 3, wHeat: 45, foresee: 180, longTicks: 200, longBeam: 14, deepBeam: 80,
     wPocket: 220, wDeadEnd: 120, pocketAlways: true, trapMaxPocket: 6, trapBias: 0.3,
     powerupValues: { shield: 1.2, laser: 0.9, deathray: 0.7, double: 0.7, shotgun: 0.6, gatling: 0.6, homing: 0.5, frag: 0.4, rc: 0.2, mine: 0.6 },
@@ -308,7 +308,7 @@ export class Agent {
       pocket: opp && (oppAmmo > 1 || P.pocketAlways) ? this.pocketCost(world) : null,
       danger: this.weaponDanger(world, opp),
       schedule, wSched: P.wSched,
-      heat: P.wHeat ? this.heat : null, wHeat: (P.wHeat < 0 && storm >= (P.flexMax || Infinity) ? P.flexCalm : P.wHeat) * (tracks.length > 12 ? 0.35 : 1) * (this.tactics.mode === 'hill' && P.wHeat > 0 ? 0.4 : 1),
+      heat: P.wHeat ? this.heat : null, wHeat: (P.wHeat < 0 && storm >= (P.flexRetreat || Infinity) ? P.flexRetreatHeat : P.wHeat < 0 && storm >= (P.flexMax || Infinity) ? P.flexCalm : P.wHeat) * (tracks.length > 12 ? 0.35 : 1) * (this.tactics.mode === 'hill' && P.wHeat > 0 ? 0.4 : 1),
       zone: zone ? { x: zone.x, y: zone.y, r: zoneSafe, w: P.wZone, field: this.zoneGoal.goal.field } : null,
       crowd: P.wSpace && this.tactics.mode !== 'hill' ? world.tanks.filter((t) => t.alive && t.id !== this.id && Math.abs(t.x - me.x) < 300 && Math.abs(t.y - me.y) < 300) : null,
       hazards: world.mines.length ? world.mines.map((m) => ({ x: m.x, y: m.y, r: cfg.tankRadius + cfg.mineRadius + 3 })) : null,
@@ -318,6 +318,7 @@ export class Agent {
     const out = { drive: ctrl[0], turn: ctrl[1], fire: false };
 
     if (opp && world.canFire(me)) out.fire = this.decideFire(world, me, opp, spec, shotCtx, plan, ammo);
+    if (out.fire) { this.shotLog = (this.shotLog || []).filter((q) => world.time - q.t < 0.7); this.shotLog.push({ a: this.planner.path.as[1], t: world.time, at: opp.id }); }
     this.debug = { mode: this.hold ? 'hold' : this.timing ? 'timing' : this.tactics.mode, cost: plan.cost, coll: plan.coll, aim: this.aim, threats: tracks.length, pressure: this.tactics.pressure };
     return out;
   }
@@ -584,8 +585,10 @@ export class Agent {
     const top = [...done.values()].sort((a, b) => b.score - a.score).slice(0, 3);
     for (const t of top) for (let d = 1 - coarse; d < coarse; d++) evalN(t.n + d);
     ctx.extraDelay = 0;
+    const spread = this.spreadOn(world) ? (this.shotLog || []).filter((q) => world.time - q.t < 0.7) : null;
     let best = null, be = -Infinity;
     for (const v of done.values()) {
+      if (spread && spread.some((q) => Math.abs(angleWrap(q.a - v.ang)) < 0.1)) v.score -= 0.3;
       const e = v.score + (prev !== null && Math.abs(v.n - prev) <= 2 && v.score > 0 ? 0.08 + 0.15 * v.score : 0);
       if (e > be) { be = e; best = v; }
     }
@@ -638,6 +641,7 @@ export class Agent {
     }
     const r = evaluateWeapon(fctx, x, y, a + (this.err || 0), spec, opp);
     if (r.veto) return false;
+    if (this.spreadOn(world) && r.p < 0.5 && (this.shotLog || []).some((q) => world.time - q.t < 0.5 && Math.abs(angleWrap(q.a - a)) < 0.07)) return false;
     const ownNear = this.ownNear(me);
     if (ownNear >= P.maxOwnNear && r.p < 0.6) return false;
     if ((r.clutter || 0) > P.maxClutter && r.p < 0.5) return false;
@@ -660,6 +664,8 @@ export class Agent {
     thr = Math.min(0.95, thr * (P.fireMul || 1));
     return scoreShot(r) >= thr * 0.5 && r.p >= thr;
   }
+
+  spreadOn(world) { return this.P.chaosFire || world.cfg.fireCooldown <= 0.06 && world.cfg.maxBullets >= 20; }
 
   strikeWindow(world, me, opp) {
     if (world.ammo(opp) <= 1 || opp.frozenT > 0 || opp.rcId >= 0) return true;

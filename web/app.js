@@ -62,7 +62,7 @@ const MODES = {
   hunter: ['Hunter', 'goes after the leader and remembers where you hid for 14 s'],
   vulture: ['Vulture', 'perfect timing: strikes when you are out of shells, turned away or busy'],
   ghost: ['Ghost', 'never stays in a line of fire; bank shots from cover'],
-  flexer: ['Flexer', 'weaves through thick fire on purpose, and switches to pure survival in a real storm'],
+  flexer: ['Flexer', 'dives into crossfire and weaves through it; backs out of a truly huge storm'],
 };
 const DIFF_NOTES = {
   rookie: 'Slow to react, aims loosely. Good for learning.',
