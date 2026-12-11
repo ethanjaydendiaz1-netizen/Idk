@@ -6,6 +6,7 @@ import { wallClearance } from '../../sim/geometry.js';
 
 export class NavGrid {
   constructor(maze, cfg, res = 6) {
+    this.maze = maze;
     this.res = res;
     this.nx = Math.ceil(maze.width / res);
     this.ny = Math.ceil(maze.height / res);
@@ -62,7 +63,7 @@ export class NavGrid {
   opennessAt(x, y) { return this.open[this.node(x, y)]; }
 
   // Dijkstra from sources [{x,y,c}] (c = initial cost) over passable nodes.
-  field(sources) {
+  field(sources, maxDist = Infinity) {
     const N = this.nx * this.ny, nx = this.nx;
     const dist = new Float32Array(N).fill(Infinity);
     const H = this.heap, K = this.heapKey;
@@ -102,6 +103,7 @@ export class NavGrid {
       const dk = K[0];
       const k = pop();
       if (dk > dist[k]) continue;
+      if (dk > maxDist) break; // local field: farther nodes stay Infinity
       const i = k % nx, j = (k / nx) | 0;
       for (let dj = -1; dj <= 1; dj++) for (let di = -1; di <= 1; di++) {
         if (!di && !dj) continue;

@@ -276,6 +276,7 @@ export class Planner {
     }
     if (ctx.pocket) c += ctx.pocket(s.x, s.y);
     if (ctx.danger) c += ctx.danger(s.x, s.y);
+    if (ctx.heat) { const n = ctx.nav; c += ctx.wHeat * ctx.heat[n.node(s.x, s.y)]; }
     const open = ctx.nav.opennessAt(s.x, s.y);
     c += P.wOpen * (1 - open);
     return c;

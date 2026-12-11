@@ -31,6 +31,8 @@ export const DEFAULT_PARAMS = Object.freeze({
   // storm hold: when many projectiles will sweep our area, stop advancing and
   // wait in the quietest reachable spot until a gap opens
   reactTicks: 0, maxTracks: 28, calmSkip: true,
+  // foresight heat map: shells predicted foresee ticks ahead
+  foresee: 150, wHeat: 18, heatEvery: 3, heatRadius: 340, heatStep: 3, heatTau: 45,
   stormHold: true, stormCount: 5, stormRadius: 160, stormTicks: 90, holdRadius: 150, holdEvery: 10,
 });
 
@@ -46,7 +48,7 @@ export const STYLES = {
     attackBias: 2, retreatBias: -3, ambushBias: -3, powerupGain: 0.8,
     // keeps a firing range (not ramming): close enough to pressure, far
     // enough to have time to dodge the return fire and to bank shots
-    armedAttack: 0.6, wDeadEnd: 0,
+    armedAttack: 0.6, wDeadEnd: 0, wHeat: 8,
     standoff: 115, minStandoff: 90, tooCloseCost: 2, wGoal: 2, wExposureAttack: 4, wPocket: 0, wMove: 0.05,
     pressureDelay: 0, pressureRamp: 1,
     fireThr: [0.15, 0.22, 0.35], doubleThr: 0.15, shotgunThr: 0.35, gatlingThr: 0.12, fragThr: 0.25, deathrayThr: 0.45, minAimScore: 0.08,
@@ -96,7 +98,7 @@ export const STYLES = {
     comfort: 14, wClear: 0.9, safety: 2, wOpen: 40,
     // thinks further ahead: longer look past the plan, and a plan must leave
     // several ways out of every ricochet still in flight
-    tail: 45, wEscape: 7000, escapeTop: 14, stormCount: 4,
+    tail: 45, wEscape: 7000, escapeTop: 14, stormCount: 4, wHeat: 45, foresee: 180,
     // never let itself be cornered: dead ends and pockets are heavily
     // penalised everywhere, and the retreat runs to junctions it reaches first
     wPocket: 220, wDeadEnd: 120, pocketAlways: true, trapMaxPocket: 6, trapBias: 0.3,
@@ -129,6 +131,7 @@ export class Agent {
     this.planner.K1 = this.P.k1;
     this.tactics = new Tactics(this.P);
     this.opp = new OpponentModel();
+    this.opp.nav = nav;
     this.aim = null;
   }
 
@@ -138,9 +141,10 @@ export class Agent {
   setQuality(level) {
     if (level === this.quality) return;
     this.quality = level;
-    if (!this.baseQ) this.baseQ = { k1: this.P.k1, aimEvery: this.P.aimEvery, beam: this.P.beam, emergencySamples: this.P.emergencySamples, hypTicks: this.P.hypTicks, maxTracks: this.P.maxTracks };
+    if (!this.baseQ) this.baseQ = { k1: this.P.k1, aimEvery: this.P.aimEvery, beam: this.P.beam, emergencySamples: this.P.emergencySamples, hypTicks: this.P.hypTicks, maxTracks: this.P.maxTracks, escapeTop: this.P.escapeTop, heatEvery: this.P.heatEvery };
     const b = this.baseQ;
     const q = level >= 1 ? { k1: b.k1.filter((_, i) => i % 2 === 0 || i === b.k1.length - 1), aimEvery: b.aimEvery + 3 * level, beam: Math.max(2, b.beam - 2), emergencySamples: Math.round(b.emergencySamples / 2), hypTicks: Math.min(b.hypTicks, 120), maxTracks: Math.min(b.maxTracks, 20) } : b;
+    if (level >= 2) Object.assign(q, { k1: [b.k1[0], b.k1[Math.floor(b.k1.length / 2)], b.k1[b.k1.length - 1]], hypTicks: Math.min(b.hypTicks, 90), maxTracks: Math.min(b.maxTracks, 16), escapeTop: Math.min(b.escapeTop, 3), heatEvery: b.heatEvery * 2 });
     Object.assign(this.P, q);
     if (this.planner) this.planner.K1 = this.P.k1;
   }
@@ -162,7 +166,12 @@ export class Agent {
     // Reaction-time handicap (difficulty levels): enemy projectiles younger than
     // reactTicks are not yet noticed. Our own shots are always known.
     const seen = P.reactTicks > 0 ? world.projectiles.filter((p) => p.owner === this.id || p.age * 60 >= P.reactTicks) : world.projectiles;
-    let tracks = filterNear(predictThreats(world, this.id, P.horizon + P.tail, seen), me.x, me.y, reach + 40);
+    const all = predictThreats(world, this.id, Math.max(P.horizon + P.tail, P.foresee || 0), seen);
+    // Foresight: where shells will pass over the next seconds, as a heat map
+    // the planner always tries to end its plans away from (drifting to safer
+    // ground before any gap closes, not only dodging what is about to hit).
+    if (P.wHeat && ((world.tick + 3 * this.id) % P.heatEvery === 0 || !this.heat)) this.heat = this.heatMap(world, me, all);
+    let tracks = filterNear(all, me.x, me.y, reach + 40);
     // Bullet floods: plan around the shells that come closest (bounded cost).
     if (tracks.length > P.maxTracks) {
       const md = new Map();
@@ -212,6 +221,7 @@ export class Agent {
       frozenTicks: Math.ceil(me.frozenT / dt),
       pocket: opp && (oppAmmo > 1 || P.pocketAlways) ? this.pocketCost(world) : null,
       danger: this.weaponDanger(world, opp),
+      heat: P.wHeat ? this.heat : null, wHeat: P.wHeat,
       hazards: world.mines.length ? world.mines.map((m) => ({ x: m.x, y: m.y, r: cfg.tankRadius + cfg.mineRadius + 3 })) : null,
     });
     this.planner.lastTick = world.tick;
@@ -241,6 +251,30 @@ export class Agent {
     return out;
   }
 
+  heatMap(world, me, tracks) {
+    const P = this.P, nav = this.nav, res = nav.res, nx = nav.nx, ny = nav.ny, cfg = world.cfg;
+    const heat = this.heatBuf && this.heatBuf.length === nx * ny ? this.heatBuf.fill(0) : (this.heatBuf = new Float32Array(nx * ny));
+    const R2 = P.heatRadius * P.heatRadius, step = P.heatStep, tau = P.heatTau;
+    for (const t of tracks) {
+      const rad = Math.ceil((cfg.tankRadius + t.r + 8 + t.grow * 30) / res), rr = rad * rad;
+      const end = Math.min(t.end, P.foresee);
+      for (let k = Math.max(t.lethalFrom, 0); k <= end; k += step) {
+        const x = t.xs[k], y = t.ys[k];
+        if ((x - me.x) ** 2 + (y - me.y) ** 2 > R2) continue;
+        const w = 1 / (1 + k / tau);
+        const ci = Math.floor(x / res), cj = Math.floor(y / res);
+        for (let j = Math.max(0, cj - rad); j <= Math.min(ny - 1, cj + rad); j++) {
+          const dj = (j - cj) * (j - cj), row = j * nx;
+          for (let i = Math.max(0, ci - rad); i <= Math.min(nx - 1, ci + rad); i++) {
+            const d2 = (i - ci) * (i - ci) + dj;
+            if (d2 <= rr) heat[row + i] += w * (1 - d2 / (rr + 1));
+          }
+        }
+      }
+    }
+    return heat;
+  }
+
   // Number of lethal projectiles that will pass near us soon.
   stormCount(tracks, me) {
     const P = this.P, r2 = P.stormRadius * P.stormRadius;
@@ -260,7 +294,7 @@ export class Agent {
   // if a clean chance appears.
   holdSpot(world, me, opp, tracks) {
     const P = this.P, nav = this.nav, cfg = world.cfg, res = nav.res;
-    const field = nav.field([{ x: me.x, y: me.y }]);
+    const field = nav.field([{ x: me.x, y: me.y }], P.holdRadius + 40);
     const heat = new Float32Array(nav.nx * nav.ny);
     for (const t of tracks) {
       const rad = Math.ceil((cfg.tankRadius + t.r + 6) / res);
@@ -284,7 +318,7 @@ export class Agent {
     }
     if (best < 0) return null;
     const x = (best % nav.nx + 0.5) * res, y = (((best / nav.nx) | 0) + 0.5) * res;
-    return { tick: world.tick, x, y, goal: { key: 'hold', field: nav.field([{ x, y }]), cost: (d) => d } };
+    return { tick: world.tick, x, y, goal: { key: 'hold', field: nav.field([{ x, y }], P.holdRadius + 320), cost: (d) => Math.min(d, P.holdRadius + 320) } };
   }
 
   // For each opponent hypothesis, the earliest tick at which one of OUR

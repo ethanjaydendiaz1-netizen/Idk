@@ -4,7 +4,7 @@ import { RULESETS } from '../src/sim/rulesets.js';
 
 const $ = (id) => document.getElementById(id);
 const cv = $('cv'), ctx = cv.getContext('2d');
-const COLORS = ['#3d6df2', '#ff6a2b', '#d43c8f', '#e0a526', '#1fa3a3', '#a0663a'];
+const COLORS = ['#3d6df2', '#ff6a2b', '#d43c8f', '#e0a526', '#1fa3a3', '#a0663a', '#7a55d6', '#5f9e2f'];
 const PU = {
   laser: ['L', 'Laser', 'instant beam that bounces; freezes you for a moment'],
   shotgun: ['S', 'Shotgun', '3 blasts of 20 short-range pellets'],

@@ -12,8 +12,8 @@ import { Agent, STYLES } from '../src/bots/agent/index.js';
 // Difficulty = which brain, and how late it notices new shells (ticks of 1/60 s).
 export const DIFFICULTY = {
   rookie: { label: 'Rookie', brain: 'legacy', delay: 6 },
-  normal: { label: 'Normal', brain: 'agent', delay: 14 },
-  hard: { label: 'Hard', brain: 'agent', delay: 5 },
+  normal: { label: 'Normal', brain: 'agent', delay: 8 },
+  hard: { label: 'Hard', brain: 'agent', delay: 2 },
   insane: { label: 'Insane', brain: 'agent', delay: 0 },
 };
 
@@ -31,8 +31,8 @@ export const MODS = {
   big: { bulletRadius: 4.5 },
   rain: { powerups: true, powerupFirstSpawn: [0.5, 1], powerupInterval: [1.5, 3], powerupMaxOnMap: 5 },
 };
-const SIZES = { 2: [8, 6], 3: [9, 6], 4: [10, 7], 5: [11, 7], 6: [12, 8] };
-export const MAX_WATCH = 6;
+const SIZES = { 2: [8, 6], 3: [9, 6], 4: [10, 7], 5: [11, 7], 6: [12, 8], 7: [13, 8], 8: [14, 9] };
+export const MAX_WATCH = 8;
 const KIND = { bullet: 0, double: 0, pellet: 1, missile: 2, gatling: 3, frag: 4, shard: 5, rc: 6 };
 const BANNER_TICKS = 150;
 // With 5–6 computer tanks the frame budget is shared: each plans a little
@@ -41,7 +41,7 @@ export const STYLE_NAMES = { balanced: 'Balanced', attack: 'Attack', defense: 'D
 const LIGHT = { horizon: 45, tail: 24, escapeTop: 4, k1: [3, 10, 22, 36], k1Calm: [4, 16], hypTicks: 120, aimEvery: 5, emergencySamples: 120, beam: 4, k2: [8, 20] };
 
 export class Match {
-  // watch: every tank is a computer tank (AI vs AI free-for-all, 2–6 tanks)
+  // watch: every tank is a computer tank (AI vs AI free-for-all, 2–8 tanks)
   constructor({ rules = 'modern', ais = 1, difficulty = 'hard', flex = false, seed = Date.now() % 1e9, watch = false, tanks = 4, styles = [], mods = [] } = {}) {
     const R = RULESETS[rules] || RULESETS.modern;
     this.rules = rules;

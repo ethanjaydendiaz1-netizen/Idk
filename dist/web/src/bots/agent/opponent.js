@@ -105,6 +105,7 @@ export class OpponentModel {
   // Roll out every hypothesis for `ticks` ticks.
   hypotheses(world, t, ticks, inferred, me) {
     const cfg = world.cfg, dt = cfg.dt, R = cfg.tankRadius, walls = world.walls, m = world.maze;
+    const nav = this.nav && this.nav.maze === m ? this.nav : null;
     this.learn(world, t);
     const frozen = Math.ceil(t.frozenT / dt);
     const rollouts = new Array(TYPES.length).fill(null);
@@ -118,7 +119,7 @@ export class OpponentModel {
           const [d, tr] = policy(s, k);
           s.a += tr * cfg.tankTurnRate * dt;
           const sp = s.v = nextSpeed(cfg, s.v, d);
-          if (sp) { s.x += Math.cos(s.a) * sp * dt; s.y += Math.sin(s.a) * sp * dt; resolveCircleWalls(s, R, walls); }
+          if (sp) { s.x += Math.cos(s.a) * sp * dt; s.y += Math.sin(s.a) * sp * dt; resolveCircleWalls(s, R, nav ? nav.wallsNear(s.x, s.y) : walls); }
         }
         xs[k] = s.x; ys[k] = s.y;
       }
