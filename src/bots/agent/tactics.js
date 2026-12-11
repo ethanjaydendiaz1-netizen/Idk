@@ -46,7 +46,10 @@ export class Tactics {
 
       // attack
       let att = 1.0 + 0.6 * pressure + (P.attackBias || 0);
-      if (me.weapon && me.weapon.type !== 'shield' && me.weapon.type !== 'mine') att += P.armedAttack || 0;
+      if (me.weapon && me.weapon.type !== 'shield' && me.weapon.type !== 'mine') {
+        att += Math.max(P.armedAttack || 0, 0.5);
+        if (me.weapon.type === 'shotgun' || me.weapon.type === 'gatling') att += 0.6;
+      }
       if (oppAmmo === 0) att += 0.5;
       if (ammo === 0) att -= 0.8;
       if (me.shieldT > 1) att += 0.8;
@@ -82,16 +85,23 @@ export class Tactics {
 
     if (!opp && this.search) opts.push({ key: 'search', u: 0.9, src: [this.search], cost: (d) => d, wExp: P.wExposureAttack, mode: 'search' });
 
-    // King of the hill: hold the zone; the more of the clock we already own,
-    // the more it is worth; contested by someone shielded → back off.
     if (world.hill) {
-      const h = world.hill, mine = (h.times && h.times[me.id]) || 0;
-      const u = 1.35 + 0.8 * (mine / h.goal) + (P.hillBias || 0) - (opp && opp.shieldT > 0.5 ? 0.8 : 0) - (ammo === 0 ? 0.5 : 0);
-      opts.push({ key: 'hill' + h.id, u, src: [{ x: h.x, y: h.y }], cost: (d) => Math.max(0, d - h.r * 0.5), wExp: P.wExposureAttack, mode: 'hill' });
+      const h = world.hill, share = ((h.times && h.times[me.id]) || 0) / h.goal, cell = m.cell, core = h.r * 0.6;
+      if (!this.hillField || this.hillField.id !== h.id || this.hillField.maze !== m) this.hillField = { id: h.id, maze: m, f: nav.field([{ x: h.x, y: h.y }]) };
+      const hf = this.hillField.f, myH = Math.hypot(me.x - h.x, me.y - h.y);
+      const oppH = opp ? Math.hypot(opp.x - h.x, opp.y - h.y) : Infinity;
+      const base = 3 + 0.5 * Math.max(0, P.attackBias || 0) + 0.8 * share - (opp && opp.shieldT > 0.5 ? 0.8 : 0) - (ammo === 0 ? 0.6 : 0) + (P.hillBias || 0);
+      if (opp && ammo > 0 && opp.shieldT <= 0.5 && oppH > h.r && oppH < h.r + 1.8 * cell && myH < h.r) {
+        const leash = h.r + 0.6 * cell, st = Math.max(70, Math.min(P.standoff, 120));
+        opts.push({ key: 'hilldef' + opp.id, u: base + 0.3, src: [{ x: opp.x, y: opp.y }], cost: (d) => (d > st ? d - st : 0.8 * (st - d)), extra: (x, y) => 3 * Math.max(0, nav.at(hf, x, y) - leash), wExp: P.wExposureAttack * 0.5, mode: 'hill' });
+      } else {
+        opts.push({ key: 'hill' + h.id, u: base, field: hf, cost: (d) => (d > core ? 3 * (d - core) + 120 : 0), wExp: P.wExposureAttack * 0.3, mode: 'hill' });
+      }
     }
 
     // power-ups: value × safety / distance, losing races is not worth it
     if (!me.weapon) {
+      const pr = world.cfg.tankRadius + world.cfg.powerupPickupRadius - 4;
       for (const b of world.powerups) {
         const bc = m.cellOf(b.x, b.y);
         const myD = D[myCell][bc];
@@ -102,7 +112,7 @@ export class Tactics {
         if (opD < myD * 0.8) u *= 0.35;                 // we would lose the race
         if (opp && oppAmmo > 0) u *= 1 - (P.boxCaution ?? 0.6) * this.routeExposure(world, myCell, bc, opp);
         if (info.pocketSize[bc] && opp && oppAmmo > 1) u *= P.boxPocketMul ?? 0.7; // box inside a dead end
-        opts.push({ key: 'box' + b.id, u, src: [{ x: b.x, y: b.y }], cost: (d) => d, wExp: P.wExposurePowerup, mode: 'powerup' });
+        opts.push({ key: 'box' + b.id, u, src: [{ x: b.x, y: b.y }], cost: (d) => 2 * d, extra: (x, y) => (Math.hypot(x - b.x, y - b.y) > pr ? 80 : 0), pickup: { x: b.x, y: b.y, r: pr }, wExp: P.wExposurePowerup, mode: 'powerup' });
       }
     }
     if (!opts.length) { this.mode = null; this.goal = null; return; }
@@ -116,7 +126,7 @@ export class Tactics {
     this.util = best.u;
     this.ambush = !!best.ambush;
     // Fields are rebuilt each update because the targets move.
-    if (!(best.ambush && this.goal && this.goal.key === 'ambush')) this.goal = { key: best.key, field: nav.field(best.src), cost: best.cost };
+    if (!(best.ambush && this.goal && this.goal.key === 'ambush')) this.goal = { key: best.key, field: best.field || nav.field(best.src), cost: best.cost, extra: best.extra, pickup: best.pickup };
     this.wExposure = best.wExp;
   }
 

@@ -15,17 +15,17 @@ import { GapPlanner } from './gaps.js';
 export const DEFAULT_PARAMS = Object.freeze({
   // planner
   horizon: 60, tail: 30, k1: [3, 8, 16, 28, 45], k1Calm: [3, 12, 30],
-  comfort: 10, wClear: 0.6, safety: 1.0, wTail: 3000, wMove: 0.15, wSwitch: 3,
+  comfort: 10, wClear: 0.6, safety: 0.5, wTail: 3000, wMove: 0.15, wSwitch: 3,
   wOpen: 15, emergencySamples: 250, wEscape: 700, escapeTop: 6,
   refineAbove: 2000, beam: 8, k2: [6, 14, 26],
   // tactics
   tacticsEvery: 12, standoff: 130, retreatDist: 260, hysteresis: 1.2, powerupGain: 1.6,
-  pressureDelay: 8, pressureRamp: 20, trapMaxPocket: 4, wPocket: 40, wAmbushAim: 30,
+  pressureDelay: 4, pressureRamp: 20, trapMaxPocket: 4, wPocket: 40, wAmbushAim: 30,
   wGoal: 1.0, wExposureAttack: 20, wExposureRetreat: 70, wExposurePowerup: 35,
   // aiming / firing
   aimEvery: 3, aimMaxT: 3.0, hypTicks: 180, wAim: 60, wPreAim: 10,
   minAimScore: 0.12, rotPenalty: 0.25,
-  fireThr: [0.3, 0.42, 0.6], doubleThr: 0.25, shotgunThr: 0.5,
+  fireThr: [0.22, 0.32, 0.5], doubleThr: 0.25, shotgunThr: 0.5,
   shieldTrigger: 15, homingMaxCells: 2, wLaserDanger: 250,
   gatlingThr: 0.2, fragThr: 0.35, fragBlast: 75, deathrayThr: 0.55,
   rcMaxCells: 6, mineSpacing: 2, wBlastDanger: 400,
@@ -34,7 +34,7 @@ export const DEFAULT_PARAMS = Object.freeze({
   reactTicks: 0, maxTracks: 64, calmSkip: true, escapeTicks: 15, squeeze: true, deepBeam: 40, deepSeg: 5, longTicks: 150, longBeam: 10, longSeg: 10,
   wSpace: 60, spaceDist: 115, zoneMargin: 30, wZone: 4,
   // gap timing (space-time search) in storms
-  gapTiming: true, gapCount: 6, gapEvery: 6, wSched: 2.5, replanEvery: 2, clearTicks: 15, wBump: 3, weaponPatience: 4, maxIdle: 120,
+  gapTiming: true, gapCount: 6, gapEvery: 6, wSched: 2.5, replanEvery: 2, clearTicks: 15, wBump: 40, weaponPatience: 4, maxIdle: 45,
   // foresight heat map: shells predicted foresee ticks ahead
   // shell management
   wPress: 0.04, wClutter: 0.15, maxOwnNear: 3, maxClutter: 0.6,
@@ -114,8 +114,10 @@ export const STYLES = {
   // pass close), while the collision checks and the long look-ahead stay as
   // strict as everyone else's. Fights when it has a shot.
   flexer: {
-    wHeat: -26, comfort: 5, wClear: 0.15, safety: 0.9, stormHold: false, wMove: 0.02, wOpen: 5,
-    longBeam: 14, deepBeam: 60, escapeTop: 8, wExposureAttack: 6, attackBias: 0.4, retreatBias: -1, pressureDelay: 4,
+    wHeat: -40, comfort: 3, wClear: 0.1, safety: 0.5, stormHold: false, wMove: 0.02, wOpen: 5, wSpace: 30, spaceDist: 70,
+    noLighten: true, horizon: 60, tail: 30, k1: [3, 8, 16, 28, 45], k2: [6, 14, 26], beam: 8, maxTracks: 120, emergencySamples: 300,
+    longTicks: 200, longBeam: 16, deepBeam: 100, escapeTop: 8,
+    wExposureAttack: 6, attackBias: 0.4, retreatBias: -1, pressureDelay: 4,
   },
   ghost: {
     wExposureAttack: 70, wExposureRetreat: 150, trickBonus: 0.25, wMove: 0.04, comfort: 13, wClear: 0.8,
@@ -126,7 +128,7 @@ export const STYLES = {
   defense: {
     attackBias: -0.6, retreatBias: 0.7, ambushBias: 0.6,
     standoff: 230, retreatDist: 320, wExposureAttack: 60, wExposureRetreat: 110,
-    pressureDelay: 1e9, fireThr: [0.4, 0.55, 0.7],
+    pressureDelay: 1e9, fireThr: [0.3, 0.42, 0.6],
     comfort: 14, wClear: 0.9, safety: 2, wOpen: 40,
     // thinks further ahead: longer look past the plan, and a plan must leave
     // several ways out of every ricochet still in flight
@@ -139,6 +141,12 @@ export const STYLES = {
 };
 
 const navCache = new WeakMap();
+const REPOS = [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1]];
+
+export function boxGoal(nav, b, cfg) {
+  const r = cfg.tankRadius + cfg.powerupPickupRadius - 4;
+  return { key: 'box' + b.id, field: nav.field([{ x: b.x, y: b.y }]), cost: (d) => 2 * d, extra: (x, y) => (Math.hypot(x - b.x, y - b.y) > r ? 80 : 0), pickup: { x: b.x, y: b.y, r } };
+}
 
 export class Agent {
   constructor(id, params = {}, seed = 1) {
@@ -274,27 +282,31 @@ export class Agent {
 
     // --- Storm hold ----------------------------------------------------
     let goal = this.tactics.goal;
+    // Shrinking zone: near or past its edge, head for the middle first.
+    const zone = world.zone;
+    let zoneSafe = 0;
+    if (zone) {
+      const m = world.maze;
+      if (this.zPrev && world.time > this.zPrev.t) this.zRate = Math.max(0, (this.zPrev.r - zone.r) / (world.time - this.zPrev.t));
+      this.zPrev = { r: zone.r, t: world.time };
+      const rf = Math.max(m.cell * 1.1, zone.r - (this.zRate || 0) * 3);
+      zoneSafe = Math.max(m.cell * 0.35, rf - Math.max(P.zoneMargin, m.cell * 0.6));
+      if (!this.zoneGoal || this.zoneGoal.nav !== this.nav || this.zoneGoal.x !== zone.x || this.zoneGoal.y !== zone.y) this.zoneGoal = { nav: this.nav, x: zone.x, y: zone.y, goal: { key: 'zone', field: this.nav.field([{ x: zone.x, y: zone.y }]), cost: (d) => d } };
+      if (Math.hypot(me.x - zone.x, me.y - zone.y) > zoneSafe - 30) goal = this.zoneGoal.goal;
+    }
     // Never park for long: a tank that has not moved for maxIdle ticks
     // without a shot lined up repositions to a nearby junction for a while
     // (standing still reads as frozen, and a still tank is easy to read).
     const mvd = this.lastPos ? Math.hypot(me.x - this.lastPos.x, me.y - this.lastPos.y) : 1;
     this.lastPos = { x: me.x, y: me.y };
     this.idle = mvd < 0.2 ? (this.idle || 0) + 1 : 0;
-    if (this.idle > P.maxIdle && !P.alwaysAmbush && !(this.aim && this.aim.score >= 0.3)) {
-      const m = world.maze, info = MazeInfo.of(m), D = m.cellDist(), mc = m.cellOf(me.x, me.y);
-      let c = mc;
-      for (let k = 0; k < 30; k++) { const cc = this.rng.int(m.nCells); if (D[mc][cc] >= 1 && D[mc][cc] <= 3 && info.degree[cc] >= 2) { c = cc; break; } }
-      const p = m.center(c);
-      this.nudge = { until: world.tick + 90, goal: { key: 'nudge', field: this.nav.field([p]), cost: (d) => d } };
+    if (this.idle > P.maxIdle && !P.alwaysAmbush && !(this.aim && this.aim.score >= 0.3) && !this.timing) {
+      this.nudge = this.reposition(world, me, opp, goal, zone ? { x: zone.x, y: zone.y, r: zoneSafe } : null);
       this.idle = 0;
     }
-    if (this.nudge && world.tick < this.nudge.until) goal = this.nudge.goal; else this.nudge = null;
-    // Shrinking zone: near or past its edge, head for the middle first.
-    const zone = world.zone;
-    if (zone && Math.hypot(me.x - zone.x, me.y - zone.y) > zone.r - P.zoneMargin - 25) {
-      if (!this.zoneGoal || world.tick - this.zoneGoal.t > 30) this.zoneGoal = { t: world.tick, goal: { key: 'zone', field: this.nav.field([{ x: zone.x, y: zone.y }]), cost: (d) => d } };
-      goal = this.zoneGoal.goal;
-    }
+    if (this.nudge && world.tick < this.nudge.until && Math.hypot(me.x - this.nudge.x, me.y - this.nudge.y) > 10) goal = this.nudge.goal; else this.nudge = null;
+    const box = this.nearBox(world, me, opp);
+    if (box && !this.hold) goal = box;
     // A storm is judged against the arena's normal density (10-shell or
     // 30-shell magazines fill the maze), holds are capped in time and
     // followed by a cooldown, so a tank never waits forever.
@@ -321,11 +333,12 @@ export class Agent {
       }
     } else this.gapPlan = null;
     this.timing = !!schedule;
-    if (P.stormHold && !schedule && world.tick >= (this.holdBlockedUntil || 0) && storm >= need) {
+    const outside = zone && Math.hypot(me.x - zone.x, me.y - zone.y) > zoneSafe;
+    if (P.stormHold && !schedule && !outside && this.tactics.mode !== 'hill' && world.tick >= (this.holdBlockedUntil || 0) && storm >= need) {
       if (!this.hold) this.holdStart = world.tick;
       if (world.tick - this.holdStart > P.holdMax) { this.hold = null; this.holdBlockedUntil = world.tick + P.holdCooldown; }
       else {
-        if (!this.hold || world.tick - this.hold.tick >= P.holdEvery) this.hold = this.holdSpot(world, me, opp, tracks);
+        if (!this.hold || world.tick - this.hold.tick >= P.holdEvery) this.hold = this.holdSpot(world, me, opp, tracks, zone ? { x: zone.x, y: zone.y, r: zoneSafe } : null);
         if (this.hold) goal = this.hold.goal;
       }
     } else this.hold = null;
@@ -333,7 +346,16 @@ export class Agent {
     // --- Aim search ----------------------------------------------------
     const spec = weaponSpec(cfg, me.weapon);
     let hyps = null;
-    if (opp) hyps = this.opp.hypotheses(world, opp, P.hypTicks, inferred, me);
+    if (opp) {
+      const hc = this.hypCache, n = P.hypTicks + 1;
+      if (hc && hc.id === opp.id && hc.tick === world.tick - 1 && !hc.shifted && hc.n === n) {
+        hyps = hc.hyps.map((h) => ({ ...h, xs: h.xs.subarray(1), ys: h.ys.subarray(1) }));
+        this.hypCache = { id: opp.id, tick: world.tick, n, hyps, shifted: true };
+      } else {
+        hyps = this.opp.hypotheses(world, opp, n, inferred, me);
+        this.hypCache = { id: opp.id, tick: world.tick, n, hyps, shifted: false };
+      }
+    }
     const selfPath = this.planner.path || { xs: [me.x], ys: [me.y], n: 0 };
     const covered = hyps ? this.coverage(world, hyps) : null;
     const shotCtx = { walls: world.walls, cfg, hyps: hyps || [], hypTicks: P.hypTicks, self: selfPath, maxT: P.aimMaxT, covered, bounds: { w: world.maze.width, h: world.maze.height } };
@@ -367,10 +389,10 @@ export class Agent {
       danger: this.weaponDanger(world, opp),
       // in a dense storm the exact dodge matters more than the long view
       schedule, wSched: P.wSched,
-      heat: P.wHeat ? this.heat : null, wHeat: P.wHeat * (tracks.length > 12 ? 0.35 : 1),
-      zone: zone ? { x: zone.x, y: zone.y, r: zone.r - P.zoneMargin, w: P.wZone } : null,
+      heat: P.wHeat ? this.heat : null, wHeat: P.wHeat * (tracks.length > 12 ? 0.35 : 1) * (this.tactics.mode === 'hill' && P.wHeat > 0 ? 0.4 : 1),
+      zone: zone ? { x: zone.x, y: zone.y, r: zoneSafe, w: P.wZone, field: this.zoneGoal.goal.field } : null,
       // keep some room from every other tank (rams, point-blank shots)
-      crowd: P.wSpace ? world.tanks.filter((t) => t.alive && t.id !== this.id && Math.abs(t.x - me.x) < 300 && Math.abs(t.y - me.y) < 300) : null,
+      crowd: P.wSpace && this.tactics.mode !== 'hill' ? world.tanks.filter((t) => t.alive && t.id !== this.id && Math.abs(t.x - me.x) < 300 && Math.abs(t.y - me.y) < 300) : null,
       hazards: world.mines.length ? world.mines.map((m) => ({ x: m.x, y: m.y, r: cfg.tankRadius + cfg.mineRadius + 3 })) : null,
     });
     this.planner.lastTick = world.tick;
@@ -381,6 +403,45 @@ export class Agent {
     if (opp && world.canFire(me)) out.fire = this.decideFire(world, me, opp, spec, shotCtx, plan, ammo);
     this.debug = { mode: this.hold ? 'hold' : this.timing ? 'timing' : this.tactics.mode, cost: plan.cost, coll: plan.coll, aim: this.aim, threats: tracks.length, pressure: this.tactics.pressure };
     return out;
+  }
+
+  reposition(world, me, opp, goal, zone) {
+    const m = world.maze, nav = this.nav, D = m.cellDist(), mc = m.cellOf(me.x, me.y), P = this.P;
+    const pocket = this.pocketCost(world), danger = this.weaponDanger(world, opp), off = m.cell * 0.28;
+    let best = null, bs = Infinity;
+    for (let c = 0; c < m.nCells; c++) {
+      if (D[mc][c] > 2) continue;
+      const p = m.center(c);
+      for (const [ox, oy] of REPOS) {
+        const x = p.x + ox * off, y = p.y + oy * off, n = nav.node(x, y);
+        if (!nav.pass[n] || Math.hypot(x - me.x, y - me.y) < m.cell * 0.5) continue;
+        if (zone && Math.hypot(x - zone.x, y - zone.y) > zone.r) continue;
+        let sc = (goal ? goal.cost(nav.at(goal.field, x, y)) : 0) + Math.abs(P.wHeat) * (this.heat ? this.heat[n] : 0) + P.wOpen * (1 - nav.open[n]) + this.rng.next() * 25;
+        if (pocket) sc += pocket(x, y);
+        if (danger) sc += danger(x, y);
+        if (opp && world.ammo(opp) > 0 && segmentClear(opp.x, opp.y, x, y, world.walls, 2.5)) sc += 0.5 * (this.tactics.wExposure ?? P.wExposureAttack);
+        if (sc < bs) { bs = sc; best = { x, y }; }
+      }
+    }
+    if (!best) return null;
+    return { x: best.x, y: best.y, until: world.tick + 75, goal: { key: 'nudge', field: nav.field([best]), cost: (d) => 1.5 * d } };
+  }
+
+  nearBox(world, me, opp) {
+    if (me.weapon || !world.powerups.length) return null;
+    const m = world.maze, cfg = world.cfg;
+    let nb = null, nd = m.cell * 1.4;
+    for (const b of world.powerups) {
+      const d = Math.hypot(b.x - me.x, b.y - me.y);
+      if (d >= nd || !segmentClear(me.x, me.y, b.x, b.y, world.walls, cfg.tankRadius * 0.7)) continue;
+      if (opp && Math.hypot(opp.x - b.x, opp.y - b.y) < d * 0.5) continue;
+      nd = d; nb = b;
+    }
+    if (!nb) return null;
+    if (!this.boxGoals || this.boxGoals.maze !== m) this.boxGoals = { maze: m, map: new Map() };
+    let g = this.boxGoals.map.get(nb.id);
+    if (!g) { g = boxGoal(this.nav, nb, cfg); this.boxGoals.map.set(nb.id, g); }
+    return g;
   }
 
   // Is last tick's planned path still free of every predicted hit, with
@@ -454,7 +515,7 @@ export class Agent {
   // projectiles will pass, plus a penalty for being in the opponent's sight.
   // The planner then waits there, dodging what still comes, and fires only
   // if a clean chance appears.
-  holdSpot(world, me, opp, tracks) {
+  holdSpot(world, me, opp, tracks, zone) {
     const P = this.P, nav = this.nav, res = nav.res, nx = nav.nx;
     const field = nav.field([{ x: me.x, y: me.y }], P.holdRadius + 40);
     // reuse the foresight heat map (where shells will pass, sooner = hotter)
@@ -465,6 +526,7 @@ export class Agent {
       const d = field[n];
       if (!(d <= P.holdRadius) || !nav.pass[n]) continue;
       const x = (n % nx + 0.5) * res, y = (((n / nx) | 0) + 0.5) * res;
+      if (zone && Math.hypot(x - zone.x, y - zone.y) > zone.r) continue;
       const c = m.cellOf(x, y);
       // never wait in a dead end or a pocket: a storm there has no way out
       const sc = heat[n] * 40 + d * 0.3 + 25 * (1 - nav.open[n]) + (info.pocketSize[c] ? 60 : 0) + (info.degree[c] === 1 ? 60 : 0);
@@ -577,7 +639,7 @@ export class Agent {
   // opponent can shoot: preserves escape routes.
   pocketCost(world) {
     const info = MazeInfo.of(world.maze), m = world.maze, w = this.P.wPocket;
-    if (this.tactics.mode === 'powerup' || !w) return null;
+    if (this.tactics.mode === 'powerup' || this.tactics.mode === 'hill' || !w) return null;
     const wd = this.P.wDeadEnd || 0;
     return (x, y) => { const c = m.cellOf(x, y); return w * info.trapValue(c) + (wd && info.degree[c] === 1 ? wd : 0); };
   }
@@ -590,6 +652,7 @@ export class Agent {
       if (world.teams && world.teams[t.id] === world.teams[me.id]) continue; // teammate
       let d = D[mc][m.cellOf(t.x, t.y)] * 1000 + Math.hypot(t.x - me.x, t.y - me.y);
       // Hunter: goes after the most dangerous tank (most kills) on the map
+      if (world.hill && Math.hypot(t.x - world.hill.x, t.y - world.hill.y) < world.hill.r + m.cell) d -= 1500;
       if (this.P.target === 'leader') d -= 2500 * (t.stats ? t.stats.kills : 0);
       // Vulture: preys on tanks that are low on shells or busy with someone else
       if (this.P.target === 'weak') {
@@ -705,6 +768,7 @@ export class Agent {
       thr = f >= 0.8 || ammo >= max - 1 && max <= 5 ? P.fireThr[0] : f >= 0.4 ? P.fireThr[1] : P.fireThr[2];
     }
     thr *= 1 - 0.35 * this.tactics.pressure;
+    if (Math.hypot(opp.x - me.x, opp.y - me.y) < 220 && segmentClear(me.x, me.y, opp.x, opp.y, world.walls, 2)) thr *= 0.8;
     if (spec.type !== 'bullet') thr *= urgency;
     return scoreShot(r) >= thr * 0.5 && r.p >= thr;
   }

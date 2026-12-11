@@ -47,7 +47,12 @@ const FOG = { near: 110, sight: 420, shells: 260 };
 // "Untouchable" (for fun): every AI plans with the full search and a 4 s
 // weaving look-ahead, whatever the frame budget says. (Wider safety margins
 // were tested and survived storms less: they close real gaps.)
-const UNTOUCHABLE = { maxTracks: 200, emergencySamples: 500, beam: 10, reactTicks: 0, noLighten: true, longTicks: 240, foresee: 240, longBeam: 20, deepBeam: 150, escapeTop: 10, stormCount: 3, wExposureAttack: 45, fireThr: [0.35, 0.5, 0.65], wSpace: 90, spaceDist: 140 };
+const UNTOUCHABLE = {
+  maxTracks: 200, emergencySamples: 500, beam: 10, reactTicks: 0, noLighten: true, horizon: 60, tail: 30, k1: [3, 8, 16, 28, 45], k2: [6, 14, 26],
+  longTicks: 240, foresee: 240, longBeam: 20, deepBeam: 150, escapeTop: 10, stormCount: 3,
+  wHeat: 35, comfort: 12, wClear: 0.8, pressShots: false, maxOwnNear: 1, wExposureAttack: 70, standoff: 200,
+  fireThr: [0.45, 0.6, 0.75], wSpace: 120, spaceDist: 170,
+};
 export const MOD_NAMES = { frenzy: 'Bullet frenzy', fast: 'Very fast shells', momentum: 'Momentum', turbo: 'Turbo tanks', longlife: 'Long-life shells', big: 'Big shells', rain: 'Power-up rain', tiny: 'Tiny shells', slowmo: 'Heavy shells', swarm: 'Swarm' };
 // Rules the page's custom sliders may set.
 export const CUSTOM_KEYS = ['bulletSpeed', 'maxBullets', 'fireCooldown', 'bulletLife', 'tankSpeed', 'tankTurnRate'];
@@ -141,7 +146,7 @@ export class Match {
       if (i < this.humans) { this.bots.push(null); continue; }
       const s = hashSeed(this.seed, this.round, i);
       const st = this.styles[i] || 'balanced';
-      const params = { reactTicks: this.diff.delay, ...(this.n >= 4 || this.lowEnd ? LIGHT : {}), ...(STYLES[st] || {}), ...(this.flex ? STYLES.flex : {}), ...(this.untouchable ? UNTOUCHABLE : {}) };
+      const params = { reactTicks: this.diff.delay, ...(this.n >= 6 || this.lowEnd ? LIGHT : {}), ...(STYLES[st] || {}), ...(this.flex ? STYLES.flex : {}), ...(this.untouchable ? UNTOUCHABLE : {}) };
       this.bots.push(this.diff.brain === 'legacy' ? new LegacyBot(i, { seed: s }) : new Agent(i, params, s));
       if (this.diff.brain !== 'legacy') this.botSpecs.push({ i, params, seed: s });
     }

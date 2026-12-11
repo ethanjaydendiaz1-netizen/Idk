@@ -10,17 +10,30 @@ import { advanceBouncing } from '../../sim/geometry.js';
 // Projectile paths do not depend on who is looking, so all agents share one
 // rollout per projectile per tick (a big saving with many tanks and shells).
 const cache = new WeakMap();
+const SPARE = 60;
 function rollout(world, p, ticks) {
-  let c = cache.get(world);
-  if (!c || c.tick !== world.tick) { c = { tick: world.tick, map: new Map() }; cache.set(world, c); }
-  const hit = c.map.get(p.id);
-  if (hit && hit.ticks >= ticks) return hit;
-  const cfg = world.cfg, dt = cfg.dt, walls = world.walls;
-  const xs = new Float32Array(ticks + 1), ys = new Float32Array(ticks + 1);
+  let c = cache.get(world.walls);
+  if (!c) { c = { map: new Map(), pruned: world.tick }; cache.set(world.walls, c); }
+  const cfg = world.cfg, now = world.tick;
+  const e = p.id !== undefined && p.id >= 0 ? c.map.get(p.id) : null;
+  if (e && e.cfg === cfg) {
+    const off = now - e.tick0;
+    const steered = p.kind === 'missile' || p.kind === 'rc';
+    if (off === 0 && e.ticks >= ticks) return e;
+    if (off > 0 && !steered && (e.ticks - off >= ticks || e.end < e.ticks)) {
+      return { xs: e.xs.subarray(off), ys: e.ys.subarray(off), end: e.end - off, firstBounce: e.firstBounce - off, ticks: e.ticks - off };
+    }
+  }
+  if (now - c.pruned > 120) {
+    c.pruned = now;
+    for (const [id, v] of c.map) if (now - v.tick0 > SPARE * 2 || v.tick0 > now) c.map.delete(id);
+  }
+  const dt = cfg.dt, walls = world.walls, n = ticks + (p.kind === 'missile' || p.kind === 'rc' ? 0 : SPARE);
+  const xs = new Float32Array(n + 1), ys = new Float32Array(n + 1);
   const q = { x: p.x, y: p.y, vx: p.vx, vy: p.vy, r: p.r, age: p.age, kind: p.kind, target: p.target };
   xs[0] = q.x; ys[0] = q.y;
-  let end = ticks, firstBounce = p.bounces > 0 ? 0 : Infinity;
-  for (let k = 1; k <= ticks; k++) {
+  let end = n, firstBounce = p.bounces > 0 ? 0 : Infinity;
+  for (let k = 1; k <= n; k++) {
     q.age += dt;
     if (q.age >= p.life) { end = k - 1; break; }
     if (q.kind === 'missile' && q.age >= cfg.homingDelay) world.steerMissile(q, dt);
@@ -28,7 +41,7 @@ function rollout(world, p, ticks) {
     if (b > 0 && firstBounce === Infinity) firstBounce = k;
     xs[k] = q.x; ys[k] = q.y;
   }
-  const r = { xs, ys, end, firstBounce, ticks };
+  const r = { xs, ys, end, firstBounce, ticks: n, tick0: now, cfg };
   if (p.id !== undefined && p.id >= 0) c.map.set(p.id, r);
   return r;
 }

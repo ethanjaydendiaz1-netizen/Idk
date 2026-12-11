@@ -113,10 +113,14 @@ export class Planner {
     // hazards we already stand in are ignored (every plan would "collide")
     this.hazards = ctx.hazards ? ctx.hazards.filter((h) => (me.x - h.x) ** 2 + (me.y - h.y) ** 2 >= h.r * h.r) : null;
     // Nothing to dodge → a coarser set of timings is enough.
-    const K1 = tracks.length || (this.hazards && this.hazards.length) ? this.K1 : this.P.k1Calm;
+    this.cull(me, tracks);
+    const pick = this.pick = ctx.goal && ctx.goal.pickup;
+    if (!this.pg) this.pg = new Float64Array(CONTROLS.length);
+    let near = this.hazards && this.hazards.length > 0;
+    for (let k = 1; k <= this.H2 && !near; k++) if (this.active[k].length) near = true;
+    const K1 = near ? this.K1 : this.P.k1Calm;
     let maxK1 = 0;
     for (const k of this.K1) if (k > maxK1) maxK1 = k;
-    this.cull(me, tracks);
 
     // 1. First-segment prefixes.
     for (let i = 0; i < CONTROLS.length; i++) {
@@ -124,8 +128,10 @@ export class Planner {
       const px = this.px[i], py = this.py[i], pa = this.pa[i], pc = this.pc[i], pm = this.pm[i], pv = this.pv[i];
       px[0] = s.x; py[0] = s.y; pa[0] = s.a; pv[0] = s.v; pc[0] = 0; pm[0] = 0;
       this.pk[i][0] = -1;
+      this.pg[i] = Infinity;
       for (let k = 1; k <= maxK1; k++) {
         if (k > frozen) this.step(s, CONTROLS[i], walls);
+        if (pick && this.pg[i] === Infinity && (s.x - pick.x) ** 2 + (s.y - pick.y) ** 2 < pick.r * pick.r) this.pg[i] = k;
         px[k] = s.x; py[k] = s.y; pa[k] = s.a; pv[k] = s.v;
         pm[k] = pm[k - 1] + (CONTROLS[i][0] !== 0 && k > frozen ? 1 : 0);
         if (this.pk[i][0] >= 0) { pc[k] = pc[k - 1]; continue; }
@@ -278,10 +284,13 @@ export class Planner {
     let cost = this.pc[i1][kStart];
     let moving = this.pm[i1][kStart];
     let coll = this.pk[i1][0] >= 0 && this.pk[i1][0] <= kStart ? this.pk[i1][0] : -1;
+    const pick = this.pick;
+    this.gotAt = pick && this.pg[i1] <= kStart ? this.pg[i1] : Infinity;
     if (coll < 0) {
       for (let k = kStart + 1; k <= H; k++) {
         const ctrl = tailCtrls ? tailCtrls(k) : CONTROLS[i2];
         if (k > frozen) this.step(s, ctrl, walls);
+        if (pick && this.gotAt === Infinity && (s.x - pick.x) ** 2 + (s.y - pick.y) ** 2 < pick.r * pick.r) this.gotAt = k;
         if (ctrl[0] !== 0 && k > frozen) moving++;
         if (this.isCheckpoint[k]) { const t = this.trace[k]; t.x = s.x; t.y = s.y; t.a = s.a; }
         const c = this.costAt(s.x, s.y, k);
@@ -410,7 +419,7 @@ export class Planner {
     let c = 0;
     // gap timing: be where the space-time schedule says, when it says
     if (ctx.schedule && k) { const q = ctx.schedule(k); c += ctx.wSched * Math.hypot(s.x - q[0], s.y - q[1]); }
-    if (ctx.goal) c += ctx.wGoal * ctx.goal.cost(ctx.nav.at(ctx.goal.field, s.x, s.y));
+    if (ctx.goal && !(ctx.goal.pickup && k >= this.gotAt)) { c += ctx.wGoal * ctx.goal.cost(ctx.nav.at(ctx.goal.field, s.x, s.y)); if (ctx.goal.extra) c += ctx.wGoal * ctx.goal.extra(s.x, s.y); }
     if (ctx.aim !== null && ctx.aim !== undefined) c += ctx.wAim * Math.abs(angleWrap(s.a - ctx.aim));
     if (ctx.exposure) {
       const e = ctx.exposure;
@@ -426,7 +435,7 @@ export class Planner {
     if (ctx.pocket) c += ctx.pocket(s.x, s.y);
     if (ctx.danger) c += ctx.danger(s.x, s.y);
     if (ctx.heat) { const h = ctx.heat[ctx.nav.node(s.x, s.y)]; c += ctx.wHeat * (ctx.wHeat < 0 ? Math.min(h, 2.5) : h); }
-    if (ctx.zone) { const z = ctx.zone, d = Math.hypot(s.x - z.x, s.y - z.y) - z.r; if (d > 0) c += z.w * d * d + 200; }
+    if (ctx.zone) { const z = ctx.zone, d = Math.hypot(s.x - z.x, s.y - z.y) - z.r; if (d > 0) c += 1500 + z.w * 8 * ctx.nav.at(z.field, s.x, s.y); }
     if (ctx.crowd) {
       const D = P.spaceDist;
       for (const t of ctx.crowd) { const d = Math.hypot(s.x - t.x, s.y - t.y); if (d < D) c += P.wSpace * (1 - d / D) * (1 - d / D) * 4; }

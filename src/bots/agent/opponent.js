@@ -171,7 +171,7 @@ export class OpponentModel {
     if (me) {
       const D = m.cellDist(), d = D[m.cellOf(me.x, me.y)][m.cellOf(t.x, t.y)];
       const p = this.profile.get(t.id) || { lastD: d, approach: 0 };
-      if (world.tick % 30 === 0) { p.approach = 0.8 * p.approach + 0.2 * Math.sign(p.lastD - d); p.lastD = d; }
+      if (world.tick - (p.t || 0) >= 30) { p.approach = 0.8 * p.approach + 0.2 * Math.sign(p.lastD - d); p.lastD = d; p.t = world.tick; }
       this.profile.set(t.id, p);
     }
     return out;
