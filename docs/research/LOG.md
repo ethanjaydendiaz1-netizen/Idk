@@ -305,3 +305,10 @@ Also: one shared exit hook for engine processes. A league keeps several engines 
 **A bug the browser tests caught.** The first version put an inline `style` attribute on the injected SVG. The page's Content Security Policy refused it, and `e2e` and `e2e-proposals` failed on the console error. It was removed; the wrapper's class positions it.
 
 **Checks.** Typecheck clean. Full `npx vitest run --no-file-parallelism`: 370 passed, 5 skipped, 0 failed (31 files). `e2e`, `e2e-proposals` and `e2e-play` passed. Not checked: Firefox and Safari rendering of the lighting filters.
+
+## 2026-12-11: fair play (round 5)
+
+- Method: per-move engine match, hard-position match, centipawn loss, think-time evenness and time/difficulty correlation, page blur; binomial z with design effect 2 against a rating-band baseline; human review only. This is a statistical screen, not a copy of any commercial system (those are not public), and not proof.
+- Synthetic results (tests/fairplay.test.ts, simulated players only): honest 0/200 flagged; one-third engine use 20/20 flagged at 40 games; full engine use all flagged; automation reports flag at once; too few moves never opens a case. No real-player rates exist yet.
+- End to end (tests/fairplay-api.test.ts): a real 30-ply rated game, analysed by the real command with the student engine at 3000/300 nodes, opened a case; closing repaid 25 points and 1 rating change once (idempotent on repeat).
+- Limits: a web page cannot detect an engine on another device; page reports can be forged, so they only count against their sender. Firefox and Safari rendering of the new piece filters was not checked.

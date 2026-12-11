@@ -8,6 +8,7 @@ import { Analyse } from './analyse.tsx';
 import { Rewards } from './rewards.tsx';
 import { Play } from './play.tsx';
 import { Reviewers } from './reviewers.tsx';
+import { FairPlayReview } from './fairplay-admin.tsx';
 import { Contribute, ContributionBar } from './contribute.tsx';
 import { EngineDetail, Engines } from './engines.tsx';
 import { ExperimentDetail, Experiments, ExperimentTable, type Experiment } from './experiments.tsx';
@@ -83,6 +84,7 @@ function Settings({ session, refresh }: { session: Session; refresh: () => void 
         : <form onSubmit={signIn} className="form narrow"><Field label="Administrator secret" wide><input type="password" autoComplete="current-password" required value={secret} onChange={e => setSecret(e.target.value)} /></Field><button className="primary">Sign in</button></form>}
       {error && <p className="notice bad" role="alert">{error}</p>}
       <Reviewers admin={session.admin} />
+      {session.admin && <FairPlayReview />}
       <h2>This server</h2>
       <Loaded q={health}>{h => <dl className="facts"><dt>Status</dt><dd>{h.status}</dd><dt>Release</dt><dd>{h.release}</dd><dt>Database schema</dt><dd>{h.schemaVersion}</dd></dl>}</Loaded>
     </>

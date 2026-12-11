@@ -42,7 +42,7 @@ describe('engines/catalog.json', () => {
     it.skipIf(!existsSync(file))(`${e.id}: the file in native/ is the pinned one`, () => {
       expect(statSync(file).size).toBe(e.binary.sizeBytes);
       expect(sha(readFileSync(file))).toBe(e.binary.sha256);
-    });
+    }, 60_000); // hashing a 100 MB binary can pass five seconds when the whole suite runs
   }
 });
 

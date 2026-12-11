@@ -231,6 +231,12 @@ A rated game can also carry points: 10, 25, 50 or 100. The pot is twice the stak
 
 Matchmaking is fair by rating. **Find a fair opponent** joins the open rated game with the same mode, clock and stake whose host is closest to your rating, within 600 and within the host's own limit. If there is none, it opens one that accepts players within 200 of you. When you create a game yourself, you can limit opponents to within 100, 200, 300 or 500 points. The lobby shows each host's rating and title, and what you would win or lose against them. The rating list on the Play page shows the top 50. It is settled once per game on the server, which checked every move. Points and both ratings change in the same database transaction, at most once per game. Stakes move points between players, so they never count toward rank. Games against the computer carry no points: they are played in your browser, and the server cannot tell who made the moves. The 3D board on the Play page is still there for anyone who owns the 3D table, but no 3D models are planned.
 
+### Fair play
+
+During a rated game the site's own engines are switched off in every tab of that browser. The server records its own think time for each move, and the page reports focus changes, synthetic input and page tampering. Those reports are only claims, so they can count only against the player who sent them. After games end, the owner runs `ucrn-train fairplay`. It compares each player's engine-match rate, hard-position matches, centipawn loss and time patterns with players of a similar rating, and opens cases for a person to review. Only that person can close an account. Closing returns the points and rating the account took from its opponents. A web page cannot see an engine running on another device. Detection rates have only been measured on simulated players. See OWNER_GUIDE.md, "Fair play".
+
+Each player can wear one piece finish on White and a different one on Black (Rewards → Piece finishes → White pieces / Black pieces). In an online game your opponent sees the finish you wear for the colour you play. Each seat is labelled White or Black, and a banner says who moves first.
+
 ### Titles, features and sculpted pieces
 
 Points can also buy perks that are not looks.

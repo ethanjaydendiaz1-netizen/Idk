@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { DEFAULT_EQUIPPED, EARNED_BADGES, priceAt, RANKS, SHOP, unlockText, type Equipped, type ShopItem } from '../shared/rewards.ts';
 import { pieceSetOf } from '../shared/piece-sets.ts';
-import { createKey, forgetKey, rewardKey, setEquipped, useCosmetics, useKey } from './cosmetics.ts';
+import { createKey, finishOf, forgetKey, rewardKey, setEquipped, useCosmetics, useKey } from './cosmetics.ts';
 import { api, Board, Field, when } from './lib.tsx';
 
 interface Me {
@@ -9,6 +9,7 @@ interface Me {
   lifetime: number; rank: { id: string; name: string; discount: number }; next: { id: string; name: string; at: number } | null;
   proposals: { id: string; title: string; status: string; updatedAt: number }[];
   rating: { value: number; games: number; peak: number; provisional: boolean };
+  fairPlay?: 'ok' | 'closed';
 }
 interface History { items: { gameId: string; variant: string; color: string; opponent: string | null; opponentRating: number; score: number; before: number; after: number; points: number; at: number }[] }
 interface Catalog { earning: { perResult: number; perDayCap: number; patchPassed: number; upstreamAccepted: number } }
@@ -19,7 +20,7 @@ const KIND_TITLE: Record<ShopItem['kind'], string> = { feature: 'Features', titl
 const KIND_NOTE: Partial<Record<ShopItem['kind'], string>> = {
   feature: 'Things the site does for you once you own them.',
   title: 'Worn next to your name in online games and on the rating list. One at a time. Some are earned by your rating or your contributions, never sold.',
-  finish: 'A finish recolours whichever piece set you use. One at a time; strongest on drawn sets.',
+  finish: 'A finish recolours whichever piece set you use, strongest on drawn sets. Wear one on both sides, or a different one for White and for Black: in online games your opponent sees the style of the side you play. Cheaper finishes change the colour; dearer ones add a material: mirror polish, cut-gem facets, pearl, glass, glaze, or carved wood, veined marble and cast metal.',
 };
 export const BADGE_NAMES: Record<string, string> = { contributor: 'Contributor', 'patch-author': 'Patch author', upstream: 'Upstream contributor', supporter: 'Supporter', royal: '♛ Royal patron' };
 
@@ -60,20 +61,30 @@ function KeyCard({ onChange }: { onChange: () => void }) {
   );
 }
 
-function Item({ item, me, onDone }: { item: ShopItem; me: Me; onDone: (m: Me) => void }) {
+type Side = 'both' | 'white' | 'black';
+const SIDE_NAME: Record<Side, string> = { both: 'both sides', white: 'White', black: 'Black' };
+/** The looks with `id` worn on one side (or both), the other side kept; stored as one finish when both sides match. */
+function wearFinish(e: Equipped, side: Side, id: string | null): Equipped {
+  const w = side === 'black' ? finishOf(e, 'white') : id, b = side === 'white' ? finishOf(e, 'black') : id;
+  return w === b ? { ...e, finish: w, finishWhite: null, finishBlack: null } : { ...e, finish: null, finishWhite: w, finishBlack: b };
+}
+
+function Item({ item, me, onDone, side = 'both' }: { item: ShopItem; me: Me; onDone: (m: Me) => void; side?: Side }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const owned = me.owned.includes(item.id), price = priceAt(item, me.lifetime);
   const e = me.equipped;
-  const on = e.board === item.id || e.pieces === item.id || e.finish === item.id || e.title === item.id || e.mods.includes(item.id);
+  const onWhite = finishOf(e, 'white') === item.id, onBlack = finishOf(e, 'black') === item.id;
+  const on = e.board === item.id || e.pieces === item.id || onWhite || onBlack || e.title === item.id || e.mods.includes(item.id);
+  const wornOn = onWhite && onBlack ? 'both sides' : onWhite ? 'White' : onBlack ? 'Black' : '';
   // A finish is shown on a drawn set, where it shows best, unless a drawn set is already worn.
   const preview: Equipped = item.kind === 'board' ? { ...e, board: item.id } : item.kind === 'pieces' ? { ...e, pieces: item.id }
-    : item.kind === 'finish' ? { ...e, finish: item.id, pieces: pieceSetOf(e.pieces) ? e.pieces : 'pieces-set-cburnett' }
+    : item.kind === 'finish' ? { ...wearFinish(e, side, item.id), pieces: pieceSetOf(e.pieces) ? e.pieces : 'pieces-set-cburnett' }
     : item.kind === 'mod' ? { ...e, mods: [...new Set([...e.mods, item.id])] } : e;
   async function act(fn: () => Promise<Me>) { setBusy(true); setError(''); try { onDone(await fn()); } catch (e) { setError((e as Error).message); } finally { setBusy(false); } }
   const toggle = () => {
     const next: Equipped = item.kind === 'board' ? { ...e, board: item.id } : item.kind === 'pieces' ? { ...e, pieces: item.id }
-      : item.kind === 'finish' ? { ...e, finish: on ? null : item.id }
+      : item.kind === 'finish' ? wearFinish(e, side, (side === 'white' ? onWhite : side === 'black' ? onBlack : onWhite && onBlack) ? null : item.id)
       : item.kind === 'title' ? { ...e, title: on ? null : item.id }
       : { ...e, mods: on ? e.mods.filter(m => m !== item.id) : [...e.mods, item.id] };
     return rewards<Me>('equip', next);
@@ -83,7 +94,7 @@ function Item({ item, me, onDone }: { item: ShopItem; me: Me; onDone: (m: Me) =>
       {item.kind === 'title' ? <p className="title-preview"><span className="player-title">{item.name}</span> Your name</p>
         : item.kind === 'feature' ? <p className="feature-icon" aria-hidden="true">{FEATURE_ICON[item.id] ?? '★'}</p>
         : item.kind !== 'badge' ? <Board fen={PREVIEW} looks={preview} /> : <p><span className="badge">{item.name}</span></p>}
-      <h4>{item.name} {owned && <small className="muted">· {on ? 'in use' : 'owned'}</small>}</h4>
+      <h4>{item.name} {owned && <small className="muted">· {on ? (item.kind === 'finish' ? `on ${wornOn}` : 'in use') : 'owned'}</small>}</h4>
       <p className="muted">{item.description}</p>
       <div className="actions">
         {!owned && item.unlock ? <p className="locked">🔒 {unlockText(item.unlock)}</p>
@@ -92,7 +103,8 @@ function Item({ item, me, onDone }: { item: ShopItem; me: Me; onDone: (m: Me) =>
           : item.kind === 'badge' ? null
           : item.kind === 'feature' ? <p className="muted">{FEATURE_WHERE[item.id] ?? 'Yours.'}</p>
           : item.kind === 'title' ? <button disabled={busy} onClick={() => act(toggle)}>{on ? 'Take off' : 'Wear'}</button>
-          : item.kind === 'mod' || item.kind === 'finish' ? <button disabled={busy} onClick={() => act(toggle)}>{on ? 'Turn off' : 'Turn on'}</button>
+          : item.kind === 'finish' ? <button disabled={busy} onClick={() => act(toggle)}>{(side === 'white' ? onWhite : side === 'black' ? onBlack : onWhite && onBlack) ? `Take off ${SIDE_NAME[side]}` : `Wear on ${SIDE_NAME[side]}`}</button>
+          : item.kind === 'mod' ? <button disabled={busy} onClick={() => act(toggle)}>{on ? 'Turn off' : 'Turn on'}</button>
           : <button disabled={busy || on} onClick={() => act(toggle)}>{on ? 'In use' : 'Use'}</button>}
       </div>
       {error && <p className="notice bad" role="alert">{error}</p>}
@@ -100,8 +112,49 @@ function Item({ item, me, onDone }: { item: ShopItem; me: Me; onDone: (m: Me) =>
   );
 }
 
-const FEATURE_ICON: Record<string, string> = { 'feature-designer': '🎨', 'feature-history': '📈', 'feature-gm-bot': '♚' };
-const FEATURE_WHERE: Record<string, string> = { 'feature-designer': 'Yours: pick colours under “Your rating and perks”.', 'feature-history': 'Yours: see it under “Your rating and perks”.', 'feature-gm-bot': 'Yours: choose “Grandmaster” as the computer’s level on the Play page.' };
+const FEATURE_ICON: Record<string, string> = { 'feature-designer': '🎨', 'feature-history': '📈', 'feature-gm-bot': '♚', 'feature-premove': '⏩', 'feature-openings': '📖', 'feature-accuracy': '🎯' };
+const FEATURE_WHERE: Record<string, string> = { 'feature-designer': 'Yours: pick colours under “Your rating and perks”.', 'feature-history': 'Yours: see it under “Your rating and perks”.',
+  'feature-gm-bot': 'Yours: choose “Grandmaster” as the computer’s level on the Play page.', 'feature-premove': 'Yours: in an online game, move while your opponent thinks.',
+  'feature-openings': 'Yours: see it under “Your rating and perks”.', 'feature-accuracy': 'Yours: see it under “Your rating and perks”.' };
+
+const keyed = <T,>(path: string) => api<T>(path, { method: 'POST', body: '{}', headers: { authorization: `Bearer ${rewardKey()}` } });
+
+interface Openings { games: number; white: { line: string; plies: number; games: number; score: number }[]; black: { line: string; plies: number; games: number; score: number }[] }
+/** Opening explorer: your rated openings by colour, as a tree of the first 2, 4 and 6 plies. */
+function OpeningExplorer() {
+  const [o, setO] = useState<Openings | null>(null);
+  const [error, setError] = useState('');
+  useEffect(() => { keyed<Openings>('/play/openings').then(setO, x => setError((x as Error).message)); }, []);
+  if (error) return <p className="notice bad" role="alert">{error}</p>;
+  if (!o) return <p className="muted">Loading your openings…</p>;
+  if (!o.games) return <p className="muted">No rated games of ordinary chess yet.</p>;
+  const Tree = ({ rows, side }: { rows: Openings['white']; side: string }) => <>
+    <h4>As {side}</h4>
+    {rows.length ? <table className="openings"><thead><tr><th>Moves</th><th>Games</th><th>Your score</th></tr></thead><tbody>
+      {rows.map(r => <tr key={r.line}><td style={{ paddingLeft: `${(r.plies / 2 - 1) * 1.2}rem` }}><code>{r.line}</code></td><td>{r.games}</td>
+        <td className={r.games >= 3 && r.score < 40 ? 'down' : r.games >= 3 && r.score > 60 ? 'up' : undefined}>{r.score}%</td></tr>)}
+    </tbody></table> : <p className="muted">None yet.</p>}</>;
+  return <div className="explorer"><p className="muted">From your last {o.games} rated games. Red: lines where you score under 40% over three games or more.</p>
+    <Tree rows={o.white} side="White" /><Tree rows={o.black} side="Black" /></div>;
+}
+
+interface Accuracy { waiting: number; items: { gameId: string; color: string; opponent: string | null; result: string; analysed: number; accuracy: number | null; acpl: number | null; inaccuracies: number; mistakes: number; blunders: number; worst: { ply: number; played: string; cpl: number }[]; at: number }[] }
+/** Accuracy report: each analysed rated game, with the worst moves. */
+function AccuracyReport() {
+  const [a, setA] = useState<Accuracy | null>(null);
+  const [error, setError] = useState('');
+  useEffect(() => { keyed<Accuracy>('/play/accuracy').then(setA, x => setError((x as Error).message)); }, []);
+  if (error) return <p className="notice bad" role="alert">{error}</p>;
+  if (!a) return <p className="muted">Loading your accuracy…</p>;
+  return <div className="accuracy">
+    {a.waiting > 0 && <p className="muted">{a.waiting} of your rated games are waiting to be analysed by the site’s engine.</p>}
+    {!a.items.length ? <p className="muted">No analysed games yet.</p> :
+      <table><thead><tr><th>Game</th><th>Accuracy</th><th>Centipawn loss</th><th>Inaccuracies / mistakes / blunders</th><th>Worst moves</th></tr></thead><tbody>
+        {a.items.map(g => <tr key={g.gameId}><td><a href={`#/play/${g.gameId}`}>{g.color} against {g.opponent ?? 'Anonymous'}</a> ({g.result})</td><td>{g.accuracy ?? '–'}%</td><td>{g.acpl ?? '–'}</td>
+          <td>{g.inaccuracies} / {g.mistakes} / {g.blunders}</td><td>{g.worst.map(w => `move ${Math.floor(w.ply / 2) + 1} ${w.played} (−${w.cpl})`).join(', ') || '—'}</td></tr>)}
+      </tbody></table>}
+  </div>;
+}
 
 /** Board designer: two colours of your own, over whichever board you use. */
 function Designer({ me, onDone }: { me: Me; onDone: (m: Me) => void }) {
@@ -163,6 +216,9 @@ function RatingCard({ me, onDone }: { me: Me; onDone: (m: Me) => void }) {
       {me.equipped.title && <p>Wearing the title <span className="player-title">{SHOP.find(i => i.id === me.equipped.title)?.name}</span></p>}
       {me.owned.includes('feature-designer') && <Designer me={me} onDone={onDone} />}
       {me.owned.includes('feature-history') && <><h3>Rating history</h3><RatingHistory /></>}
+      {me.owned.includes('feature-openings') && <><h3>Opening explorer</h3><OpeningExplorer /></>}
+      {me.owned.includes('feature-accuracy') && <><h3>Accuracy report</h3><AccuracyReport /></>}
+      {me.fairPlay === 'closed' && <p className="notice bad">This key was closed for fair play: it cannot play rated games, and what it won in rated games went back to its opponents.</p>}
     </section>
   );
 }
@@ -174,6 +230,8 @@ function ShopSection({ kind, me, onDone }: { kind: ShopItem['kind']; me: Me; onD
   const [cat, setCat] = useState(() => sessionStorage.getItem(`ucrn-shop-cat:${kind}`) ?? '');
   const pick = (c: string) => { sessionStorage.setItem(`ucrn-shop-cat:${kind}`, c); setCat(c); };
   const shown = items.filter(i => !cat || i.category === cat);
+  const [side, setSide] = useState<Side>('both');
+  const e = me.equipped, nameOf = (id: string | null) => (id ? SHOP.find(i => i.id === id)?.name ?? id : 'none');
   return (
     <div className="shop-section">
       <h3>{KIND_TITLE[kind]} <small className="muted">{items.length}</small></h3>
@@ -182,7 +240,12 @@ function ShopSection({ kind, me, onDone }: { kind: ShopItem['kind']; me: Me; onD
         <button aria-pressed={!cat} onClick={() => pick('')}>All</button>
         {cats.map(c => <button key={c} aria-pressed={cat === c} onClick={() => pick(c)}>{c} <small>{items.filter(i => i.category === c).length}</small></button>)}
       </div>}
-      <div className="shop">{shown.map(i => <Item key={i.id} item={i} me={me} onDone={onDone} />)}</div>
+      {kind === 'finish' && <>
+        <p>Your White pieces: <b>{nameOf(finishOf(e, 'white'))}</b> · your Black pieces: <b>{nameOf(finishOf(e, 'black'))}</b></p>
+        <div className="chips" role="group" aria-label="Which pieces">
+          {(['both', 'white', 'black'] as const).map(s => <button key={s} aria-pressed={side === s} onClick={() => setSide(s)}>{s === 'both' ? 'Both sides' : s === 'white' ? 'White pieces' : 'Black pieces'}</button>)}
+        </div></>}
+      <div className="shop">{shown.map(i => <Item key={i.id} item={i} me={me} onDone={onDone} side={kind === 'finish' ? side : 'both'} />)}</div>
     </div>
   );
 }

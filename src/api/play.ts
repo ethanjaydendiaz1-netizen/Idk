@@ -375,3 +375,29 @@ export async function sweep(env: Env) {
     env.DB.prepare("UPDATE play_games SET status='aborted', reason='abandoned', updated_at=? WHERE status='active' AND updated_at < ?").bind(now, now - IDLE_TTL_MS),
   ]);
 }
+
+/**
+ * The Opening explorer feature: the openings of your rated games, as White and as Black, by the first moves played: how often
+ * and how you scored. Lines are the first 2, 4 and 6 plies, so a repertoire can be read from the top down.
+ */
+export async function openings(req: Request, env: Env) {
+  const id = await authAccount(req, env);
+  const st = await state(env, id);
+  if (!st.owned.includes('feature-openings')) throw new ApiError(409, 'feature_locked', 'The opening explorer needs the Opening explorer feature from the shop.');
+  const rows = (await env.DB.prepare(`SELECT moves, result, white_account = ?1 white FROM play_games
+    WHERE rated=1 AND status='finished' AND variant='standard' AND (white_account=?1 OR black_account=?1) ORDER BY updated_at DESC LIMIT 1000`).bind(id).all<Row>()).results;
+  const out = { white: new Map<string, { games: number; score: number }>(), black: new Map<string, { games: number; score: number }>() };
+  for (const r of rows) {
+    const moves: string[] = JSON.parse(r.moves), side = r.white ? 'white' : 'black';
+    const score = r.result === '1/2-1/2' ? 0.5 : (r.result === '1-0') === !!r.white ? 1 : 0;
+    for (const n of [2, 4, 6]) {
+      if (moves.length < n) break;
+      const k = moves.slice(0, n).join(' ');
+      const e = out[side].get(k) ?? { games: 0, score: 0 };
+      e.games++; e.score += score; out[side].set(k, e);
+    }
+  }
+  const list = (m: Map<string, { games: number; score: number }>) => [...m].map(([line, e]) => ({ line, plies: line.split(' ').length, games: e.games, score: Math.round(e.score / e.games * 1000) / 10 }))
+    .sort((a, b) => a.line.localeCompare(b.line));
+  return json({ games: rows.length, white: list(out.white), black: list(out.black) });
+}

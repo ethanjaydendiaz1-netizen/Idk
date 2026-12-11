@@ -59,8 +59,8 @@ export async function analyseGame(engine: UciEngine, g: PendingGame, deep: Searc
     if (d.completion !== 'complete' || s.completion !== 'complete') throw new Error(`search ${d.completion}/${s.completion} at ply ${i} of ${g.id}`);
     const cp = scoreOf(d.rawLines);
     // A very short search can end before its first depth reports a score; then only its move is compared.
-    const scp = scoreOf(s.rawLines) ?? cp;
     if (cp === null) throw new Error(`no score at ply ${i} of ${g.id}`);
+    const scp = scoreOf(s.rawLines) ?? cp;
     evals.push({ best: d.bestMove, cp, shallowBest: s.bestMove, shallowCp: scp, legal: p.legal });
   }
   return { white: sideReport(g.moves, evals, times, signals, 'white', firstSide), black: sideReport(g.moves, evals, times, signals, 'black', firstSide), analysed: true };

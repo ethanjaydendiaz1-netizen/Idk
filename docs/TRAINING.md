@@ -110,6 +110,10 @@ Training is a new trust boundary: data and checkpoints may one day come from oth
 | Unknown executables | Engines run only from the pinned catalogue (hash and size), or the project's own student engine | Hash pinning is not sandboxing (see SECURITY_MODEL) |
 | Evaluation drift | Gate criteria are fixed in code and recorded with every decision; a candidate cannot change them | |
 
+## Fair-play analysis (`fairplay` command)
+
+`node dist/ucrn-train.mjs fairplay --server URL [--engine mini|catalog:<id>] [--deep nodes:200000|depth:N] [--shallow nodes:2000|depth:N] [--games 50] [--dry-run]` with `UCRN_ADMIN_SECRET` set. It signs in, fetches finished rated games that have no report, analyses them ten at a time and uploads the reports; lines starting `case open` on stderr name accounts that now need review. The last line on stdout is `{analysedGames, engine}`. See OWNER_GUIDE.md, "Fair play", for what is measured and how it is scored.
+
 ## Not built (honest list)
 
 - GPU training and GPU workers. The `train` stage is the interface a GPU backend would implement: read a manifest-checked dataset, write a validated checkpoint to the registry.

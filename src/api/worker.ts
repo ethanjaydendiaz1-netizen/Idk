@@ -24,6 +24,7 @@ const routes: [method: string, path: RegExp, admin: boolean, handler: Handler][]
   ['GET', /^\/play\/ratings$/, false, (r, env) => pl.ratings(r, env)],
   ['POST', /^\/play\/history$/, false, (r, env) => pl.history(r, env)],
   ['POST', /^\/play\/accuracy$/, false, (r, env) => fp.accuracy(r, env)],
+  ['POST', /^\/play\/openings$/, false, (r, env) => pl.openings(r, env)],
   // Fair play: the administrator's review queue, and the owner's analysis run (signed in with the administrator secret).
   ['GET', /^\/admin\/fairplay$/, true, (r, env, u) => fp.queue(r, env, u)],
   ['GET', /^\/admin\/fairplay\/pending$/, true, (r, env, u) => fp.pending(r, env, u)],
@@ -141,7 +142,10 @@ export default {
       if (!matches.length) throw new ApiError(404, 'not_found', 'No such endpoint.');
       const route = matches.find(r => r[0] === req.method);
       if (!route) throw new ApiError(405, 'method_not_allowed', 'That method is not supported here.', { allow: matches.map(r => r[0]).join(', ') });
-      if (route[2]) await requireAdmin(req, env);
+      // Reads need the administrator's cookie (SameSite=Strict, so no other site sends it); browsers send no Origin on a
+      // same-origin GET, so the Origin check guards only requests that change something.
+      if (route[2] && req.method === 'GET') { if (!(await isAdmin(req, env))) throw new ApiError(401, 'unauthorized', 'Sign in as administrator to do this.'); }
+      else if (route[2]) await requireAdmin(req, env);
       return await route[3](req, env, url, path.match(route[1])![1] ?? '');
     } catch (e) {
       if (e instanceof ApiError) {
