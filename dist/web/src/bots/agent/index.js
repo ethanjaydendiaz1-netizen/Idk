@@ -30,7 +30,7 @@ export const DEFAULT_PARAMS = Object.freeze({
   rcMaxCells: 6, mineSpacing: 2, wBlastDanger: 400,
   // storm hold: when many projectiles will sweep our area, stop advancing and
   // wait in the quietest reachable spot until a gap opens
-  reactTicks: 0,
+  reactTicks: 0, maxTracks: 20,
   stormHold: true, stormCount: 5, stormRadius: 160, stormTicks: 90, holdRadius: 150, holdEvery: 6,
 });
 
@@ -133,7 +133,13 @@ export class Agent {
     // Reaction-time handicap (difficulty levels): enemy projectiles younger than
     // reactTicks are not yet noticed. Our own shots are always known.
     const seen = P.reactTicks > 0 ? world.projectiles.filter((p) => p.owner === this.id || p.age * 60 >= P.reactTicks) : world.projectiles;
-    const tracks = filterNear(predictThreats(world, this.id, P.horizon + P.tail, seen), me.x, me.y, reach + 40);
+    let tracks = filterNear(predictThreats(world, this.id, P.horizon + P.tail, seen), me.x, me.y, reach + 40);
+    // Bullet floods: plan around the shells that come closest (bounded cost).
+    if (tracks.length > P.maxTracks) {
+      const md = new Map();
+      for (const t of tracks) { let m = Infinity; for (let k = Math.max(0, t.lethalFrom); k <= t.end; k += 3) m = Math.min(m, Math.hypot(t.xs[k] - me.x, t.ys[k] - me.y)); md.set(t, m); }
+      tracks = tracks.sort((a, b) => md.get(a) - md.get(b)).slice(0, P.maxTracks);
+    }
     this.lastTracks = tracks;
 
     // --- Tactics -------------------------------------------------------

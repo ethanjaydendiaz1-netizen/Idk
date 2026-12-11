@@ -17,6 +17,14 @@ export const DIFFICULTY = {
   insane: { label: 'Insane', brain: 'agent', delay: 0 },
 };
 
+// Chaos modifiers: rule changes that make every fight harder, for bots and you.
+export const MODS = {
+  frenzy: { maxBullets: 15, fireCooldown: 0.05 },
+  fast: { bulletSpeed: 190 },
+  longlife: { bulletLife: 15 },
+  big: { bulletRadius: 4.5 },
+  rain: { powerups: true, powerupFirstSpawn: [0.5, 1], powerupInterval: [1.5, 3], powerupMaxOnMap: 5 },
+};
 const SIZES = { 2: [8, 6], 3: [9, 6], 4: [10, 7], 5: [11, 7], 6: [12, 8] };
 export const MAX_WATCH = 6;
 const KIND = { bullet: 0, double: 0, pellet: 1, missile: 2, gatling: 3, frag: 4, shard: 5, rc: 6 };
@@ -28,7 +36,7 @@ const LIGHT = { horizon: 45, tail: 24, k1: [3, 10, 22, 36], k1Calm: [4, 16], hyp
 
 export class Match {
   // watch: every tank is a computer tank (AI vs AI free-for-all, 2–6 tanks)
-  constructor({ rules = 'modern', ais = 1, difficulty = 'hard', flex = false, seed = Date.now() % 1e9, watch = false, tanks = 4, styles = [] } = {}) {
+  constructor({ rules = 'modern', ais = 1, difficulty = 'hard', flex = false, seed = Date.now() % 1e9, watch = false, tanks = 4, styles = [], mods = [] } = {}) {
     const R = RULESETS[rules] || RULESETS.modern;
     this.rules = rules;
     this.watch = watch;
@@ -36,7 +44,9 @@ export class Match {
     this.diff = DIFFICULTY[difficulty] || DIFFICULTY.hard;
     this.flex = flex;
     this.styles = styles; // per tank: balanced | attack | defense
-    this.cfg = makeConfig({ ...R.cfg, roundTimeLimit: 120 });
+    const extra = Object.assign({}, ...mods.map((k) => MODS[k] || {}));
+    if (extra.powerups && R.cfg.powerups === false) extra.powerupTypes = RULESETS.modern.cfg.powerupTypes;
+    this.cfg = makeConfig({ ...R.cfg, ...extra, roundTimeLimit: 120 });
     this.seed = seed;
     this.round = 0;
     this.scores = new Array(this.n).fill(0);

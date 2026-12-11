@@ -60,6 +60,10 @@ function renderStyles() {
   $('styles').innerHTML = rows.join('');
   for (const sel of $('styles').querySelectorAll('select')) sel.addEventListener('change', () => { styles[+sel.dataset.i] = sel.value; save('styles', JSON.stringify(styles)); sel.nextElementSibling.textContent = MODES[sel.value][1]; });
 }
+for (const c of document.querySelectorAll('[data-mod]')) {
+  c.checked = load('mod.' + c.dataset.mod, '0') === '1';
+  c.addEventListener('change', () => save('mod.' + c.dataset.mod, c.checked ? '1' : '0'));
+}
 $('modePlay').addEventListener('click', () => setMode(false));
 $('modeWatch').addEventListener('click', () => setMode(true));
 $('tanks').addEventListener('change', () => { save('tanks', $('tanks').value); renderStyles(); });
@@ -128,7 +132,7 @@ function send(m) { if (S.host) S.host.send(m); }
 function start() {
   if (!S.host) S.host = makeHost();
   S.maze = null; S.snap = null;
-  const opts = { rules: $('rules').value, ais: +$('ais').value, difficulty: $('diff').value, flex: $('flex').checked, seed: (Math.random() * 1e9) | 0, watch: S.watch, tanks: +$('tanks').value, styles: styles.slice() };
+  const opts = { rules: $('rules').value, ais: +$('ais').value, difficulty: $('diff').value, flex: $('flex').checked, seed: (Math.random() * 1e9) | 0, watch: S.watch, tanks: +$('tanks').value, styles: styles.slice(), mods: [...document.querySelectorAll('[data-mod]:checked')].map((c) => c.dataset.mod) };
   send({ type: 'thoughts', on: S.thoughts });
   send({ type: 'speed', speed: S.watch ? +$('speed').value : 1 });
   send({ type: 'start', opts });
