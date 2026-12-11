@@ -12,7 +12,7 @@ import { GapPlanner } from './gaps.js';
 
 export const DEFAULT_PARAMS = Object.freeze({
   horizon: 60, tail: 30, k1: [3, 8, 16, 28, 45], k1Calm: [3, 12, 30],
-  comfort: 10, wClear: 0.6, safety: 0.5, wTail: 3000, wMove: 0.15, wSwitch: 3,
+  comfort: 10, wClear: 0.6, safety: 0.5, wTail: 3000, wMove: 0.02, wSwitch: 3,
   wOpen: 15, emergencySamples: 320, wEscape: 700, escapeTop: 6,
   refineAbove: 2000, beam: 10, k2: [6, 14, 26],
   tacticsEvery: 12, standoff: 130, retreatDist: 260, hysteresis: 1.2, powerupGain: 1.6,
@@ -26,8 +26,8 @@ export const DEFAULT_PARAMS = Object.freeze({
   rcMaxCells: 6, mineSpacing: 2, wBlastDanger: 400,
   reactTicks: 0, maxTracks: 64, calmSkip: true, squeeze: true, deepBeam: 40, deepSeg: 5, longTicks: 150, longBeam: 10, longSeg: 10,
   wSpace: 60, spaceDist: 115, zoneMargin: 30, wZone: 4,
-  gapTiming: true, gapCount: 6, gapEvery: 6, wSched: 2.5, replanEvery: 2, clearTicks: 15, wBump: 40, weaponPatience: 4, maxIdle: 35,
-  activity: 2.5, activityBase: 0.35, activityRamp: 25, activityFast: 3, wReverse: 40, activityDanger: 1, activityStorm: 2,
+  gapTiming: true, gapCount: 6, gapEvery: 6, wSched: 2.5, replanEvery: 2, clearTicks: 15, wBump: 40, weaponPatience: 4, maxIdle: 30,
+  activity: 0, activityBase: 0.35, activityRamp: 25, activityFast: 3, wReverse: 20, activityDanger: 1, activityStorm: 2,
   wPress: 0.04, wClutter: 0.15, maxOwnNear: 3, maxClutter: 0.6,
   pressShots: true, pressAmmo: 0.6, pressMinDist: 200, pressMin: 0.6,
   foresee: 150, wHeat: 18, heatEvery: 3, heatRadius: 340, heatStep: 3, heatTau: 45,
