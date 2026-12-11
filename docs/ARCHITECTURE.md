@@ -150,3 +150,14 @@ committed plan. This rules out contradictory commands.
 - **Shrinking zone:** the safe radius is predicted 3 s ahead with a cell-sized margin; outside it the cost follows the maze distance to the centre (a straight-line penalty trapped tanks against walls), and storm-hold and reposition spots are restricted to the safe circle.
 - **Walls:** scraping a wall costs 40 per tick, so it is used only when nothing else works (time touching walls fell from ~9% to ~4%; storm survival unchanged).
 - **Speed:** projectile rollouts are shared between ticks (shifted, exact), opponent hypotheses are recomputed every other tick, and calm planning uses the coarse timing set whenever no shell can reach the tank. Reduced planning applies from 6 tanks instead of 4.
+
+## Round 4 notes
+
+- Difficulty ladder (web/engine.js `DIFFICULTY`): every level uses the planning agent. Lower levels add reaction delay (`reactTicks` 26/15/6/0), aim error (`aimNoise`: the agent aims and judges shots off by a random angle) and a stricter trigger (`fireMul`). Untouchable is now a difficulty. Validated against human-proxy agents (a proxy, not real people): Rookie loses 2–20 to a skilled proxy, Normal is even, Hard wins 16–8, Insane 19–3; against a stronger proxy Insane wins 9–7 and Untouchable rounds last longest (51 s).
+- Device profiles (`DEVICES`): low (2 cores: lighter planning from 3 tanks, no helper threads, DPR 1, no particles), mid, high. Auto picks from `navigator.hardwareConcurrency`.
+- Personality traits: Sniper re-aims every frame and leads the target (`anticipate`); Vulture fires only in strike windows (target low on shells, turned away, frozen or busy); Ambusher picks a hidden cell that sees the target's route (`ambushSpot`); Defence plans deeper and counter-punches; Hunter remembers last sightings for 14 s; Balanced adapts to the opponent's chasing; Flexer dives into crossfire (`wHeat` −75) and switches to pure survival above 8 nearby shells.
+- Duels: every style re-aims every tick when only two tanks are alive.
+- Movement: the aim search now sticks with its current shot unless a new one is clearly better, and the aim cost has a small deadband. Turn-direction dithering fell about 63%.
+- Chaos: with any chaos modifier, AIs use `CHAOS_FIRE` (very low trigger, no own-shell cap). Frenzy and Swarm use the lowest cooldown (0.008 s).
+- Online (web/online.js): uses the page's `room` capability, presence only. Lobby presence holds name and queue state; the first queued peer (by peer label) hosts, opens a named room and runs the match; clients send inputs through presence and the host streams compact snapshots (about 1 KB) through presence at about 30 per second.
+- Recording: record mode can save every round and its top three highlights as separate videos, with a 3-2-1 countdown before each round, scoreboard and callouts drawn into the video, and an optional facecam. New highlight kinds: shell weaves, clutch wins, counterattacks.

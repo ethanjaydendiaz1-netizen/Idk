@@ -35,6 +35,7 @@ export class Tactics {
         if (me.weapon.type === 'shotgun' || me.weapon.type === 'gatling') att += 0.6;
       }
       if (oppAmmo === 0) att += 0.5;
+      if (P.adaptive && oppProfile) att += 0.6 * (0.4 - (oppProfile.pursue || 0));
       if (ammo === 0) att -= 0.8;
       if (me.shieldT > 1) att += 0.8;
       if (oppShielded) att -= 1.5;
@@ -44,8 +45,10 @@ export class Tactics {
       opts.push({ key: 'attack', u: att, src: [{ x: opp.x, y: opp.y }], cost: (d) => (d > standoff ? d - standoff : (P.tooCloseCost ?? 0.6) * (standoff - d)), wExp: P.wExposureAttack * (1 - 0.5 * pressure) });
 
       if ((chaser || P.alwaysAmbush) && ammo >= 3 && !info.pocketSize[myCell] && dCells >= 2 && !oppShielded) {
-        const u = 1.15 + ((oppProfile && oppProfile.pursue) || 0) * 0.5 - 0.8 * pressure + (P.ambushBias || 0);
-        opts.push({ key: 'ambush', u, src: [{ x: me.x, y: me.y }], cost: (d) => 0.5 * d, wExp: P.wExposureRetreat, ambush: true });
+        const pursue = (oppProfile && oppProfile.pursue) || 0;
+        const u = 1.15 + pursue * (P.adaptive ? 1.3 : 0.5) - 0.8 * pressure + (P.ambushBias || 0);
+        const spot = P.smartAmbush ? this.ambushSpot(world, me, opp, m, D, info) : null;
+        opts.push({ key: spot ? 'ambush' + spot.c : 'ambush', u, src: [spot || { x: me.x, y: me.y }], cost: (d) => (spot ? d : 0.5 * d), wExp: P.wExposureRetreat, ambush: !spot, mode: 'ambush' });
       }
 
       const ps = info.pocketSize[oppCell];
@@ -107,6 +110,28 @@ export class Tactics {
     this.ambush = !!best.ambush;
     if (!(best.ambush && this.goal && this.goal.key === 'ambush')) this.goal = { key: best.key, field: best.field || nav.field(best.src), cost: best.cost, extra: best.extra, pickup: best.pickup };
     this.wExposure = best.wExp;
+  }
+
+  ambushSpot(world, me, opp, m, D, info) {
+    const myCell = m.cellOf(me.x, me.y), oppCell = m.cellOf(opp.x, opp.y);
+    const route = m.path(oppCell, myCell);
+    if (route.length < 3) return null;
+    let best = null, bs = -Infinity;
+    for (let c = 0; c < m.nCells; c++) {
+      const dm = D[myCell][c];
+      if (dm > 3 || info.pocketSize[c] || D[oppCell][c] < 2) continue;
+      const p = m.center(c);
+      if (segmentClear(opp.x, opp.y, p.x, p.y, world.walls, 2.5)) continue;
+      let sees = 0;
+      for (let i = 1; i < route.length - 1; i++) {
+        const q = m.center(route[i]), dd = D[c][route[i]];
+        if (dd >= 1 && dd <= 4 && segmentClear(p.x, p.y, q.x, q.y, world.walls, 2.5)) { sees = 1 + (route.length - i) / route.length; break; }
+      }
+      if (!sees) continue;
+      const sc = 10 * sees - dm + (info.degree[c] >= 3 ? 1 : 0);
+      if (sc > bs) { bs = sc; best = { x: p.x, y: p.y, c }; }
+    }
+    return best;
   }
 
   escapeCells(m, info, D, myCell, oppCell) {

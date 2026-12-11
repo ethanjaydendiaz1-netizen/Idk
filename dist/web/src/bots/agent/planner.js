@@ -357,7 +357,7 @@ export class Planner {
     let c = 0;
     if (ctx.schedule && k) { const q = ctx.schedule(k); c += ctx.wSched * Math.hypot(s.x - q[0], s.y - q[1]); }
     if (ctx.goal && !(ctx.goal.pickup && k >= this.gotAt)) { c += ctx.wGoal * ctx.goal.cost(ctx.nav.at(ctx.goal.field, s.x, s.y)); if (ctx.goal.extra) c += ctx.wGoal * ctx.goal.extra(s.x, s.y); }
-    if (ctx.aim !== null && ctx.aim !== undefined) c += ctx.wAim * Math.abs(angleWrap(s.a - ctx.aim));
+    if (ctx.aim !== null && ctx.aim !== undefined) c += ctx.wAim * Math.max(0, Math.abs(angleWrap(s.a - ctx.aim)) - 0.045);
     if (ctx.exposure) {
       const e = ctx.exposure;
       const d = Math.hypot(s.x - e.x, s.y - e.y);

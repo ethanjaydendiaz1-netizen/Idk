@@ -11,8 +11,16 @@
 </head>
 <body>
 <header>
-  <h1>Ricochet tanks</h1>
-  <p>Play your blue tank against computer tanks that read every ricochet, or sit back and watch up to eight of them fight it out. One hit and you are out; your own shells bounce back.</p>
+  <div class="brand">
+    <h1>Ricochet tanks</h1>
+    <p>One hit and you are out, and your own shells bounce back.</p>
+  </div>
+  <nav class="tabs" role="tablist" aria-label="Game type">
+    <button type="button" role="tab" id="tabSolo" data-tab="solo" aria-selected="true">Play vs AI</button>
+    <button type="button" role="tab" id="tabLocal" data-tab="local" aria-selected="false">Local multiplayer</button>
+    <button type="button" role="tab" id="tabOnline" data-tab="online" aria-selected="false">Online</button>
+    <button type="button" role="tab" id="tabWatch" data-tab="watch" aria-selected="false">Watch AI vs AI</button>
+  </nav>
 </header>
 <main>
   <section class="stage">
@@ -48,12 +56,27 @@
     <div class="feed" id="feed" aria-live="polite"></div>
   </section>
   <aside>
-    <div class="card">
-      <h2>Match</h2>
-      <div class="seg" role="group" aria-label="Mode">
-        <button type="button" id="modePlay" aria-pressed="true">Play</button>
-        <button type="button" id="modeWatch" aria-pressed="false">Watch AI vs AI</button>
+    <div class="card online" id="onlineCard" hidden>
+      <h2>Online queue</h2>
+      <p class="note" id="onlineNote">Queue up and you are matched with other people who have this page open. The first player in the queue hosts the match with their own settings below.</p>
+      <div class="row">
+        <label class="field">Your name
+          <input type="text" id="nick" maxlength="16" autocomplete="nickname" spellcheck="false">
+        </label>
+        <label class="field">Players
+          <select id="want"><option value="2">2</option><option value="3">3</option><option value="4">4</option></select>
+        </label>
       </div>
+      <div class="row btns">
+        <button id="queueBtn" class="primary" type="button">Find a match</button>
+        <button id="leaveBtn" type="button" hidden>Leave match</button>
+      </div>
+      <p class="status" id="onlineStatus" aria-live="polite"></p>
+      <h3>In the lobby</h3>
+      <ul class="lobby" id="lobby"><li class="note">Connecting…</li></ul>
+    </div>
+    <div class="card" id="matchCard">
+      <h2 id="matchTitle">Match</h2>
       <div class="row">
         <label class="field">Rules
           <select id="rules"></select>
@@ -104,6 +127,7 @@
             <option value="normal">Normal</option>
             <option value="hard" selected>Hard</option>
             <option value="insane">Insane</option>
+            <option value="untouchable">Untouchable</option>
           </select>
         </label>
       </div>
@@ -112,9 +136,10 @@
       <label class="field" id="speedField" hidden>Speed
         <select id="speed"><option value="0.5">0.5× slow motion</option><option value="1" selected>1×</option><option value="2">2×</option><option value="4">4×</option></select>
       </label>
+      <details class="sect">
+      <summary>Chaos</summary>
       <fieldset class="mods">
-        <legend>Chaos</legend>
-        <label class="check"><input type="checkbox" data-mod="frenzy">Bullet frenzy: 30 shells each, almost no cooldown</label>
+        <label class="check"><input type="checkbox" data-mod="frenzy">Bullet frenzy: 40 shells each, lowest cooldown</label>
         <label class="check"><input type="checkbox" data-mod="fast">Very fast shells</label>
         <label class="check"><input type="checkbox" data-mod="momentum">Momentum: tanks accelerate and brake</label>
         <label class="check"><input type="checkbox" data-mod="turbo">Turbo tanks: faster driving and turning</label>
@@ -123,24 +148,43 @@
         <label class="check"><input type="checkbox" data-mod="rain">Power-up rain</label>
         <label class="check"><input type="checkbox" data-mod="tiny">Tiny shells</label>
         <label class="check"><input type="checkbox" data-mod="slowmo">Heavy shells: slow, big, 14 each</label>
-        <label class="check"><input type="checkbox" data-mod="swarm">Swarm: 40 tiny short-lived shells each</label>
+        <label class="check"><input type="checkbox" data-mod="swarm">Swarm: 50 tiny short-lived shells each, lowest cooldown</label>
         <label class="check roulette"><input type="checkbox" id="roulette">Chaos roulette: new random chaos every round</label>
       </fieldset>
-      <details class="custom">
+      </details>
+      <details class="sect custom">
         <summary>Custom rules</summary>
         <div id="custom"></div>
         <button type="button" id="customReset">Reset to arena defaults</button>
       </details>
-      <label class="check"><input type="checkbox" id="flex">Show-off dodging (lets shells pass closer)</label>
-      <label class="check"><input type="checkbox" id="thoughts">Show what the AI is thinking</label>
-      <label class="check"><input type="checkbox" id="slowmo">Slow motion on every kill</label>
-      <label class="check"><input type="checkbox" id="untouchable">Untouchable AIs (just for fun: maximum dodging)</label>
-      <label class="check"><input type="checkbox" id="lowend">Low-end device mode (lighter AI and drawing)</label>
-      <div class="row btns">
+      <details class="sect">
+        <summary>Options and performance</summary>
+        <label class="field">Device
+          <select id="device">
+            <option value="auto">Auto (detect)</option>
+            <option value="low">Low: 2-core laptops, older Macs</option>
+            <option value="mid">Mid range</option>
+            <option value="high">High end</option>
+          </select>
+        </label>
+        <p class="note" id="deviceNote"></p>
+        <label class="check"><input type="checkbox" id="flex">Show-off dodging (lets shells pass closer)</label>
+        <label class="check"><input type="checkbox" id="thoughts">Show what the AI is thinking</label>
+        <label class="check"><input type="checkbox" id="slowmo">Slow motion on every kill</label>
+      </details>
+      <p class="note" id="diffNote"></p>
+      <div class="row btns" id="matchBtns">
         <button id="start" class="primary" type="button">New match</button>
         <button id="pause" type="button" aria-pressed="false">Pause</button>
       </div>
       <button id="record" class="recbtn" type="button">Record mode: full screen, built for capture</button>
+      <label class="check"><input type="checkbox" id="autorec">Save every round and its best highlights as separate videos (3-2-1 countdown before each round)</label>
+      <label class="check"><input type="checkbox" id="facecam">Facecam in the corner (asks for camera access)</label>
+    </div>
+    <div class="card" id="recCard" hidden>
+      <h2>Recordings</h2>
+      <p class="note">Each file also downloads on its own. If your browser blocked a download, use the links.</p>
+      <ol class="hllist" id="recList"></ol>
     </div>
     <div class="card hl">
       <h2>Highlights</h2>

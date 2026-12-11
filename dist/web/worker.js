@@ -7,9 +7,10 @@ let last = 0, acc = 0, timer = 0, busy = false, slowUntil = 0;
 const DT = 1000 / 60;
 
 const pool = { ws: [], dead: false, round: null, seq: 0 };
+let poolMax = 3;
 function poolSize() {
   const cores = (self.navigator && navigator.hardwareConcurrency) || 2;
-  return Math.max(0, Math.min(4, cores - 1));
+  return Math.max(0, Math.min(poolMax, cores - 1));
 }
 function ensurePool() {
   if (pool.dead || pool.ws.length) return pool.ws.length > 0;
@@ -106,6 +107,8 @@ onmessage = (e) => {
   const m = e.data;
   if (m.type === 'start') {
     noPool = !!m.opts.noPool;
+    poolMax = m.opts.pool ?? 3;
+    if (!pool.ws.length) pool.dead = false;
     match = new Match(m.opts); paused = false; last = performance.now(); acc = 0; pool.round = null; slowUntil = 0;
     postMessage(match.snapshot(thoughts));
     if (!timer && !busy) loop();

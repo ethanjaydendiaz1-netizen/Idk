@@ -4,26 +4,26 @@ import { RULESETS } from './src/sim/rulesets.js';
 import { hashSeed, Rng } from './src/sim/rng.js';
 import { segmentClear } from './src/sim/geometry.js';
 import { MAP_STYLES } from './src/sim/maze.js';
-import { LegacyBot } from './src/bots/baselines.js';
 import { Agent, STYLES } from './src/bots/agent/index.js';
 
 export const DIFFICULTY = {
-  rookie: { label: 'Rookie', brain: 'legacy', delay: 6 },
-  normal: { label: 'Normal', brain: 'agent', delay: 8 },
-  hard: { label: 'Hard', brain: 'agent', delay: 2 },
-  insane: { label: 'Insane', brain: 'agent', delay: 0 },
+  rookie: { label: 'Rookie', delay: 26, p: { aimNoise: 0.16, fireMul: 1.5, gapTiming: false, stormHold: false, wHeat: 0, foresee: 60, longTicks: 60, maxIdle: 90, pressureDelay: 14 }, light: true },
+  normal: { label: 'Normal', delay: 15, p: { aimNoise: 0.08, fireMul: 1.25, foresee: 100, longTicks: 90, pressureDelay: 8 }, light: true },
+  hard: { label: 'Hard', delay: 6, p: { aimNoise: 0.03, fireMul: 1.08 } },
+  insane: { label: 'Insane', delay: 0, p: {} },
+  untouchable: { label: 'Untouchable', delay: 0, p: {}, untouchable: true },
 };
 
 export const GAME = { bulletSpeed: 175, maxBullets: 10, fireCooldown: 0.04, bulletLife: 7 };
 
 export const MODS = {
-  frenzy: { maxBullets: 30, fireCooldown: 0.015 },
+  frenzy: { maxBullets: 40, fireCooldown: 0.008 },
   fast: { bulletSpeed: 260 },
   momentum: { tankAccel: 170, tankBrake: 340 },
   turbo: { tankSpeed: 125, tankReverseSpeed: 95, tankTurnRate: 5.4 },
   tiny: { bulletRadius: 1.5 },
   slowmo: { bulletSpeed: 110, bulletRadius: 3.5, maxBullets: 14 },
-  swarm: { maxBullets: 40, bulletLife: 3, bulletRadius: 2, fireCooldown: 0.03 },
+  swarm: { maxBullets: 50, bulletLife: 3, bulletRadius: 2, fireCooldown: 0.008 },
   longlife: { bulletLife: 15 },
   big: { bulletRadius: 4.5 },
   rain: { powerups: true, powerupFirstSpawn: [0.5, 1], powerupInterval: [1.5, 3], powerupMaxOnMap: 5 },
@@ -46,10 +46,20 @@ export const CUSTOM_KEYS = ['bulletSpeed', 'maxBullets', 'fireCooldown', 'bullet
 const KIND = { bullet: 0, double: 0, pellet: 1, missile: 2, gatling: 3, frag: 4, shard: 5, rc: 6 };
 const BANNER_TICKS = 150;
 export const STYLE_NAMES = { balanced: 'Balanced', attack: 'Attack', defense: 'Defense', sniper: 'Sniper', trapper: 'Trapper', ambusher: 'Ambusher', collector: 'Collector', trickster: 'Trickster', hunter: 'Hunter', vulture: 'Vulture', ghost: 'Ghost', flexer: 'Flexer' };
+export const DEVICES = {
+  low: { label: 'Low (2 cores)', lightAt: 3, q0: 1, hi: 7, lo: 2.5, lighten: true, pool: 0, dpr: 1, fx: 0.4 },
+  mid: { label: 'Mid range', lightAt: 6, q0: 0, hi: 11, lo: 4.5, pool: 3, dpr: 1.5, fx: 0.8 },
+  high: { label: 'High end', lightAt: 99, q0: 0, hi: 15, lo: 6, pool: 6, dpr: 3, fx: 1 },
+};
+export function autoDevice(cores) { return cores <= 2 ? 'low' : cores <= 4 ? 'mid' : 'high'; }
+const CHAOS_FIRE = {
+  chaosFire: true, fireThr: [0.03, 0.06, 0.12], doubleThr: 0.07, gatlingThr: 0.05, shotgunThr: 0.2, fragThr: 0.2, minAimScore: 0.03,
+  maxOwnNear: 99, maxClutter: 9, wClutter: 0, wPress: 0.12, pressMin: 0.08, pressureDelay: 0, pressureRamp: 1, attackBias: 0.8, stormHold: false,
+};
 const LIGHT = { longTicks: 120, longBeam: 8, deepBeam: 30, horizon: 45, tail: 24, escapeTop: 4, k1: [3, 10, 22, 36], k1Calm: [4, 16], hypTicks: 120, aimEvery: 5, emergencySamples: 120, beam: 4, k2: [8, 20] };
 
 export class Match {
-  constructor({ rules = 'modern', ais = 1, humans = 1, difficulty = 'hard', flex = false, seed = Date.now() % 1e9, watch = false, tanks = 4, styles = [], mods = [], roulette = false, custom = {}, mode = 'classic', untouchable = false, lowEnd = false, map = 'classic' } = {}) {
+  constructor({ rules = 'modern', ais = 1, humans = 1, difficulty = 'hard', flex = false, seed = Date.now() % 1e9, watch = false, tanks = 4, styles = [], mods = [], roulette = false, custom = {}, mode = 'classic', untouchable = false, lowEnd = false, device = 'mid', map = 'classic', names = null } = {}) {
     const R = RULESETS[rules] || RULESETS.modern;
     this.rules = rules;
     this.watch = watch;
@@ -57,7 +67,8 @@ export class Match {
     this.n = watch ? Math.max(2, Math.min(MAX_WATCH, tanks)) : Math.max(2, Math.min(MAX_TANKS, this.humans + Math.max(0, ais | 0)));
     this.map = map === 'random' || map === 'cycle' || MAP_STYLES.includes(map) ? map : 'classic';
     this.view = -1;
-    this.diff = DIFFICULTY[difficulty] || DIFFICULTY.hard;
+    this.diff = DIFFICULTY[untouchable ? 'untouchable' : difficulty] || DIFFICULTY.hard;
+    untouchable = untouchable || !!this.diff.untouchable;
     this.flex = flex;
     this.styles = styles;
     this.R = R;
@@ -65,8 +76,10 @@ export class Match {
     if (this.mode === 'teams') this.teams = Array.from({ length: this.n }, (_, i) => i % 2);
     this.lives = new Array(this.n).fill(LIVES);
     this.untouchable = untouchable;
-    this.lowEnd = lowEnd;
-    if (lowEnd) this.quality = 3;
+    this.humanNames = Array.isArray(names) ? names.map((x) => String(x).slice(0, 16)) : null;
+    this.dev = DEVICES[lowEnd ? 'low' : device] || DEVICES.mid;
+    this.lightAt = this.dev.lightAt;
+    this.quality = this.dev.q0;
     this.userMods = mods;
     this.roulette = roulette;
     this.custom = {};
@@ -116,7 +129,7 @@ export class Match {
     this.lives.fill(LIVES);
     if (this.mode === 'lives') this.world.lives = this.lives; this.respawnAt = new Array(this.n).fill(-1);
     if (this.mode === 'zone') { const m = this.world.maze; this.world.zone = { x: m.width / 2, y: m.height / 2, r: Math.hypot(m.width, m.height) / 2 + 20, r0: Math.hypot(m.width, m.height) / 2 + 20 }; this.outside = new Array(this.n).fill(0); }
-    this.dodgeT = Array.from({ length: this.n }, () => []); this.lastHl = new Array(this.n).fill(-99); this.lastAnyHl = -99;
+    this.endBase = null; this.weave = Array.from({ length: this.n }, () => new Map()); this.lastNearT = new Array(this.n).fill(-9); this.clutch = new Array(this.n).fill(0); this.dodgeT = Array.from({ length: this.n }, () => []); this.lastHl = new Array(this.n).fill(-99); this.lastAnyHl = -99;
     this.streak = new Array(this.n).fill(0); this.lastKillT = new Array(this.n).fill(-9); this.roundKills = new Array(this.n).fill(0);
     this.meta = new Array(this.n).fill(null);
     this.lastHoldNote = new Array(this.n).fill(0);
@@ -126,11 +139,10 @@ export class Match {
       if (i < this.humans) { this.bots.push(null); continue; }
       const s = hashSeed(this.seed, this.round, i);
       const st = this.styles[i] || 'balanced';
-      const params = { reactTicks: this.diff.delay, ...(this.n >= 6 || this.lowEnd ? LIGHT : {}), ...(STYLES[st] || {}), ...(this.flex ? STYLES.flex : {}), ...(this.untouchable ? UNTOUCHABLE : {}) };
-      this.bots.push(this.diff.brain === 'legacy' ? new LegacyBot(i, { seed: s }) : new Agent(i, params, s));
-      if (this.diff.brain !== 'legacy') this.botSpecs.push({ i, params, seed: s });
+      const params = { reactTicks: this.diff.delay, ...(this.n >= this.lightAt || this.diff.light ? LIGHT : {}), ...(STYLES[st] || {}), ...(this.flex ? STYLES.flex : {}), ...this.diff.p, ...(this.untouchable ? UNTOUCHABLE : {}), ...(this.activeMods.length || this.roulette ? CHAOS_FIRE : {}), ...(this.dev.lighten ? { noLighten: false } : {}) };
+      this.bots.push(new Agent(i, params, s));
+      this.botSpecs.push({ i, params, seed: s });
     }
-    this.queues = this.bots.map(() => []);
     this.over = 0; this.under = 0;
     if (this.quality) for (const b of this.bots) if (b && b.setQuality) b.setQuality(this.quality);
     this.near = new Array(this.n).fill(0);
@@ -168,15 +180,13 @@ export class Match {
     for (let i = 0; i < this.n; i++) {
       if (i < this.humans) { acts.push(inputs[i] || {}); continue; }
       if (!w.tanks[i].alive) { acts.push({}); continue; }
-      const a = (remote && remote[i]) || (remote && this.diff.brain !== 'legacy' ? {} : this.bots[i].act(w)) || {};
-      const q = this.queues[i];
-      q.push(a);
-      const delay = this.diff.brain === 'legacy' ? this.diff.delay : 0;
-      acts.push(q.length > delay ? q.shift() : {});
+      const a = (remote && remote[i]) || (remote ? {} : this.bots[i].act(w)) || {};
+      acts.push(a);
     }
     this.adapt(remote ? remoteMs : performance.now() - t0);
     w.step(acts);
     this.events(w);
+    this.weaveStep(w);
     this.overtime(w);
     this.hillStep(w);
     this.zoneStep(w);
@@ -252,13 +262,13 @@ export class Match {
   }
 
   adapt(ms) {
-    if (this.lowEnd) { this.quality = 3; return; }
+    const { hi, lo, q0 } = this.dev;
     this.ema = this.ema === undefined ? ms : this.ema * 0.95 + ms * 0.05;
     let q = this.quality || 0;
-    if (this.ema > 11 && q < 3 && ++this.over > 60) { q++; this.over = 0; }
-    else if (this.ema < 4.5 && q > 0 && ++this.under > 300) { q--; this.under = 0; }
-    if (this.ema <= 11) this.over = 0;
-    if (this.ema >= 4.5) this.under = 0;
+    if (this.ema > hi && q < 3 && ++this.over > 60) { q++; this.over = 0; }
+    else if (this.ema < lo && q > q0 && ++this.under > 300) { q--; this.under = 0; }
+    if (this.ema <= hi) this.over = 0;
+    if (this.ema >= lo) this.under = 0;
     if (q !== (this.quality || 0)) { this.quality = q; for (const b of this.bots) if (b && b.setQuality) b.setQuality(q); this.note(q ? 'Busy arena: AIs think lighter to stay smooth' : 'AIs back to full thinking', -1); }
   }
 
@@ -329,11 +339,33 @@ export class Match {
     }
   }
 
-  highlight(who, label, w, minor = false) {
+  highlight(who, label, w, minor = false, score = minor ? 1 : 3, span = 4.5) {
     if (w.time - this.lastHl[who] < (minor ? 10 : 3)) return;
     if (w.time - (this.lastAnyHl ?? -99) < (minor ? 15 : 1.5)) return;
     this.lastHl[who] = w.time; this.lastAnyHl = w.time;
-    this.fx.push({ type: 'hl', who, label, name: this.name(who) });
+    this.fx.push({ type: 'hl', who, label, name: this.name(who), score, span, round: this.round });
+  }
+
+  weaveStep(w) {
+    if (w.tick % 3) return;
+    const R = w.cfg.tankRadius;
+    for (let i = 0; i < this.n; i++) {
+      const t = w.tanks[i], m = this.weave[i];
+      if (!t.alive) { m.clear(); continue; }
+      for (const p of w.projectiles) {
+        if (p.owner === i && p.age < 0.6) continue;
+        if (Math.hypot(p.x - t.x, p.y - t.y) < R + 38) m.set(p.id, w.time);
+      }
+      for (const [id, tt] of m) if (w.time - tt > 4) m.delete(id);
+      const need = Math.max(20, Math.round(w.cfg.maxBullets * this.n * 0.2));
+      if (m.size >= need) { this.highlight(i, `weaved through ${m.size} shells`, w, false, 4 + Math.min(4, (m.size - need) / 4), 5.5); m.clear(); }
+    }
+    const alive = w.tanks.filter((q) => q.alive);
+    if (!this.teams && alive.length === 3 && !this.endBase) this.endBase = this.roundKills.slice();
+    if (this.teams) for (const t of alive) {
+      const mine = alive.filter((q) => this.teams[q.id] === this.teams[t.id]).length, foes = alive.length - mine;
+      if (mine === 1 && foes >= 2) this.clutch[t.id] = Math.max(this.clutch[t.id], foes);
+    }
   }
 
   leader() {
@@ -344,7 +376,7 @@ export class Match {
 
   name(i) {
     if (this.watch) return `Tank ${i + 1}`;
-    if (i < this.humans) return this.humans === 1 ? 'You' : `P${i + 1}`;
+    if (i < this.humans) return this.humanNames && this.humanNames[i] ? this.humanNames[i] : this.humans === 1 ? 'You' : `P${i + 1}`;
     const k = i - this.humans + 1, base = this.n - this.humans > 1 ? `AI ${k}` : 'AI';
     if (this.styles[i] && this.styles[i] !== 'balanced') return base + ` (${STYLE_NAMES[this.styles[i]]})`;
     return base;
@@ -368,7 +400,11 @@ export class Match {
           if (call) { this.note(`${this.name(by)}: ${call.toLowerCase()}`, by); this.fx.push({ type: 'call', text: call, who: by }); }
           const left = w.tanks.filter((t) => t.alive).length;
           const hl = this.streak[by] >= 2 ? call.toLowerCase() : e.bounces >= 2 ? `${e.bounces}-bounce trick shot` : left <= 1 && this.n > 2 ? 'final blow' : '';
-          if (hl) this.highlight(by, hl, w);
+          const ek = this.endBase ? this.roundKills[by] - this.endBase[by] : 0;
+          const cl = w.over && !this.teams && ek >= 2 ? 2 : w.over && this.teams && this.clutch[by] >= 2 ? this.clutch[by] : 0;
+          if (cl) this.highlight(by, `clutch 1v${cl}`, w, false, 6 + cl, 7);
+          else if (hl) this.highlight(by, hl, w, false, this.streak[by] >= 2 ? 3 + this.streak[by] : e.bounces >= 2 ? 3 + e.bounces : 3);
+          else if (w.time - this.lastNearT[by] < 1.2) this.highlight(by, 'counterattack', w, false, 4);
         }
       } else if (e.type === 'pickup') this.note(`${this.name(e.tank)} picked up ${label(e.kind)}`, e.tank);
       else if (e.type === 'mineTrigger') this.note('A booby trap was triggered', -1);
@@ -377,9 +413,10 @@ export class Match {
       const t = w.tanks[i];
       if (t.alive && w.time > 0.5 && t.stats.nearMisses > this.near[i]) {
         this.noteOnce('near' + i, `${this.name(i)} dodged by a hair`, i);
+        this.lastNearT[i] = w.time;
         const ts = this.dodgeT[i]; ts.push(w.time);
         while (ts.length && w.time - ts[0] > 2) ts.shift();
-        if (ts.length >= 7) { this.highlight(i, `dodge chain ×${ts.length}`, w, true); ts.length = 0; }
+        if (ts.length >= 7) { this.highlight(i, `dodge chain ×${ts.length}`, w, ts.length < 10, ts.length / 2); ts.length = 0; }
       }
       this.near[i] = t.stats.nearMisses;
       const b = this.bots[i], h = this.meta[i] ? !!this.meta[i].hold : !!(b && b.hold);

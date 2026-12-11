@@ -2,7 +2,7 @@ import fs from 'fs';
 import path from 'path';
 
 const root = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..');
-const WEB = ['index.html', 'style.css', 'app.js', 'engine.js', 'worker.js', 'aiworker.js'];
+const WEB = ['index.html', 'style.css', 'app.js', 'engine.js', 'worker.js', 'aiworker.js', 'online.js'];
 
 function copyTree(from, to) {
   fs.mkdirSync(to, { recursive: true });

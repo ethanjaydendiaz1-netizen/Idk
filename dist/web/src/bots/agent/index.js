@@ -34,6 +34,7 @@ export const DEFAULT_PARAMS = Object.freeze({
 });
 
 export const STYLES = {
+  balanced: { adaptive: true, fireThr: [0.17, 0.25, 0.4], minAimScore: 0.08 },
   flex: { comfort: 3, wClear: 0.25, safety: 0.5, wMove: 0.45 },
   attack: {
     attackBias: 2, retreatBias: -3, ambushBias: -3, powerupGain: 0.8, spaceDist: 85,
@@ -45,14 +46,15 @@ export const STYLES = {
   },
   sniper: {
     standoff: 260, minStandoff: 200, tooCloseCost: 2, attackBias: 0.3, retreatBias: 0.2,
-    wExposureAttack: 30, fireThr: [0.45, 0.55, 0.7], minAimScore: 0.2, aimMaxT: 4, hypTicks: 240, wAim: 90, pressureDelay: 14,
+    wExposureAttack: 30, fireThr: [0.5, 0.6, 0.72], minAimScore: 0.25, aimMaxT: 4.5, hypTicks: 240, wAim: 90, pressureDelay: 14,
+    aimEvery: 1, keepAim: true, anticipate: 30,
   },
   trapper: {
     trapBias: 1.2, trapMaxPocket: 7, attackBias: 0.2, standoff: 120, minStandoff: 80,
     mineSpacing: 1, fireThr: [0.25, 0.35, 0.5],
   },
   ambusher: {
-    alwaysAmbush: true, ambushBias: 1.2, wAmbushAim: 60, attackBias: -0.4, pressureDelay: 20,
+    alwaysAmbush: true, smartAmbush: true, ambushBias: 1.2, wAmbushAim: 60, attackBias: -0.4, pressureDelay: 20,
     fireThr: [0.3, 0.4, 0.55], wExposureRetreat: 120,
   },
   collector: {
@@ -67,28 +69,28 @@ export const STYLES = {
   },
   hunter: {
     target: 'leader', attackBias: 0.6, retreatBias: -0.5, standoff: 140, minStandoff: 100, tooCloseCost: 1.5,
-    pressureDelay: 3, pressureRamp: 10, fireThr: [0.22, 0.32, 0.5], wHeat: 12,
+    pressureDelay: 3, pressureRamp: 10, fireThr: [0.22, 0.32, 0.5], wHeat: 12, searchMemory: 14,
   },
   vulture: {
     target: 'weak', attackBias: 0.2, ambushBias: 0.3, standoff: 170, wExposureAttack: 30,
-    fireThr: [0.3, 0.4, 0.55], pressureDelay: 12,
+    fireThr: [0.28, 0.38, 0.52], pressureDelay: 12, strike: true,
   },
   flexer: {
-    wHeat: -40, comfort: 3, wClear: 0.1, safety: 0.5, stormHold: false, wMove: 0.02, wOpen: 5, wSpace: 30, spaceDist: 70,
+    wHeat: -75, comfort: 3, wClear: 0.1, safety: 0.5, stormHold: false, wMove: 0.02, wOpen: 5, wSpace: 30, spaceDist: 70,
     noLighten: true, horizon: 60, tail: 30, k1: [3, 8, 16, 28, 45], k2: [6, 14, 26], beam: 8, maxTracks: 120, emergencySamples: 300,
     longTicks: 200, longBeam: 16, deepBeam: 100, escapeTop: 8,
-    wExposureAttack: 6, attackBias: 0.4, retreatBias: -1, pressureDelay: 4,
+    wExposureAttack: 6, attackBias: 0.4, retreatBias: -1, pressureDelay: 4, flexMax: 8, flexCalm: 0,
   },
   ghost: {
     wExposureAttack: 70, wExposureRetreat: 150, trickBonus: 0.25, wMove: 0.04, comfort: 13, wClear: 0.8,
     wHeat: 30, standoff: 190, fireThr: [0.3, 0.42, 0.6], minAimScore: 0.14, pressShots: false,
   },
   defense: {
-    attackBias: -0.6, retreatBias: 0.7, ambushBias: 0.6,
-    standoff: 230, retreatDist: 320, wExposureAttack: 60, wExposureRetreat: 110,
-    pressureDelay: 1e9, fireThr: [0.3, 0.42, 0.6],
-    comfort: 14, wClear: 0.9, safety: 2, wOpen: 40,
-    tail: 45, wEscape: 2500, escapeTop: 10, stormCount: 4, wHeat: 45, foresee: 180,
+    attackBias: 0.3, retreatBias: 0.2, ambushBias: 0.4, strike: true,
+    standoff: 180, retreatDist: 280, wExposureAttack: 35, wExposureRetreat: 100,
+    pressureDelay: 6, fireThr: [0.26, 0.36, 0.52],
+    comfort: 14, wClear: 0.9, wOpen: 40, qualityBias: -1, maxOwnNear: 2,
+    tail: 45, wEscape: 2500, escapeTop: 10, stormCount: 3, wHeat: 45, foresee: 180, longTicks: 200, longBeam: 14, deepBeam: 80,
     wPocket: 220, wDeadEnd: 120, pocketAlways: true, trapMaxPocket: 6, trapBias: 0.3,
     powerupValues: { shield: 1.2, laser: 0.9, deathray: 0.7, double: 0.7, shotgun: 0.6, gatling: 0.6, homing: 0.5, frag: 0.4, rc: 0.2, mine: 0.6 },
   },
@@ -130,7 +132,7 @@ export class Agent {
   }
 
   setQuality(level) {
-    if (this.P.noLighten) level = 0;
+    level = this.P.noLighten ? 0 : Math.max(0, level + (this.P.qualityBias || 0));
     if (level === this.quality) return;
     this.quality = level;
     if (!this.baseQ) this.baseQ = { k1: this.P.k1, aimEvery: this.P.aimEvery, beam: this.P.beam, emergencySamples: this.P.emergencySamples, hypTicks: this.P.hypTicks, maxTracks: this.P.maxTracks, escapeTop: this.P.escapeTop, heatEvery: this.P.heatEvery, longBeam: this.P.longBeam, deepBeam: this.P.deepBeam, replanEvery: this.P.replanEvery };
@@ -138,6 +140,7 @@ export class Agent {
     const q = level >= 1 ? { k1: b.k1.filter((_, i) => i % 2 === 0 || i === b.k1.length - 1), aimEvery: b.aimEvery + 3 * level, beam: Math.max(2, b.beam - 2), emergencySamples: Math.round(b.emergencySamples / 2), hypTicks: Math.min(b.hypTicks, 120), maxTracks: Math.min(b.maxTracks, 44), longBeam: Math.max(6, Math.round(b.longBeam * 0.7)), deepBeam: Math.round(b.deepBeam / 2), replanEvery: Math.max(b.replanEvery, 3) } : b;
     if (level >= 2) Object.assign(q, { k1: [b.k1[0], b.k1[Math.floor(b.k1.length / 2)], b.k1[b.k1.length - 1]], hypTicks: Math.min(b.hypTicks, 90), maxTracks: Math.min(b.maxTracks, 32), escapeTop: Math.min(b.escapeTop, 3), heatEvery: b.heatEvery * 2, longBeam: Math.min(b.longBeam, 6), deepBeam: Math.min(b.deepBeam, 20), replanEvery: Math.max(b.replanEvery, 4) });
     if (level >= 3) Object.assign(q, { k1: [b.k1[0], b.k1[b.k1.length - 1]], aimEvery: b.aimEvery + 9, hypTicks: Math.min(b.hypTicks, 60), maxTracks: Math.min(b.maxTracks, 24), longBeam: 4, deepBeam: 12, replanEvery: Math.max(b.replanEvery, 6), emergencySamples: 40, heatEvery: b.heatEvery * 3 });
+    if (this.P.keepAim) { q.aimEvery = b.aimEvery; q.hypTicks = b.hypTicks; }
     Object.assign(this.P, q);
     if (this.planner) this.planner.K1 = this.P.k1;
   }
@@ -172,7 +175,7 @@ export class Agent {
       const sd = this.search ? Math.hypot(this.search.x - me.x, this.search.y - me.y) : 0;
       const reached = this.search && (sd < m.cell || (sd < 150 && segmentClear(me.x, me.y, this.search.x, this.search.y, world.walls, 2)));
       if (!this.search || reached || world.time - this.search.t > 5) {
-        if (this.lastSeen && world.time - this.lastSeen.t < 6 && !reached) this.search = { ...this.lastSeen, t: world.time };
+        if (this.lastSeen && world.time - this.lastSeen.t < (P.searchMemory || 6) && !reached) this.search = { ...this.lastSeen, t: world.time };
         else {
           const info = MazeInfo.of(m);
           let c = 0;
@@ -261,6 +264,7 @@ export class Agent {
       }
     } else this.hold = null;
 
+    this.duel = world.tanks.filter((t) => t.alive).length <= 2;
     const spec = weaponSpec(cfg, me.weapon);
     let hyps = null;
     if (opp) {
@@ -276,12 +280,16 @@ export class Agent {
     const selfPath = this.planner.path || { xs: [me.x], ys: [me.y], n: 0 };
     const covered = hyps ? this.coverage(world, hyps) : null;
     const shotCtx = { walls: world.walls, cfg, hyps: hyps || [], hypTicks: P.hypTicks, self: selfPath, maxT: P.aimMaxT, covered, bounds: { w: world.maze.width, h: world.maze.height } };
-    if (opp && spec.type !== 'shield' && ((world.tick + 2 * this.id) % P.aimEvery === 0 || !this.aim)) this.aim = this.searchAim(world, me, opp, spec, shotCtx);
+    if (opp && spec.type !== 'shield' && ((world.tick + 2 * this.id) % (this.duel ? 1 : P.aimEvery) === 0 || !this.aim)) { this.aim = this.searchAim(world, me, opp, spec, shotCtx); if (P.aimNoise) this.err = (this.rng.next() + this.rng.next() - 1) * P.aimNoise; }
 
     let aimHeading = null, wAim = 0;
-    if (opp && this.aim && this.aim.score >= P.minAimScore) { aimHeading = this.aim.ang; wAim = P.wAim * (0.5 + this.aim.score); }
+    if (opp && this.aim && this.aim.score >= P.minAimScore) { aimHeading = this.aim.ang - (this.err || 0); wAim = P.wAim * (0.5 + this.aim.score); }
     else if (opp) { aimHeading = this.preAim(world, me, opp); wAim = this.tactics.ambush ? P.wAmbushAim : P.wPreAim; }
 
+    if (aimHeading !== null) {
+      if (this.aimHold !== undefined && this.aimHold !== null && Math.abs(angleWrap(aimHeading - this.aimHold)) < 0.1) aimHeading = this.aimHold;
+      this.aimHold = aimHeading;
+    } else this.aimHold = null;
     const exposure = opp && oppAmmo > 0 && me.shieldT < 1 ? { x: opp.x, y: opp.y, w: this.tactics.wExposure ?? P.wExposureAttack } : null;
     const holding = this.aim && this.aim.score >= 0.3;
     const calm = !tracks.length && !world.mines.length && me.frozenT <= 0 && this.planner.last && this.planner.last.cost < C_COLL;
@@ -300,7 +308,7 @@ export class Agent {
       pocket: opp && (oppAmmo > 1 || P.pocketAlways) ? this.pocketCost(world) : null,
       danger: this.weaponDanger(world, opp),
       schedule, wSched: P.wSched,
-      heat: P.wHeat ? this.heat : null, wHeat: P.wHeat * (tracks.length > 12 ? 0.35 : 1) * (this.tactics.mode === 'hill' && P.wHeat > 0 ? 0.4 : 1),
+      heat: P.wHeat ? this.heat : null, wHeat: (P.wHeat < 0 && storm >= (P.flexMax || Infinity) ? P.flexCalm : P.wHeat) * (tracks.length > 12 ? 0.35 : 1) * (this.tactics.mode === 'hill' && P.wHeat > 0 ? 0.4 : 1),
       zone: zone ? { x: zone.x, y: zone.y, r: zoneSafe, w: P.wZone, field: this.zoneGoal.goal.field } : null,
       crowd: P.wSpace && this.tactics.mode !== 'hill' ? world.tanks.filter((t) => t.alive && t.id !== this.id && Math.abs(t.x - me.x) < 300 && Math.abs(t.y - me.y) < 300) : null,
       hazards: world.mines.length ? world.mines.map((m) => ({ x: m.x, y: m.y, r: cfg.tankRadius + cfg.mineRadius + 3 })) : null,
@@ -571,15 +579,28 @@ export class Agent {
     };
     for (let n = -half; n <= half; n += coarse) evalN(n);
     for (let n = -2; n <= 2; n++) evalN(n);
+    const prev = this.aim && this.aim.ang !== undefined && world.tick - (this.aimTick || 0) < 20 ? Math.round(angleWrap(this.aim.ang - me.a) / step) : null;
+    if (prev !== null) for (let d = -2; d <= 2; d++) evalN(prev + d);
     const top = [...done.values()].sort((a, b) => b.score - a.score).slice(0, 3);
     for (const t of top) for (let d = 1 - coarse; d < coarse; d++) evalN(t.n + d);
     ctx.extraDelay = 0;
-    let best = null;
-    for (const v of done.values()) if (!best || v.score > best.score) best = v;
+    let best = null, be = -Infinity;
+    for (const v of done.values()) {
+      const e = v.score + (prev !== null && Math.abs(v.n - prev) <= 2 && v.score > 0 ? 0.08 + 0.15 * v.score : 0);
+      if (e > be) { be = e; best = v; }
+    }
+    this.aimTick = world.tick;
     return best;
   }
 
   preAim(world, me, opp) {
+    const hc = this.P.anticipate && this.hypCache && this.hypCache.id === opp.id ? this.hypCache.hyps : null;
+    if (hc) {
+      const k = this.P.anticipate;
+      let x = 0, y = 0, w = 0;
+      for (const h of hc) if (h.xs.length > k) { x += h.w * h.xs[k]; y += h.w * h.ys[k]; w += h.w; }
+      if (w > 0 && segmentClear(me.x, me.y, x / w, y / w, world.walls, 2.5)) return Math.atan2(y / w - me.y, x / w - me.x);
+    }
     if (segmentClear(me.x, me.y, opp.x, opp.y, world.walls, 2.5)) return Math.atan2(opp.y - me.y, opp.x - me.x);
     const m = world.maze, path = m.path(m.cellOf(me.x, me.y), m.cellOf(opp.x, opp.y));
     for (let i = path.length - 1; i >= 1; i--) {
@@ -615,7 +636,7 @@ export class Agent {
       const r = evaluateWeapon(fctx, x, y, a, spec, opp);
       return r.p >= P.deathrayThr && opp.shieldT * 60 < spec.delay && this.safeWhileFrozen(world, x, y, spec.delay + 12);
     }
-    const r = evaluateWeapon(fctx, x, y, a, spec, opp);
+    const r = evaluateWeapon(fctx, x, y, a + (this.err || 0), spec, opp);
     if (r.veto) return false;
     const ownNear = this.ownNear(me);
     if (ownNear >= P.maxOwnNear && r.p < 0.6) return false;
@@ -634,8 +655,16 @@ export class Agent {
     }
     thr *= 1 - 0.35 * this.tactics.pressure;
     if (Math.hypot(opp.x - me.x, opp.y - me.y) < 220 && segmentClear(me.x, me.y, opp.x, opp.y, world.walls, 2)) thr *= 0.8;
+    if (P.strike) thr *= this.strikeWindow(world, me, opp) ? 0.6 : 1.25;
     if (spec.type !== 'bullet') thr *= urgency;
+    thr = Math.min(0.95, thr * (P.fireMul || 1));
     return scoreShot(r) >= thr * 0.5 && r.p >= thr;
+  }
+
+  strikeWindow(world, me, opp) {
+    if (world.ammo(opp) <= 1 || opp.frozenT > 0 || opp.rcId >= 0) return true;
+    if (Math.cos(opp.a - Math.atan2(me.y - opp.y, me.x - opp.x)) < -0.3) return true;
+    return world.tanks.some((t) => t.alive && t.id !== opp.id && t.id !== me.id && Math.hypot(t.x - opp.x, t.y - opp.y) < 170);
   }
 
   ownNear(me) {
@@ -651,7 +680,9 @@ export class Agent {
 
   pressureShot(world, me, opp, r, ammo, ownNear) {
     const P = this.P;
-    if (!P.pressShots || ownNear > 0 || r.veto) return false;
+    if (r.veto) return false;
+    if (P.chaosFire) return (r.press || 0) >= P.pressMin && (r.risk || 0) === 0 && ammo >= 2;
+    if (!P.pressShots || ownNear > 0) return false;
     if (this.tactics.pressure < 0.5 && world.tanks.filter((t) => t.alive).length <= 2) return false;
     if (ammo / world.cfg.maxBullets < P.pressAmmo) return false;
     if (Math.hypot(opp.x - me.x, opp.y - me.y) < P.pressMinDist) return false;
