@@ -23,6 +23,7 @@ onmessage = (e) => {
   world.tick = st.tick; world.time = st.time; world.events = st.events;
   for (let i = 0; i < st.tanks.length; i++) Object.assign(world.tanks[i], st.tanks[i]);
   world.projectiles = st.projectiles; world.powerups = st.powerups; world.mines = st.mines; world.beams = st.beams;
+  world.hill = st.hill; world.fog = st.fog;
   const acts = [];
   for (const b of bots) {
     if (b.setQuality) b.setQuality(m.q);

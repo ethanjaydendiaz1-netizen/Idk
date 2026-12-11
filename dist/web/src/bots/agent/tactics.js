@@ -29,7 +29,12 @@ export class Tactics {
   update(world, me, opp, nav, ammo, oppAmmo, oppProfile) {
     const P = this.P, m = world.maze, D = m.cellDist(), info = MazeInfo.of(m);
     const myCell = m.cellOf(me.x, me.y);
-    this.pressure = Math.min(1, Math.max(0, (world.time - this.lastAction - P.pressureDelay) / P.pressureRamp));
+    // Endgame (two tanks left): patience runs out fast, so a duel never
+    // stalls into two tanks dancing around their own shells.
+    const alive = world.tanks.reduce((n, t) => n + (t.alive ? 1 : 0), 0);
+    const endgame = alive <= 2 && world.tanks.length > 2;
+    const delay = endgame ? Math.min(P.pressureDelay, 3) : P.pressureDelay, ramp = endgame ? Math.min(P.pressureRamp, 8) : P.pressureRamp;
+    this.pressure = Math.min(1, Math.max(0, (world.time - this.lastAction - delay) / ramp));
     const opts = [];
     if (opp) {
       const oppCell = m.cellOf(opp.x, opp.y);
@@ -73,6 +78,16 @@ export class Tactics {
       const safe = this.escapeCells(m, info, D, myCell, oppCell);
       if (safe.length) opts.push({ key: 'retreat', u: ret, src: safe, cost: (d) => d, wExp: P.wExposureRetreat });
       else opts.push({ key: 'retreat', u: ret, src: [{ x: opp.x, y: opp.y }], cost: (d) => Math.max(0, P.retreatDist - d), wExp: P.wExposureRetreat });
+    }
+
+    if (!opp && this.search) opts.push({ key: 'search', u: 0.9, src: [this.search], cost: (d) => d, wExp: P.wExposureAttack, mode: 'search' });
+
+    // King of the hill: hold the zone; the more of the clock we already own,
+    // the more it is worth; contested by someone shielded → back off.
+    if (world.hill) {
+      const h = world.hill, mine = (h.times && h.times[me.id]) || 0;
+      const u = 1.35 + 0.8 * (mine / h.goal) + (P.hillBias || 0) - (opp && opp.shieldT > 0.5 ? 0.8 : 0) - (ammo === 0 ? 0.5 : 0);
+      opts.push({ key: 'hill' + h.id, u, src: [{ x: h.x, y: h.y }], cost: (d) => Math.max(0, d - h.r * 0.5), wExp: P.wExposureAttack, mode: 'hill' });
     }
 
     // power-ups: value × safety / distance, losing races is not worth it

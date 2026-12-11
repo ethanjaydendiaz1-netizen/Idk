@@ -193,6 +193,16 @@ export class Planner {
       if (extra && extra.cost < best.cost) best = extra;
     }
 
+    // 5. Squeeze: nothing survives with the safety margin → plan again on
+    // the exact hitbox (circle against circle, zero margin). Gaps that are
+    // only just wide enough are real gaps.
+    if (best.cost >= C_COLL && P.squeeze && !this.squeezing && P.safety > 0) {
+      const sf = P.safety, cm = P.comfort;
+      this.squeezing = true; P.safety = 0; P.comfort = Math.min(cm, 3);
+      try { const sq = this.plan(ctx); if (sq.cost < best.cost) best = sq; }
+      finally { P.safety = sf; P.comfort = cm; this.squeezing = false; }
+    }
+
     this.prev = { i1: best.i1, k1: best.k1, i2: best.i2 };
     // Store the chosen trajectory for shot self-checks.
     this.chosen(ctx, best);
@@ -245,7 +255,8 @@ export class Planner {
 
   // Anything predicted to be lethal after the horizon?
   tailBusy() {
-    for (let k = this.H + 1; k <= this.H2; k++) if (this.active[k].length) return true;
+    const end = Math.min(this.H2, this.H + (this.P.escapeTicks || this.H2));
+    for (let k = this.H + 1; k <= end; k++) if (this.active[k].length) return true;
     return false;
   }
 
@@ -253,9 +264,12 @@ export class Planner {
   escapeCost(r) {
     const P = this.P;
     let fails = 0;
+    // a short look past the plan only: further out, waiting and weaving
+    // through gaps (which straight continuations cannot express) matter
+    const end = Math.min(this.H2, this.H + (P.escapeTicks || this.H2));
     for (let i = 0; i < CONTROLS.length; i++) {
       const s = { x: r.x, y: r.y, a: r.a, v: r.v };
-      for (let k = this.H + 1; k <= this.H2; k++) {
+      for (let k = this.H + 1; k <= end; k++) {
         this.step(s, CONTROLS[i], this.walls);
         if (this.costAt(s.x, s.y, k) < 0) { fails++; break; }
       }

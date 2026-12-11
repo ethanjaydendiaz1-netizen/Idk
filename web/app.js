@@ -47,6 +47,9 @@ const MODES = {
   ambusher: ['Ambusher', 'waits hidden, pre-aimed where you will appear'],
   collector: ['Collector', 'ranks power-ups by strength and safety, skips risky boxes, then attacks while armed'],
   trickster: ['Trickster', 'hunts multi-bounce trick shots and flashy close dodges'],
+  hunter: ['Hunter', 'always goes after the tank with the most kills'],
+  vulture: ['Vulture', 'lets others fight, then preys on tanks low on shells or busy'],
+  ghost: ['Ghost', 'never stays in a line of fire; bank shots from cover'],
 };
 let styles = [];
 try { styles = JSON.parse(load('styles', '[]')) || []; } catch { styles = []; }
@@ -87,6 +90,9 @@ S.thoughts = $('thoughts').checked;
 setMode(load('mode', 'play') === 'watch');
 
 // ---- content creation: roulette, slow motion, custom rules, record mode ----
+$('gmode').value = load('gmode', 'classic');
+$('gmode').addEventListener('change', () => save('gmode', $('gmode').value));
+for (const id of ['untouchable', 'lowend']) { $(id).checked = load(id, '0') === '1'; $(id).addEventListener('change', () => { save(id, $(id).checked ? '1' : '0'); if (id === 'lowend') fit(); }); }
 $('roulette').checked = load('roulette', '0') === '1';
 $('roulette').addEventListener('change', () => save('roulette', $('roulette').checked ? '1' : '0'));
 $('slowmo').checked = load('slowmo', '0') === '1';
@@ -182,7 +188,7 @@ function send(m) { if (S.host) S.host.send(m); }
 function start() {
   if (!S.host) S.host = makeHost();
   S.maze = null; S.snap = null;
-  const opts = { rules: $('rules').value, ais: +$('ais').value, difficulty: $('diff').value, flex: $('flex').checked, seed: (Math.random() * 1e9) | 0, watch: S.watch, tanks: +$('tanks').value, styles: styles.slice(), mods: [...document.querySelectorAll('[data-mod]:checked')].map((c) => c.dataset.mod), roulette: $('roulette').checked, custom, noPool: /[?&]nopool\b/.test(location.search) };
+  const opts = { rules: $('rules').value, ais: +$('ais').value, difficulty: $('diff').value, flex: $('flex').checked, seed: (Math.random() * 1e9) | 0, watch: S.watch, tanks: +$('tanks').value, styles: styles.slice(), mods: [...document.querySelectorAll('[data-mod]:checked')].map((c) => c.dataset.mod), roulette: $('roulette').checked, custom, mode: $('gmode').value, untouchable: $('untouchable').checked, lowEnd: $('lowend').checked, noPool: /[?&]nopool\b/.test(location.search) };
   send({ type: 'thoughts', on: S.thoughts });
   send({ type: 'slowmo', on: $('slowmo').checked });
   S.fx = [];
@@ -217,6 +223,7 @@ document.addEventListener('keydown', (e) => {
   if (e.target.tagName === 'SELECT' || e.target.tagName === 'INPUT') return;
   if (e.code === 'Escape' && S.rec) { setRecord(false); return; }
   if (e.code === 'KeyR' && !S.keys.size && (S.watch || !S.running)) { setRecord(!S.rec); return; }
+  if (e.code === 'KeyH' && (S.watch || !S.running || S.paused)) { if (S.replay) endReplay(); else playClip(S.clips[0]); return; }
   if (e.code === 'KeyP' || e.code === 'Escape') { if (S.running) setPause(!S.paused); return; }
   const k = KEYMAP[e.code];
   if (!k || !S.running) return;
@@ -238,6 +245,10 @@ function onSnap(s) {
   const now = performance.now();
   if (S.snap && !s.maze) { S.prev = S.snap; S.gap = S.gap ? 0.8 * S.gap + 0.2 * Math.min(now - S.tSnap, 100) : now - S.tSnap; }
   S.snap = s; S.tSnap = now;
+  // last ~7 s of frames, for highlight replays
+  S.buf = S.buf || [];
+  S.buf.push({ s, t: now, maze: S.maze });
+  while (S.buf.length && now - S.buf[0].t > 7000) S.buf.shift();
   renderSide(s);
   for (const f of s.fx || []) onFx(f, s);
   renderOverlay(s);
@@ -256,13 +267,63 @@ function onFx(f, s) {
   if (f.type === 'kill') S.fx.push({ ...f, t0: performance.now() });
   else if (f.type === 'call') callout(f.text, f.who >= 0 ? s.names[f.who] : '', f.who >= 0 ? COLORS[f.who] : '#ffd36b');
   else if (f.type === 'chaos') callout('CHAOS ROULETTE', f.text, '#ff6a2b');
+  else if (f.type === 'call' && f.sub) callout(f.text, f.sub, '#ffd36b');
+  else if (f.type === 'art') S.fx.push({ ...f, t0: performance.now() });
+  else if (f.type === 'hl') {
+    // keep 4.5 s before the moment and 1.5 s after it
+    const at = performance.now();
+    setTimeout(() => saveClip(f, at), 1500);
+  }
+}
+
+// ---- highlight replays ------------------------------------------------------
+S.clips = [];
+function saveClip(f, at) {
+  const frames = (S.buf || []).filter((b) => b.t >= at - 4500 && b.maze === (S.buf[S.buf.length - 1] || {}).maze);
+  if (frames.length < 20) return;
+  S.clips.unshift({ id: Date.now(), label: f.label, name: f.name, who: f.who, frames, maze: frames[0].maze });
+  if (S.clips.length > 12) S.clips.pop();
+  renderClips();
+}
+function renderClips() {
+  $('hlEmpty').hidden = S.clips.length > 0;
+  const rec = typeof MediaRecorder !== 'undefined' && cv.captureStream;
+  $('hlList').innerHTML = S.clips.map((c) => `<li><i style="background:${COLORS[c.who] || '#fff'}"></i><span>${esc(c.name)}: ${esc(c.label)}</span><button type="button" data-play="${c.id}">Replay</button>${rec ? `<button type="button" data-save="${c.id}">Save video</button>` : ''}</li>`).join('');
+  for (const b of $('hlList').querySelectorAll('[data-play]')) b.addEventListener('click', () => playClip(S.clips.find((c) => c.id === +b.dataset.play)));
+  for (const b of $('hlList').querySelectorAll('[data-save]')) b.addEventListener('click', () => playClip(S.clips.find((c) => c.id === +b.dataset.save), true));
+}
+function playClip(clip, record = false) {
+  if (!clip || S.replay) return;
+  const wasPaused = S.paused;
+  if (S.running && !S.paused) send({ type: 'pause', paused: true });
+  S.replay = { clip, frames: clip.frames, t0: performance.now(), speed: 0.6, i: 1, wasPaused, fx: 0 };
+  $('replayTag').textContent = `Replay · ${clip.name}: ${clip.label}`; $('replayTag').hidden = false;
+  if (record) {
+    try {
+      const chunks = [], rec = new MediaRecorder(cv.captureStream(60), { mimeType: MediaRecorder.isTypeSupported('video/webm;codecs=vp9') ? 'video/webm;codecs=vp9' : 'video/webm' });
+      rec.ondataavailable = (e) => e.data.size && chunks.push(e.data);
+      rec.onstop = () => {
+        const a = document.createElement('a');
+        a.href = URL.createObjectURL(new Blob(chunks, { type: 'video/webm' }));
+        a.download = `highlight-${clip.label.replace(/[^a-z0-9]+/gi, '-')}.webm`;
+        a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+      };
+      rec.start(); S.replay.rec = rec;
+    } catch { /* recording unsupported: just replay */ }
+  }
+}
+function endReplay() {
+  const r = S.replay; S.replay = null;
+  $('replayTag').hidden = true;
+  if (r.rec) r.rec.stop();
+  if (S.running && !r.wasPaused && !S.paused) send({ type: 'pause', paused: false });
 }
 let lastOverlay = '';
 function renderOverlay(s) {
-  const key = s.scores.join() + s.tanks.map((t) => t[3]).join() + (s.chaos || []).join() + (s.banner || '') + s.feed.length + (s.feed.length ? s.feed[s.feed.length - 1].t : 0);
+  const key = s.scores.join() + (s.hill ? s.hill.times.map(Math.floor).join() : '') + s.tanks.map((t) => t[3]).join() + (s.chaos || []).join() + (s.banner || '') + s.feed.length + (s.feed.length ? s.feed[s.feed.length - 1].t : 0);
   if (key === lastOverlay) return;
   lastOverlay = key;
-  $('recScore').innerHTML = s.scores.map((v, i) => `<li class="${s.tanks[i][3] ? '' : 'dead'}"><i style="background:${COLORS[i]}"></i>${esc(s.names[i])}<b>${v}</b></li>`).join('');
+  $('recScore').innerHTML = s.scores.map((v, i) => `<li class="${s.tanks[i][3] ? '' : 'dead'}"><i style="background:${COLORS[i]}"></i>${esc(s.names[i])}${s.hill ? `<small>${Math.floor(s.hill.times[i])}/${s.hill.goal}s</small>` : ''}<b>${v}</b></li>`).join('');
   const now = Date.now();
   $('recFeed').innerHTML = s.feed.filter((f) => now - f.t < 6000).slice(-5).reverse().map((f) => `<p style="color:${f.who >= 0 ? COLORS[f.who] : '#eef0f3'}">${esc(f.text)}</p>`).join('');
   $('chaosTag').innerHTML = (s.chaos || []).map((c) => `<span>${esc(c)}</span>`).join('');
@@ -282,17 +343,33 @@ function renderSide(s) {
   if (!s.watch && me[5]) chips.push(`<span class="chip you">Your weapon <b>${esc(PU[me[5]] ? PU[me[5]][1] : me[5])}${me[8] ? ' ×' + me[8] : ''}</b></span>`);
   if (!s.watch && me[7]) chips.push('<span class="chip you">Steering the RC missile</span>');
   for (let i = s.watch ? 0 : 1; i < s.n; i++) if (s.tanks[i][6]) chips.push('<span class="chip warn">Death ray charging</span>');
+  if (s.hill) {
+    const lead = s.hill.times.map((v, i) => [v, i]).sort((a, b) => b[0] - a[0])[0];
+    chips.push(`<span class="chip">Hill <b>${s.hill.owner >= 0 ? esc(s.names[s.hill.owner]) : s.hill.owner === -2 ? 'contested' : 'free'}</b></span>`);
+    if (lead[0] >= 1) chips.push(`<span class="chip">Leader <b>${esc(s.names[lead[1]])} ${Math.floor(lead[0])}/${s.hill.goal} s</b></span>`);
+  }
+  if (s.mode === 'fog') chips.push('<span class="chip">Fog of war</span>');
   if (s.banner) chips.push(`<span class="chip warn">${esc(s.banner)}</span>`);
   $('hud').innerHTML = chips.join('');
 }
 
 function draw() {
   requestAnimationFrame(draw);
-  const s = S.snap, m = S.maze;
+  let s = S.snap, m = S.maze, rpv = null, rf = 1;
+  if (S.replay) {
+    const r = S.replay, fr = r.frames, el = fr[0].t + (performance.now() - r.t0) * r.speed;
+    while (r.i < fr.length - 1 && fr[r.i].t <= el) {
+      for (const f of fr[r.i].s.fx || []) if (f.type === 'kill' || f.type === 'art') { S.fx = S.fx || []; S.fx.push({ ...f, t0: performance.now() }); }
+      r.i++;
+    }
+    if (r.i >= fr.length - 1 && fr[fr.length - 1].t <= el) { endReplay(); return; }
+    s = fr[r.i].s; rpv = fr[r.i - 1].s; m = r.clip.maze;
+    rf = Math.max(0, Math.min(1, (el - fr[r.i - 1].t) / Math.max(1, fr[r.i].t - fr[r.i - 1].t)));
+  }
   const W = cv.width, H = cv.height;
   ctx.clearRect(0, 0, W, H);
   if (!s || !m) return;
-  const d = window.devicePixelRatio || 1, pad = 10 * d;
+  const d = dpr(), pad = 10 * d, low = $('lowend').checked;
   const sc = Math.min((W - 2 * pad) / m.w, (H - 2 * pad) / m.h);
   const ox = (W - m.w * sc) / 2, oy = (H - m.h * sc) / 2;
   const X = (x) => ox + x * sc, Y = (y) => oy + y * sc;
@@ -325,8 +402,17 @@ function draw() {
   for (const b of s.beams) line(b.pts, b.kind === 'deathray' ? 'rgba(229,48,74,.85)' : '#ff3d7f', (b.kind === 'deathray' ? 7 : 3) * sc / 2);
   const R = m.R;
   // Smooth motion: draw tanks between the last two updates.
-  const pv = S.prev, f = pv && S.gap ? Math.min(1, (performance.now() - S.tSnap) / S.gap) : 1;
+  const pv = S.replay ? rpv : S.prev, f = S.replay ? rf : pv && S.gap ? Math.min(1, (performance.now() - S.tSnap) / S.gap) : 1;
+  // king of the hill zone, tinted by whoever holds it
+  if (s.hill) {
+    const h = s.hill, col = h.owner >= 0 ? COLORS[h.owner] : h.owner === -2 ? '#e5304a' : '#ffd36b';
+    ctx.fillStyle = col + '33'; ctx.strokeStyle = col; ctx.lineWidth = 2.5 * sc / 2; ctx.setLineDash([6 * sc / 2, 4 * sc / 2]);
+    ctx.beginPath(); ctx.arc(X(h.x), Y(h.y), h.r * sc, 0, 7); ctx.fill(); ctx.stroke(); ctx.setLineDash([]);
+    ctx.fillStyle = col; ctx.font = `700 ${11 * sc}px "Barlow Condensed", sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillText(h.owner === -2 ? 'CONTESTED' : 'HILL', X(h.x), Y(h.y));
+  }
   s.tanks.forEach((tk, i) => {
+    if (tk[9]) return; // hidden by the fog of war
     let [x, y, a, alive, shield, weapon, charge] = tk;
     const q = pv && pv.tanks[i];
     if (q && q[3] && alive && f < 1 && Math.hypot(q[0] - x, q[1] - y) < 20) {
@@ -367,11 +453,23 @@ function draw() {
     ctx.beginPath(); ctx.arc(X(x), Y(y), Math.max(1.4, r * sc), 0, 7); ctx.fill();
     if (k === 4) { ctx.strokeStyle = '#e5304a'; ctx.lineWidth = 1.5 * sc / 2; ctx.beginPath(); ctx.arc(X(x), Y(y), 6.5 * sc, 0, 7); ctx.stroke(); }
   }
+  // fog of war (playing): darkness beyond what your tank can see
+  if (s.fog) {
+    const g = ctx.createRadialGradient(X(s.fog.x), Y(s.fog.y), s.fog.r * sc * 0.6, X(s.fog.x), Y(s.fog.y), s.fog.shells * sc);
+    g.addColorStop(0, 'rgba(16,18,22,0)'); g.addColorStop(1, 'rgba(16,18,22,.82)');
+    ctx.fillStyle = g; ctx.fillRect(X(0), Y(0), m.w * sc, m.h * sc);
+  }
   // kill flashes: an expanding ring and sparks in the killer's colour
-  if (S.fx && S.fx.length) {
+  if (S.fx && S.fx.length && !low) {
     const now = performance.now();
     S.fx = S.fx.filter((f) => now - f.t0 < 700);
     for (const f of S.fx) {
+      if (f.type === 'art') { // artillery muzzle flash on the wall
+        const u = (now - f.t0) / 700;
+        ctx.globalAlpha = 1 - u; ctx.fillStyle = '#ffd36b';
+        ctx.beginPath(); ctx.arc(X(f.x), Y(f.y), (10 - 6 * u) * sc, 0, 7); ctx.fill(); ctx.globalAlpha = 1;
+        continue;
+      }
       const u = (now - f.t0) / 700, col = f.killer >= 0 ? COLORS[f.killer] : '#e5304a';
       ctx.globalAlpha = 1 - u;
       ctx.strokeStyle = col; ctx.lineWidth = 3 * sc * (1 - u) + 1;
@@ -385,8 +483,9 @@ function draw() {
     }
   }
 }
+function dpr() { return $('lowend') && $('lowend').checked ? 1 : window.devicePixelRatio || 1; }
 function fit() {
-  const r = cv.getBoundingClientRect(), d = window.devicePixelRatio || 1;
+  const r = cv.getBoundingClientRect(), d = dpr();
   cv.width = Math.round(r.width * d); cv.height = Math.round(r.height * d);
 }
 const ro = new ResizeObserver(fit); ro.observe($('fig'));

@@ -22,6 +22,7 @@
       <div class="callout" id="callout" aria-live="polite"></div>
       <div class="roundstats" id="roundStats" hidden></div>
       <div class="recfeed" id="recFeed" aria-hidden="true"></div>
+      <div class="replaytag" id="replayTag" hidden></div>
       <button type="button" class="recexit" id="recExit">Exit record mode (Esc)</button>
       <div class="cover" id="cover">
         <div>
@@ -49,9 +50,18 @@
         <button type="button" id="modePlay" aria-pressed="true">Play</button>
         <button type="button" id="modeWatch" aria-pressed="false">Watch AI vs AI</button>
       </div>
-      <label class="field">Rules
-        <select id="rules"></select>
-      </label>
+      <div class="row">
+        <label class="field">Rules
+          <select id="rules"></select>
+        </label>
+        <label class="field">Game mode
+          <select id="gmode">
+            <option value="classic">Last tank standing</option>
+            <option value="koth">King of the hill</option>
+            <option value="fog">Fog of war</option>
+          </select>
+        </label>
+      </div>
       <p class="note" id="rulesNote"></p>
       <div class="row">
         <label class="field" id="aisField">Opponents
@@ -84,7 +94,7 @@
         <label class="check"><input type="checkbox" data-mod="rain">Power-up rain</label>
         <label class="check"><input type="checkbox" data-mod="tiny">Tiny shells</label>
         <label class="check"><input type="checkbox" data-mod="slowmo">Heavy shells: slow, big, 14 each</label>
-        <label class="check"><input type="checkbox" data-mod="bouncy">Endless bounce: shells live 12 s</label>
+        <label class="check"><input type="checkbox" data-mod="swarm">Swarm: 40 tiny short-lived shells each</label>
         <label class="check roulette"><input type="checkbox" id="roulette">Chaos roulette: new random chaos every round</label>
       </fieldset>
       <details class="custom">
@@ -95,11 +105,18 @@
       <label class="check"><input type="checkbox" id="flex">Show-off dodging (lets shells pass closer)</label>
       <label class="check"><input type="checkbox" id="thoughts">Show what the AI is thinking</label>
       <label class="check"><input type="checkbox" id="slowmo">Slow motion on every kill</label>
+      <label class="check"><input type="checkbox" id="untouchable">Untouchable AIs (just for fun: maximum dodging)</label>
+      <label class="check"><input type="checkbox" id="lowend">Low-end device mode (lighter AI and drawing)</label>
       <div class="row btns">
         <button id="start" class="primary" type="button">New match</button>
         <button id="pause" type="button" aria-pressed="false">Pause</button>
       </div>
       <button id="record" class="recbtn" type="button">Record mode: full screen, built for capture</button>
+    </div>
+    <div class="card hl">
+      <h2>Highlights</h2>
+      <p class="note" id="hlEmpty">Trick shots, multi-kills, dodge chains and final blows are clipped here automatically. H replays the latest.</p>
+      <ol class="hllist" id="hlList"></ol>
     </div>
     <div class="card">
       <h2>Score</h2>

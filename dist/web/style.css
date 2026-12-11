@@ -111,3 +111,11 @@ body.rec .recexit{display:block;position:absolute;right:14px;bottom:14px;opacity
 body.rec .fig:hover .recexit,body.rec .recexit:focus-visible{opacity:.85}
 body.rec .chaostag{left:14px;right:auto;bottom:14px;justify-content:flex-start}
 body.rec.hidecursor .fig{cursor:none}
+
+.hllist{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:6px}
+.hllist li{display:grid;grid-template-columns:auto 1fr auto auto;align-items:center;gap:8px;font-size:15px}
+.hllist i{width:12px;height:12px;border-radius:3px}
+.hllist button{min-height:34px;padding:0 10px;font-size:14px}
+.replaytag{position:absolute;left:50%;top:12px;transform:translateX(-50%);background:var(--threat);color:#fff;font:700 18px/1 "Barlow Condensed",sans-serif;letter-spacing:.06em;padding:8px 14px;border-radius:8px;pointer-events:none;text-transform:uppercase;z-index:2}
+.replaytag[hidden]{display:none}
+body.rec .recscore small{font:600 13px Barlow,sans-serif;opacity:.8;margin-left:6px}

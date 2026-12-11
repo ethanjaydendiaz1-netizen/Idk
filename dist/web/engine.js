@@ -5,7 +5,8 @@
 import { World } from './src/sim/world.js';
 import { makeConfig } from './src/sim/config.js';
 import { RULESETS } from './src/sim/rulesets.js';
-import { hashSeed } from './src/sim/rng.js';
+import { hashSeed, Rng } from './src/sim/rng.js';
+import { segmentClear } from './src/sim/geometry.js';
 import { LegacyBot } from './src/bots/baselines.js';
 import { Agent, STYLES } from './src/bots/agent/index.js';
 
@@ -29,26 +30,31 @@ export const MODS = {
   turbo: { tankSpeed: 125, tankReverseSpeed: 95, tankTurnRate: 5.4 },
   tiny: { bulletRadius: 1.5 },
   slowmo: { bulletSpeed: 110, bulletRadius: 3.5, maxBullets: 14 },
-  bouncy: { bulletLife: 12, maxBullets: 6 },
+  swarm: { maxBullets: 40, bulletLife: 3, bulletRadius: 2, fireCooldown: 0.03 },
   longlife: { bulletLife: 15 },
   big: { bulletRadius: 4.5 },
   rain: { powerups: true, powerupFirstSpawn: [0.5, 1], powerupInterval: [1.5, 3], powerupMaxOnMap: 5 },
 };
 const SIZES = { 2: [8, 6], 3: [9, 6], 4: [10, 7], 5: [11, 7], 6: [12, 8], 7: [13, 8], 8: [14, 9] };
 export const MAX_WATCH = 8;
-export const MOD_NAMES = { frenzy: 'Bullet frenzy', fast: 'Very fast shells', momentum: 'Momentum', turbo: 'Turbo tanks', longlife: 'Long-life shells', big: 'Big shells', rain: 'Power-up rain', tiny: 'Tiny shells', slowmo: 'Heavy shells', bouncy: 'Endless bounce' };
+// fog of war: tanks seen within `near` or in line of sight up to `sight`; shells within `shells`
+const FOG = { near: 110, sight: 420, shells: 260 };
+// "Untouchable" (for fun): every AI plans with the full search, a wider
+// safety margin and the long view, whatever the frame budget says.
+const UNTOUCHABLE = { safety: 2, comfort: 16, wClear: 1.1, maxTracks: 200, emergencySamples: 500, beam: 10, wHeat: 35, escapeTicks: 15, stormCount: 3, reactTicks: 0, wExposureAttack: 45, fireThr: [0.35, 0.5, 0.65], noLighten: true };
+export const MOD_NAMES = { frenzy: 'Bullet frenzy', fast: 'Very fast shells', momentum: 'Momentum', turbo: 'Turbo tanks', longlife: 'Long-life shells', big: 'Big shells', rain: 'Power-up rain', tiny: 'Tiny shells', slowmo: 'Heavy shells', swarm: 'Swarm' };
 // Rules the page's custom sliders may set.
 export const CUSTOM_KEYS = ['bulletSpeed', 'maxBullets', 'fireCooldown', 'bulletLife', 'tankSpeed', 'tankTurnRate'];
 const KIND = { bullet: 0, double: 0, pellet: 1, missile: 2, gatling: 3, frag: 4, shard: 5, rc: 6 };
 const BANNER_TICKS = 150;
 // With 5–6 computer tanks the frame budget is shared: each plans a little
 // less far ahead and samples fewer manoeuvres.
-export const STYLE_NAMES = { balanced: 'Balanced', attack: 'Attack', defense: 'Defense', sniper: 'Sniper', trapper: 'Trapper', ambusher: 'Ambusher', collector: 'Collector', trickster: 'Trickster' };
+export const STYLE_NAMES = { balanced: 'Balanced', attack: 'Attack', defense: 'Defense', sniper: 'Sniper', trapper: 'Trapper', ambusher: 'Ambusher', collector: 'Collector', trickster: 'Trickster', hunter: 'Hunter', vulture: 'Vulture', ghost: 'Ghost' };
 const LIGHT = { horizon: 45, tail: 24, escapeTop: 4, k1: [3, 10, 22, 36], k1Calm: [4, 16], hypTicks: 120, aimEvery: 5, emergencySamples: 120, beam: 4, k2: [8, 20] };
 
 export class Match {
   // watch: every tank is a computer tank (AI vs AI free-for-all, 2–8 tanks)
-  constructor({ rules = 'modern', ais = 1, difficulty = 'hard', flex = false, seed = Date.now() % 1e9, watch = false, tanks = 4, styles = [], mods = [], roulette = false, custom = {} } = {}) {
+  constructor({ rules = 'modern', ais = 1, difficulty = 'hard', flex = false, seed = Date.now() % 1e9, watch = false, tanks = 4, styles = [], mods = [], roulette = false, custom = {}, mode = 'classic', untouchable = false, lowEnd = false } = {}) {
     const R = RULESETS[rules] || RULESETS.modern;
     this.rules = rules;
     this.watch = watch;
@@ -57,6 +63,10 @@ export class Match {
     this.flex = flex;
     this.styles = styles; // per tank: balanced | attack | defense
     this.R = R;
+    this.mode = ['classic', 'koth', 'fog'].includes(mode) ? mode : 'classic';
+    this.untouchable = untouchable;
+    this.lowEnd = lowEnd;
+    if (lowEnd) this.quality = 2;
     this.userMods = mods;
     this.roulette = roulette;
     // custom rules from the page's sliders (only known numeric keys)
@@ -100,6 +110,8 @@ export class Match {
     this.roundSeed = hashSeed(this.seed, this.round);
     this.quietT = 0; this.otPhase = 0; this.cfgVersion = (this.cfgVersion || 0) + 1;
     this.world = new World({ cfg: this.cfg, seed: this.roundSeed, cols, rows, nTanks: this.n });
+    if (this.mode === 'fog') this.world.fog = FOG;
+    this.dodgeT = Array.from({ length: this.n }, () => []); this.lastHl = new Array(this.n).fill(-99); this.lastAnyHl = -99;
     this.streak = new Array(this.n).fill(0); this.lastKillT = new Array(this.n).fill(-9); this.roundKills = new Array(this.n).fill(0);
     this.meta = new Array(this.n).fill(null);
     this.lastHoldNote = new Array(this.n).fill(0);
@@ -109,7 +121,7 @@ export class Match {
       if (i === 0 && !this.watch) { this.bots.push(null); continue; }
       const s = hashSeed(this.seed, this.round, i);
       const st = this.styles[i] || 'balanced';
-      const params = { reactTicks: this.diff.delay, ...(this.n >= 4 ? LIGHT : {}), ...(STYLES[st] || {}), ...(this.flex ? STYLES.flex : {}) };
+      const params = { reactTicks: this.diff.delay, ...(this.n >= 4 || this.lowEnd ? LIGHT : {}), ...(STYLES[st] || {}), ...(this.flex ? STYLES.flex : {}), ...(this.untouchable ? UNTOUCHABLE : {}) };
       this.bots.push(this.diff.brain === 'legacy' ? new LegacyBot(i, { seed: s }) : new Agent(i, params, s));
       if (this.diff.brain !== 'legacy') this.botSpecs.push({ i, params, seed: s });
     }
@@ -142,7 +154,7 @@ export class Match {
     const w = this.world;
     return {
       tick: w.tick, time: w.time, events: w.events, cfgVersion: this.cfgVersion, cfg: w.cfg,
-      tanks: w.tanks.map(({ stats, ...t }) => t),
+      tanks: w.tanks, hill: w.hill || null, fog: w.fog || null,
       projectiles: w.projectiles, powerups: w.powerups, mines: w.mines, beams: w.beams,
     };
   }
@@ -169,10 +181,11 @@ export class Match {
     w.step(acts);
     this.events(w);
     this.overtime(w);
+    this.hillStep(w);
     if (w.over) {
       const win = w.winner;
       if (win !== null && win !== undefined) this.scores[win]++;
-      this.banner = win === null || win === undefined ? (w.endReason === 'timeout' ? 'Time up: draw' : 'Everyone down: draw') : win === 0 && !this.watch ? 'You win the round' : `${this.name(win)} wins the round`;
+      this.banner = win === null || win === undefined ? (w.endReason === 'timeout' ? 'Time up: draw' : 'Everyone down: draw') : w.endReason === 'hill' ? `${this.name(win)} is king of the hill` : win === 0 && !this.watch ? 'You win the round' : `${this.name(win)} wins the round`;
       this.bannerT = BANNER_TICKS;
     }
   }
@@ -180,6 +193,7 @@ export class Match {
   // Keep the AIs inside the frame budget: average thinking time per tick
   // drives a quality level (0 full, 1 lighter, 2 lightest) with hysteresis.
   adapt(ms) {
+    if (this.lowEnd) { this.quality = 2; return; }
     this.ema = this.ema === undefined ? ms : this.ema * 0.95 + ms * 0.05;
     let q = this.quality || 0;
     if (this.ema > 11 && q < 2 && ++this.over > 60) { q++; this.over = 0; }
@@ -189,21 +203,87 @@ export class Match {
     if (q !== (this.quality || 0)) { this.quality = q; for (const b of this.bots) if (b && b.setQuality) b.setQuality(q); this.note(q ? 'Busy arena: AIs think lighter to stay smooth' : 'AIs back to full thinking', -1); }
   }
 
-  // Overtime keeps watch rounds moving: after a long quiet spell the shells
-  // speed up and reload faster, and later sudden death raises it again.
+  // Overtime keeps rounds moving. After 20 s without a kill: faster shells,
+  // quicker reloads, bigger magazines. After 40 s: sudden death, and the
+  // arena itself joins in with artillery shells fired from the walls at the
+  // survivors (aimed with a lead). After 60 s the barrage doubles.
   overtime(w) {
-    if (w.events.some((e) => e.type === 'kill')) this.quietT = w.time;
+    if (w.events.some((e) => e.type === 'kill')) { this.quietT = w.time; }
     const quiet = w.time - (this.quietT || 0);
-    const phase = quiet >= 70 ? 2 : quiet >= 35 ? 1 : 0;
-    if (phase <= (this.otPhase || 0)) return;
-    this.otPhase = phase;
-    const c = this.cfg;
-    const k = phase === 1 ? { bulletSpeed: c.bulletSpeed * 1.2, fireCooldown: c.fireCooldown * 0.5 } : { bulletSpeed: c.bulletSpeed * 1.45, fireCooldown: c.fireCooldown * 0.35, maxBullets: c.maxBullets + 5 };
-    w.cfg = makeConfig({ ...c, ...k });
-    this.cfgVersion = (this.cfgVersion || 0) + 1;
-    const text = phase === 1 ? 'OVERTIME: faster shells' : 'SUDDEN DEATH';
-    this.note(text, -1);
-    this.fx.push({ type: 'call', text, who: -1 });
+    const phase = quiet >= 60 ? 3 : quiet >= 40 ? 2 : quiet >= 20 ? 1 : 0;
+    if (phase > (this.otPhase || 0)) {
+      this.otPhase = phase;
+      const c = this.cfg;
+      const k = phase === 1 ? { bulletSpeed: c.bulletSpeed * 1.3, fireCooldown: c.fireCooldown * 0.4, maxBullets: c.maxBullets + 4 }
+        : { bulletSpeed: c.bulletSpeed * 1.55, fireCooldown: c.fireCooldown * 0.25, maxBullets: c.maxBullets + 8 };
+      w.cfg = makeConfig({ ...c, ...k });
+      this.cfgVersion = (this.cfgVersion || 0) + 1;
+      const text = phase === 1 ? 'OVERTIME' : phase === 2 ? 'SUDDEN DEATH' : 'BARRAGE';
+      const sub = phase === 1 ? 'faster shells, faster reloads' : phase === 2 ? 'the walls open fire' : 'double artillery';
+      this.note(`${text}: ${sub}`, -1);
+      this.fx.push({ type: 'call', text, sub, who: -1 });
+    }
+    // artillery
+    if (this.otPhase >= 2) {
+      const every = this.otPhase >= 3 ? 30 : 60;
+      if (w.tick % every === 0) this.artillery(w);
+    }
+  }
+
+  artillery(w) {
+    const rng = this.artRng || (this.artRng = new Rng(hashSeed(this.seed, this.round, 99)));
+    const alive = w.tanks.filter((t) => t.alive);
+    if (!alive.length) return;
+    const t = alive[rng.int(alive.length)], m = w.maze, cfg = w.cfg;
+    // from a point on the border, aimed at where the tank will be
+    for (let tries = 0; tries < 6; tries++) {
+      const side = rng.int(4), u = rng.next();
+      const x = side === 0 ? 8 : side === 1 ? m.width - 8 : u * m.width;
+      const y = side === 2 ? 8 : side === 3 ? m.height - 8 : u * m.height;
+      const sp = cfg.bulletSpeed * 0.9, d = Math.hypot(t.x - x, t.y - y), lead = d / sp;
+      const tx = t.x + t.vx * lead * 0.7, ty = t.y + t.vy * lead * 0.7;
+      const a = Math.atan2(ty - y, tx - x);
+      if (d < 140) continue;
+      w.addProjectile({ x, y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, life: 4, kind: 'bullet' });
+      this.fx.push({ type: 'art', x, y, a });
+      return;
+    }
+  }
+
+  // King of the hill: one zone, moves every 25 s; the only tank inside it
+  // banks time; first to the goal wins the round.
+  hillStep(w) {
+    if (this.mode !== 'koth') return;
+    const m = w.maze;
+    if (!w.hill || w.time - w.hill.t0 >= 25) {
+      const rng = new Rng(hashSeed(this.seed, this.round, w.tick));
+      let c = 0, best = -1;
+      for (let k = 0; k < 30; k++) { // a central-ish junction away from everyone
+        const cc = rng.int(m.cols * m.rows), p = m.center(cc);
+        const md = Math.min(...w.tanks.filter((t) => t.alive).map((t) => Math.hypot(t.x - p.x, t.y - p.y)));
+        const sc = md - 0.4 * Math.hypot(p.x - m.width / 2, p.y - m.height / 2);
+        if (sc > best) { best = sc; c = cc; }
+      }
+      const p = m.center(c);
+      const times = w.hill ? w.hill.times : new Array(this.n).fill(0);
+      w.hill = { id: (w.hill ? w.hill.id : 0) + 1, x: p.x, y: p.y, r: m.cell * 0.75, t0: w.time, goal: 15, times };
+      if (w.hill.id > 1) { this.note('The hill moved', -1); this.fx.push({ type: 'call', text: 'HILL MOVED', sub: '', who: -1 }); }
+    }
+    const h = w.hill, inside = w.tanks.filter((t) => t.alive && Math.hypot(t.x - h.x, t.y - h.y) < h.r);
+    h.owner = inside.length === 1 ? inside[0].id : inside.length > 1 ? -2 : -1;
+    if (inside.length === 1) {
+      const i = inside[0].id;
+      h.times[i] += w.cfg.dt;
+      if (h.times[i] >= h.goal && !w.over) { w.over = true; w.winner = i; w.endReason = 'hill'; }
+    }
+  }
+
+  // minor: dodge chains, which must leave room for kills and trick shots
+  highlight(who, label, w, minor = false) {
+    if (w.time - this.lastHl[who] < (minor ? 10 : 3)) return;
+    if (w.time - (this.lastAnyHl ?? -99) < (minor ? 15 : 1.5)) return;
+    this.lastHl[who] = w.time; this.lastAnyHl = w.time;
+    this.fx.push({ type: 'hl', who, label, name: this.name(who) });
   }
 
   // Tank with the most round wins (unique), or -1.
@@ -237,13 +317,22 @@ export class Match {
           const call = this.streak[by] >= 2 ? ['', '', 'DOUBLE KILL', 'TRIPLE KILL', 'QUAD KILL', 'RAMPAGE', 'UNSTOPPABLE', 'LEGENDARY'][Math.min(7, this.streak[by])]
             : e.bounces >= 3 ? 'TRICK SHOT' : rk === 3 ? 'ON FIRE' : v === this.leader() ? 'TOP DOG DOWN' : '';
           if (call) { this.note(`${this.name(by)}: ${call.toLowerCase()}`, by); this.fx.push({ type: 'call', text: call, who: by }); }
+          const left = w.tanks.filter((t) => t.alive).length;
+          const hl = this.streak[by] >= 2 ? call.toLowerCase() : e.bounces >= 2 ? `${e.bounces}-bounce trick shot` : left <= 1 && this.n > 2 ? 'final blow' : '';
+          if (hl) this.highlight(by, hl, w);
         }
       } else if (e.type === 'pickup') this.note(`${this.name(e.tank)} picked up ${label(e.kind)}`, e.tank);
       else if (e.type === 'mineTrigger') this.note('A booby trap was triggered', -1);
     }
     for (let i = this.watch ? 0 : 1; i < this.n; i++) {
       const t = w.tanks[i];
-      if (t.alive && w.time > 0.5 && t.stats.nearMisses > this.near[i]) this.noteOnce('near' + i, `${this.name(i)} dodged by a hair`, i);
+      if (t.alive && w.time > 0.5 && t.stats.nearMisses > this.near[i]) {
+        this.noteOnce('near' + i, `${this.name(i)} dodged by a hair`, i);
+        // a chain of close dodges is a highlight
+        const ts = this.dodgeT[i]; ts.push(w.time);
+        while (ts.length && w.time - ts[0] > 2) ts.shift();
+        if (ts.length >= 7) { this.highlight(i, `dodge chain ×${ts.length}`, w, true); ts.length = 0; }
+      }
       this.near[i] = t.stats.nearMisses;
       const b = this.bots[i], h = this.meta[i] ? !!this.meta[i].hold : !!(b && b.hold);
       if (h && !this.holding[i] && t.alive && (!this.lastHoldNote[i] || w.time - this.lastHoldNote[i] > 15)) { this.lastHoldNote[i] = w.time; this.note(`${this.name(i)} holds back: waiting for a gap in the storm`, i); }
@@ -265,9 +354,18 @@ export class Match {
       beams: w.beams.map((b) => ({ pts: b.pts, kind: b.kind || 'laser' })),
       mines: w.mines.filter((m) => this.watch || m.owner === 0 || m.trig >= 0 || w.time - m.t0 < cfg.mineArm).map((m) => [r1(m.x), r1(m.y), m.trig >= 0 ? 1 : 0]),
       feed: this.feed.slice(-8),
-      chaos: this.activeMods.map((k) => MOD_NAMES[k] || k), q: this.quality || 0,
+      chaos: this.activeMods.map((k) => MOD_NAMES[k] || k), q: this.quality || 0, mode: this.mode,
+      hill: w.hill ? { x: w.hill.x, y: w.hill.y, r: w.hill.r, owner: w.hill.owner, times: w.hill.times.map((v) => Math.round(v * 10) / 10), goal: w.hill.goal } : null,
       fx: this.fx.splice(0),
     };
+    // fog of war for the player: enemies out of sight and far shells are hidden
+    if (this.mode === 'fog' && !this.watch) {
+      const me = w.tanks[0];
+      const sees = (x, y, d) => Math.hypot(x - me.x, y - me.y) < d;
+      if (me.alive) s.fog = { x: r1(me.x), y: r1(me.y), r: FOG.near, shells: FOG.shells };
+      s.tanks = s.tanks.map((t, i) => (i === 0 || !me.alive || !t[3] || sees(t[0], t[1], FOG.near) || (sees(t[0], t[1], FOG.sight) && segmentClear(me.x, me.y, t[0], t[1], w.walls, 1)) ? t : [t[0], t[1], t[2], 1, 0, '', 0, 0, 0, 1]));
+      s.p = s.p.filter((p) => !me.alive || p[3] === 0 || sees(p[0], p[1], FOG.shells));
+    }
     if (!this.mazeSent) { s.maze = { w: w.maze.width, h: w.maze.height, walls: w.walls.map((q) => [q.x0, q.y0, q.x1, q.y1]), R: cfg.tankRadius }; this.mazeSent = true; }
     if (withThoughts) s.dbg = this.bots.map((b, i) => (!w.tanks[i].alive ? null : this.meta[i] && this.meta[i].dbg ? this.meta[i].dbg : b && b.debugFrame ? b.debugFrame() : null));
     if (this.banner) s.stats = w.tanks.map((t) => ({ shots: t.stats.shots, kills: t.stats.kills, near: t.stats.nearMisses, alive: Math.round(t.stats.timeAlive) }));

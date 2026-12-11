@@ -15,7 +15,7 @@ export const DEFAULT_PARAMS = Object.freeze({
   // planner
   horizon: 60, tail: 30, k1: [3, 8, 16, 28, 45], k1Calm: [3, 12, 30],
   comfort: 10, wClear: 0.6, safety: 1.0, wTail: 3000, wMove: 0.15, wSwitch: 3,
-  wOpen: 15, emergencySamples: 250, wEscape: 1500, escapeTop: 6,
+  wOpen: 15, emergencySamples: 250, wEscape: 700, escapeTop: 6,
   refineAbove: 2000, beam: 8, k2: [6, 14, 26],
   // tactics
   tacticsEvery: 12, standoff: 130, retreatDist: 260, hysteresis: 1.2, powerupGain: 1.6,
@@ -30,13 +30,13 @@ export const DEFAULT_PARAMS = Object.freeze({
   rcMaxCells: 6, mineSpacing: 2, wBlastDanger: 400,
   // storm hold: when many projectiles will sweep our area, stop advancing and
   // wait in the quietest reachable spot until a gap opens
-  reactTicks: 0, maxTracks: 28, calmSkip: true,
+  reactTicks: 0, maxTracks: 64, calmSkip: true, escapeTicks: 15, squeeze: true,
   // foresight heat map: shells predicted foresee ticks ahead
   // shell management
   wPress: 0.04, wClutter: 0.15, maxOwnNear: 3, maxClutter: 0.6,
   pressShots: true, pressAmmo: 0.6, pressMinDist: 200, pressMin: 0.6,
   foresee: 150, wHeat: 18, heatEvery: 3, heatRadius: 340, heatStep: 3, heatTau: 45,
-  stormHold: true, stormCount: 5, stormPerShell: 0.8, stormRadius: 110, stormTicks: 60, holdRadius: 150, holdEvery: 10, holdMax: 150, holdCooldown: 120,
+  stormHold: true, stormCount: 5, stormPerShell: 0.8, stormRadius: 160, stormTicks: 90, holdRadius: 150, holdEvery: 10, holdMax: 180, holdCooldown: 120,
 });
 
 // Optional "flex" style: lets bullets pass much closer and moves less, for
@@ -92,6 +92,23 @@ export const STYLES = {
     trickBonus: 0.35, comfort: 4, wClear: 0.3, safety: 0.6, wMove: 0.4,
     fireThr: [0.25, 0.35, 0.5], aimMaxT: 4, hypTicks: 240,
   },
+  // Hunter: always goes after the tank with the most kills, presses hard.
+  hunter: {
+    target: 'leader', attackBias: 0.6, retreatBias: -0.5, standoff: 140, minStandoff: 100, tooCloseCost: 1.5,
+    pressureDelay: 3, pressureRamp: 10, fireThr: [0.22, 0.32, 0.5], wHeat: 12,
+  },
+  // Vulture: lets others fight, then preys on the tank that is low on
+  // shells or busy with someone else.
+  vulture: {
+    target: 'weak', attackBias: 0.2, ambushBias: 0.3, standoff: 170, wExposureAttack: 30,
+    fireThr: [0.3, 0.4, 0.55], pressureDelay: 12,
+  },
+  // Ghost: never stays in anyone's line of fire, keeps moving, wins with
+  // bank shots from cover.
+  ghost: {
+    wExposureAttack: 70, wExposureRetreat: 150, trickBonus: 0.25, wMove: 0.04, comfort: 13, wClear: 0.8,
+    wHeat: 30, standoff: 190, fireThr: [0.3, 0.42, 0.6], minAimScore: 0.14, pressShots: false,
+  },
   // Full defence: keeps its distance and cover, never gets impatient, fires
   // only on high-probability shots, and gives every shell a wide berth.
   defense: {
@@ -101,7 +118,7 @@ export const STYLES = {
     comfort: 14, wClear: 0.9, safety: 2, wOpen: 40,
     // thinks further ahead: longer look past the plan, and a plan must leave
     // several ways out of every ricochet still in flight
-    tail: 45, wEscape: 7000, escapeTop: 14, stormCount: 4, wHeat: 45, foresee: 180,
+    tail: 45, wEscape: 2500, escapeTop: 10, escapeTicks: 20, stormCount: 4, wHeat: 45, foresee: 180,
     // never let itself be cornered: dead ends and pockets are heavily
     // penalised everywhere, and the retreat runs to junctions it reaches first
     wPocket: 220, wDeadEnd: 120, pocketAlways: true, trapMaxPocket: 6, trapBias: 0.3,
@@ -142,17 +159,35 @@ export class Agent {
   // machine), plan with fewer timings and search aim less often. Dodging
   // still re-plans every tick against every nearby projectile.
   setQuality(level) {
+    if (this.P.noLighten) level = 0;
     if (level === this.quality) return;
     this.quality = level;
     if (!this.baseQ) this.baseQ = { k1: this.P.k1, aimEvery: this.P.aimEvery, beam: this.P.beam, emergencySamples: this.P.emergencySamples, hypTicks: this.P.hypTicks, maxTracks: this.P.maxTracks, escapeTop: this.P.escapeTop, heatEvery: this.P.heatEvery };
     const b = this.baseQ;
-    const q = level >= 1 ? { k1: b.k1.filter((_, i) => i % 2 === 0 || i === b.k1.length - 1), aimEvery: b.aimEvery + 3 * level, beam: Math.max(2, b.beam - 2), emergencySamples: Math.round(b.emergencySamples / 2), hypTicks: Math.min(b.hypTicks, 120), maxTracks: Math.min(b.maxTracks, 20) } : b;
-    if (level >= 2) Object.assign(q, { k1: [b.k1[0], b.k1[Math.floor(b.k1.length / 2)], b.k1[b.k1.length - 1]], hypTicks: Math.min(b.hypTicks, 90), maxTracks: Math.min(b.maxTracks, 16), escapeTop: Math.min(b.escapeTop, 3), heatEvery: b.heatEvery * 2 });
+    const q = level >= 1 ? { k1: b.k1.filter((_, i) => i % 2 === 0 || i === b.k1.length - 1), aimEvery: b.aimEvery + 3 * level, beam: Math.max(2, b.beam - 2), emergencySamples: Math.round(b.emergencySamples / 2), hypTicks: Math.min(b.hypTicks, 120), maxTracks: Math.min(b.maxTracks, 44) } : b;
+    if (level >= 2) Object.assign(q, { k1: [b.k1[0], b.k1[Math.floor(b.k1.length / 2)], b.k1[b.k1.length - 1]], hypTicks: Math.min(b.hypTicks, 90), maxTracks: Math.min(b.maxTracks, 32), escapeTop: Math.min(b.escapeTop, 3), heatEvery: b.heatEvery * 2 });
     Object.assign(this.P, q);
     if (this.planner) this.planner.K1 = this.P.k1;
   }
 
+  // Fog of war: the agent only perceives tanks in its line of sight (or very
+  // close) and shells near it. Its own shells are always known.
+  fogView(world) {
+    const me = world.tanks[this.id], cfg = world.cfg, F = world.fog;
+    const view = Object.create(world);
+    view.tanks = world.tanks.map((t) => {
+      if (t.id === this.id || !t.alive) return t;
+      const d = Math.hypot(t.x - me.x, t.y - me.y);
+      const seen = d < F.near || (d < F.sight && segmentClear(me.x, me.y, t.x, t.y, world.walls, 1));
+      return seen ? t : { ...t, alive: false, hidden: true };
+    });
+    view.projectiles = world.projectiles.filter((p) => p.owner === this.id || Math.hypot(p.x - me.x, p.y - me.y) < F.shells);
+    view.mines = world.mines.filter((mm) => mm.owner === this.id || Math.hypot(mm.x - me.x, mm.y - me.y) < F.near);
+    return view;
+  }
+
   act(world) {
+    if (world.fog) world = this.fogView(world);
     const me = world.tanks[this.id];
     if (!me.alive) return IDLE;
     if (this.maze !== world.maze) this.reset(world);
@@ -163,6 +198,25 @@ export class Agent {
 
     // --- World model ---------------------------------------------------
     const opp = this.pickOpponent(world, me);
+    // Nobody in sight (fog, or a big maze): search the last known position,
+    // then roam between junctions instead of idling.
+    if (opp) this.lastSeen = { x: opp.x, y: opp.y, t: world.time };
+    else {
+      const m = world.maze;
+      const reached = this.search && Math.hypot(this.search.x - me.x, this.search.y - me.y) < m.cell * 0.6;
+      if (!this.search || reached || world.time - this.search.t > 8) {
+        if (this.lastSeen && world.time - this.lastSeen.t < 6 && !reached) this.search = { ...this.lastSeen, t: world.time };
+        else {
+          const info = MazeInfo.of(m);
+          let c = 0;
+          for (let k = 0; k < 20; k++) { c = this.rng.int(m.cols * m.rows); if (info.degree[c] >= 3) break; }
+          const p = m.center(c);
+          this.search = { x: p.x, y: p.y, t: world.time };
+        }
+        this.lastSeen = null;
+      }
+    }
+    this.tactics.search = opp ? null : this.search;
     const inferred = opp ? this.opp.infer(world, opp) : null;
     const ammo = me.weapon ? 1 : world.ammo(me);
     const oppAmmo = opp ? world.ammo(opp) : 0;
@@ -238,7 +292,8 @@ export class Agent {
       frozenTicks: Math.ceil(me.frozenT / dt),
       pocket: opp && (oppAmmo > 1 || P.pocketAlways) ? this.pocketCost(world) : null,
       danger: this.weaponDanger(world, opp),
-      heat: P.wHeat ? this.heat : null, wHeat: P.wHeat,
+      // in a dense storm the exact dodge matters more than the long view
+      heat: P.wHeat ? this.heat : null, wHeat: P.wHeat * (tracks.length > 12 ? 0.35 : 1),
       hazards: world.mines.length ? world.mines.map((m) => ({ x: m.x, y: m.y, r: cfg.tankRadius + cfg.mineRadius + 3 })) : null,
     });
     this.planner.lastTick = world.tick;
@@ -297,6 +352,7 @@ export class Agent {
     const P = this.P, r2 = P.stormRadius * P.stormRadius;
     let n = 0;
     for (const t of tracks) {
+      if (t.owner === this.id) continue; // our own shells are dodged, never waited out
       const end = Math.min(t.end, P.stormTicks);
       for (let k = Math.max(t.lethalFrom, 0); k <= end; k += 3) {
         if ((t.xs[k] - me.x) ** 2 + (t.ys[k] - me.y) ** 2 < r2) { n++; break; }
@@ -442,7 +498,16 @@ export class Agent {
     let best = null, bd = Infinity;
     for (const t of world.tanks) {
       if (!t.alive || t.id === me.id) continue;
-      const d = D[mc][m.cellOf(t.x, t.y)] * 1000 + Math.hypot(t.x - me.x, t.y - me.y);
+      let d = D[mc][m.cellOf(t.x, t.y)] * 1000 + Math.hypot(t.x - me.x, t.y - me.y);
+      // Hunter: goes after the most dangerous tank (most kills) on the map
+      if (this.P.target === 'leader') d -= 2500 * (t.stats ? t.stats.kills : 0);
+      // Vulture: preys on tanks that are low on shells or busy with someone else
+      if (this.P.target === 'weak') {
+        const low = world.ammo(t) <= Math.ceil(world.cfg.maxBullets * 0.3);
+        let busy = false;
+        for (const o of world.tanks) if (o.alive && o.id !== t.id && o.id !== me.id && Math.hypot(o.x - t.x, o.y - t.y) < 160) busy = true;
+        d *= (low ? 0.45 : 1) * (busy ? 0.55 : 1);
+      }
       if (d < bd) { bd = d; best = t; }
     }
     return best;
@@ -562,6 +627,7 @@ export class Agent {
   pressureShot(world, me, opp, r, ammo, ownNear) {
     const P = this.P;
     if (!P.pressShots || ownNear > 0 || r.veto) return false;
+    if (this.tactics.pressure < 0.5 && world.tanks.filter((t) => t.alive).length <= 2) return false; // duels: aimed shots only
     if (ammo / world.cfg.maxBullets < P.pressAmmo) return false;
     if (Math.hypot(opp.x - me.x, opp.y - me.y) < P.pressMinDist) return false;
     return (r.press || 0) >= P.pressMin && (r.clutter || 0) < 0.15 && r.risk === 0;
@@ -591,6 +657,25 @@ export class Agent {
     const p = world.projectiles.find((q) => q.id === me.rcId);
     if (!p) return IDLE;
     const opp = this.pickOpponent(world, me);
+    // Nobody in sight (fog, or a big maze): search the last known position,
+    // then roam between junctions instead of idling.
+    if (opp) this.lastSeen = { x: opp.x, y: opp.y, t: world.time };
+    else {
+      const m = world.maze;
+      const reached = this.search && Math.hypot(this.search.x - me.x, this.search.y - me.y) < m.cell * 0.6;
+      if (!this.search || reached || world.time - this.search.t > 8) {
+        if (this.lastSeen && world.time - this.lastSeen.t < 6 && !reached) this.search = { ...this.lastSeen, t: world.time };
+        else {
+          const info = MazeInfo.of(m);
+          let c = 0;
+          for (let k = 0; k < 20; k++) { c = this.rng.int(m.cols * m.rows); if (info.degree[c] >= 3) break; }
+          const p = m.center(c);
+          this.search = { x: p.x, y: p.y, t: world.time };
+        }
+        this.lastSeen = null;
+      }
+    }
+    this.tactics.search = opp ? null : this.search;
     if (!opp) return IDLE;
     const m = world.maze, lead = 0.25;
     let gx = opp.x + opp.vx * lead, gy = opp.y + opp.vy * lead;
