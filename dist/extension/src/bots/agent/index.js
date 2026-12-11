@@ -36,7 +36,7 @@ export const DEFAULT_PARAMS = Object.freeze({
   wPress: 0.04, wClutter: 0.15, maxOwnNear: 3, maxClutter: 0.6,
   pressShots: true, pressAmmo: 0.6, pressMinDist: 200, pressMin: 0.6,
   foresee: 150, wHeat: 18, heatEvery: 3, heatRadius: 340, heatStep: 3, heatTau: 45,
-  stormHold: true, stormCount: 5, stormRadius: 160, stormTicks: 90, holdRadius: 150, holdEvery: 10,
+  stormHold: true, stormCount: 5, stormPerShell: 0.8, stormRadius: 110, stormTicks: 60, holdRadius: 150, holdEvery: 10, holdMax: 150, holdCooldown: 120,
 });
 
 // Optional "flex" style: lets bullets pass much closer and moves less, for
@@ -156,6 +156,8 @@ export class Agent {
     const me = world.tanks[this.id];
     if (!me.alive) return IDLE;
     if (this.maze !== world.maze) this.reset(world);
+    // rules can change mid-round (overtime): follow them everywhere
+    if (this.planner.cfg !== world.cfg) this.planner.cfg = world.cfg;
     const cfg = world.cfg, P = this.P, dt = cfg.dt;
     if (me.rcId >= 0) return this.steerRc(world, me);
 
@@ -184,7 +186,11 @@ export class Agent {
     this.lastTracks = tracks;
 
     // --- Tactics -------------------------------------------------------
-    if (world.events.some((e) => e.type === 'fire' || e.type === 'kill') || world.tick === 0) this.tactics.noteAction(world.time);
+    // "Something happened" resets the patience clock: any shot in a duel, but
+    // in a free-for-all only kills (others' constant firing must not keep a
+    // camper comfortable forever).
+    const duel = world.tanks.length === 2;
+    if (world.events.some((e) => e.type === 'kill' || (duel && e.type === 'fire')) || world.tick === 0) this.tactics.noteAction(world.time);
     if ((world.tick + this.id) % P.tacticsEvery === 0 || !this.tactics.goal) {
       const profile = opp ? { ...this.opp.dominant(opp.id), approach: this.opp.profile.get(opp.id)?.approach ?? 0 } : null;
       this.tactics.update(world, me, opp, this.nav, ammo, oppAmmo, profile);
@@ -192,10 +198,18 @@ export class Agent {
 
     // --- Storm hold ----------------------------------------------------
     let goal = this.tactics.goal;
-    const storm = P.stormHold ? this.stormCount(tracks, me) : 0;
-    if (storm >= P.stormCount) {
-      if (!this.hold || world.tick - this.hold.tick >= P.holdEvery) this.hold = this.holdSpot(world, me, opp, tracks);
-      if (this.hold) goal = this.hold.goal;
+    // A storm is judged against the arena's normal density (10-shell or
+    // 30-shell magazines fill the maze), holds are capped in time and
+    // followed by a cooldown, so a tank never waits forever.
+    const storm = P.stormHold && world.tick >= (this.holdBlockedUntil || 0) ? this.stormCount(tracks, me) : 0;
+    const need = Math.max(P.stormCount, Math.ceil(P.stormPerShell * cfg.maxBullets));
+    if (storm >= need) {
+      if (!this.hold) this.holdStart = world.tick;
+      if (world.tick - this.holdStart > P.holdMax) { this.hold = null; this.holdBlockedUntil = world.tick + P.holdCooldown; }
+      else {
+        if (!this.hold || world.tick - this.hold.tick >= P.holdEvery) this.hold = this.holdSpot(world, me, opp, tracks);
+        if (this.hold) goal = this.hold.goal;
+      }
     } else this.hold = null;
 
     // --- Aim search ----------------------------------------------------
@@ -296,31 +310,33 @@ export class Agent {
   // The planner then waits there, dodging what still comes, and fires only
   // if a clean chance appears.
   holdSpot(world, me, opp, tracks) {
-    const P = this.P, nav = this.nav, cfg = world.cfg, res = nav.res;
+    const P = this.P, nav = this.nav, res = nav.res, nx = nav.nx;
     const field = nav.field([{ x: me.x, y: me.y }], P.holdRadius + 40);
-    const heat = new Float32Array(nav.nx * nav.ny);
-    for (const t of tracks) {
-      const rad = Math.ceil((cfg.tankRadius + t.r + 6) / res);
-      const end = Math.min(t.end, P.stormTicks + 30);
-      for (let k = Math.max(t.lethalFrom, 0); k <= end; k += 2) {
-        const n = nav.node(t.xs[k], t.ys[k]), ci = n % nav.nx, cj = (n / nav.nx) | 0;
-        for (let dj = -rad; dj <= rad; dj++) for (let di = -rad; di <= rad; di++) {
-          const a = ci + di, b = cj + dj;
-          if (a >= 0 && b >= 0 && a < nav.nx && b < nav.ny) heat[b * nav.nx + a] += 1;
-        }
-      }
-    }
-    let best = -1, bs = Infinity;
+    // reuse the foresight heat map (where shells will pass, sooner = hotter)
+    const heat = this.heat || this.heatMap(world, me, tracks);
+    const info = MazeInfo.of(world.maze), m = world.maze;
+    const cand = [];
     for (let n = 0; n < heat.length; n++) {
       const d = field[n];
       if (!(d <= P.holdRadius) || !nav.pass[n]) continue;
-      const x = (n % nav.nx + 0.5) * res, y = (((n / nav.nx) | 0) + 0.5) * res;
-      let sc = heat[n] * 40 + d * 0.3 + 15 * (1 - nav.open[n]);
-      if (opp && segmentClear(opp.x, opp.y, x, y, world.walls, 2.5)) sc += 30;
-      if (sc < bs) { bs = sc; best = n; }
+      const x = (n % nx + 0.5) * res, y = (((n / nx) | 0) + 0.5) * res;
+      const c = m.cellOf(x, y);
+      // never wait in a dead end or a pocket: a storm there has no way out
+      const sc = heat[n] * 40 + d * 0.3 + 25 * (1 - nav.open[n]) + (info.pocketSize[c] ? 60 : 0) + (info.degree[c] === 1 ? 60 : 0);
+      cand.push([sc, n, x, y]);
     }
-    if (best < 0) return null;
-    const x = (best % nav.nx + 0.5) * res, y = (((best / nav.nx) | 0) + 0.5) * res;
+    if (!cand.length) return null;
+    // line-of-sight checks only for the best few (they are the costly part)
+    cand.sort((a, b) => a[0] - b[0]);
+    let best = cand[0];
+    if (opp) {
+      let bs = Infinity;
+      for (const c of cand.slice(0, 8)) {
+        const sc = c[0] + (segmentClear(opp.x, opp.y, c[2], c[3], world.walls, 2.5) ? 30 : 0);
+        if (sc < bs) { bs = sc; best = c; }
+      }
+    }
+    const x = best[2], y = best[3];
     return { tick: world.tick, x, y, goal: { key: 'hold', field: nav.field([{ x, y }], P.holdRadius + 320), cost: (d) => Math.min(d, P.holdRadius + 320) } };
   }
 

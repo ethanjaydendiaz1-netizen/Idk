@@ -86,6 +86,56 @@ $('thoughts').addEventListener('change', () => { S.thoughts = $('thoughts').chec
 S.thoughts = $('thoughts').checked;
 setMode(load('mode', 'play') === 'watch');
 
+// ---- content creation: roulette, slow motion, custom rules, record mode ----
+$('roulette').checked = load('roulette', '0') === '1';
+$('roulette').addEventListener('change', () => save('roulette', $('roulette').checked ? '1' : '0'));
+$('slowmo').checked = load('slowmo', '0') === '1';
+$('slowmo').addEventListener('change', () => { save('slowmo', $('slowmo').checked ? '1' : '0'); send({ type: 'slowmo', on: $('slowmo').checked }); });
+// [key, label, min, max, step, arena default, format]
+const CUSTOM = [
+  ['bulletSpeed', 'Shell speed', 80, 340, 5, 175, (v) => v],
+  ['maxBullets', 'Shells per tank', 1, 40, 1, 10, (v) => v],
+  ['fireCooldown', 'Cooldown between shots', 0.01, 0.5, 0.01, 0.04, (v) => v.toFixed(2) + ' s'],
+  ['bulletLife', 'Shell life', 2, 20, 0.5, 7, (v) => v + ' s'],
+  ['tankSpeed', 'Tank speed', 40, 170, 5, 80, (v) => v],
+  ['tankTurnRate', 'Turn speed', 1.5, 8, 0.1, 3.6, (v) => v.toFixed(1)],
+];
+let custom = {};
+try { custom = JSON.parse(load('custom', '{}')) || {}; } catch { custom = {}; }
+function renderCustom() {
+  $('custom').innerHTML = CUSTOM.map(([k, label, mn, mx, st, def, fmt]) => {
+    const v = custom[k] ?? def;
+    return `<label>${esc(label)}<output id="o_${k}">${esc(fmt(v))}</output><input type="range" data-cfg="${k}" min="${mn}" max="${mx}" step="${st}" value="${v}"></label>`;
+  }).join('');
+  for (const r of $('custom').querySelectorAll('input')) r.addEventListener('input', () => {
+    const k = r.dataset.cfg, c = CUSTOM.find((x) => x[0] === k), v = +r.value;
+    if (v === c[5]) delete custom[k]; else custom[k] = v;
+    $('o_' + k).textContent = c[6](v);
+    save('custom', JSON.stringify(custom));
+  });
+}
+renderCustom();
+$('customReset').addEventListener('click', () => { custom = {}; save('custom', '{}'); renderCustom(); });
+
+let cursorTimer = 0;
+function setRecord(on) {
+  document.body.classList.toggle('rec', on);
+  S.rec = on;
+  if (on) {
+    if (!S.running) start();
+    const el = document.documentElement;
+    if (el.requestFullscreen && !document.fullscreenElement) el.requestFullscreen().catch(() => {});
+  } else if (document.fullscreenElement && document.exitFullscreen) document.exitFullscreen().catch(() => {});
+  requestAnimationFrame(fit);
+}
+$('record').addEventListener('click', () => setRecord(true));
+$('recExit').addEventListener('click', () => setRecord(false));
+document.addEventListener('fullscreenchange', () => { if (!document.fullscreenElement && S.rec) setRecord(false); });
+$('fig').addEventListener('pointermove', () => {
+  document.body.classList.remove('hidecursor'); clearTimeout(cursorTimer);
+  cursorTimer = setTimeout(() => S.rec && document.body.classList.add('hidecursor'), 1500);
+});
+
 function load(k, d) { try { return localStorage.getItem('ricochet.' + k) ?? d; } catch { return d; } }
 function save(k, v) { try { localStorage.setItem('ricochet.' + k, v); } catch { /* storage unavailable */ } }
 function esc(s) { return String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); }
@@ -132,8 +182,10 @@ function send(m) { if (S.host) S.host.send(m); }
 function start() {
   if (!S.host) S.host = makeHost();
   S.maze = null; S.snap = null;
-  const opts = { rules: $('rules').value, ais: +$('ais').value, difficulty: $('diff').value, flex: $('flex').checked, seed: (Math.random() * 1e9) | 0, watch: S.watch, tanks: +$('tanks').value, styles: styles.slice(), mods: [...document.querySelectorAll('[data-mod]:checked')].map((c) => c.dataset.mod) };
+  const opts = { rules: $('rules').value, ais: +$('ais').value, difficulty: $('diff').value, flex: $('flex').checked, seed: (Math.random() * 1e9) | 0, watch: S.watch, tanks: +$('tanks').value, styles: styles.slice(), mods: [...document.querySelectorAll('[data-mod]:checked')].map((c) => c.dataset.mod), roulette: $('roulette').checked, custom, noPool: /[?&]nopool\b/.test(location.search) };
   send({ type: 'thoughts', on: S.thoughts });
+  send({ type: 'slowmo', on: $('slowmo').checked });
+  S.fx = [];
   send({ type: 'speed', speed: S.watch ? +$('speed').value : 1 });
   send({ type: 'start', opts });
   S.running = true; setPause(false);
@@ -163,6 +215,8 @@ function press(k) { if (k === 'fire' && !S.keys.has('fire')) send({ type: 'fire'
 function release(k) { S.keys.delete(k); pushInput(); }
 document.addEventListener('keydown', (e) => {
   if (e.target.tagName === 'SELECT' || e.target.tagName === 'INPUT') return;
+  if (e.code === 'Escape' && S.rec) { setRecord(false); return; }
+  if (e.code === 'KeyR' && !S.keys.size && (S.watch || !S.running)) { setRecord(!S.rec); return; }
   if (e.code === 'KeyP' || e.code === 'Escape') { if (S.running) setPause(!S.paused); return; }
   const k = KEYMAP[e.code];
   if (!k || !S.running) return;
@@ -179,11 +233,45 @@ for (const b of document.querySelectorAll('#pad [data-k]')) {
 
 // ---- drawing -----------------------------------------------------------------
 function onSnap(s) {
+  window.__sim = { time: s.time, round: s.round, q: s.q, par: s.par };
   if (s.maze) { S.maze = s.maze; S.prev = null; }
   const now = performance.now();
   if (S.snap && !s.maze) { S.prev = S.snap; S.gap = S.gap ? 0.8 * S.gap + 0.2 * Math.min(now - S.tSnap, 100) : now - S.tSnap; }
   S.snap = s; S.tSnap = now;
   renderSide(s);
+  for (const f of s.fx || []) onFx(f, s);
+  renderOverlay(s);
+}
+
+// Big call-outs (streaks, overtime, chaos roulette) and kill flashes.
+function callout(text, sub, color) {
+  const el = $('callout');
+  el.classList.remove('show'); void el.offsetWidth;
+  el.innerHTML = esc(text) + (sub ? `<small>${esc(sub)}</small>` : '');
+  el.style.color = color || '#fff';
+  el.classList.add('show');
+}
+function onFx(f, s) {
+  S.fx = S.fx || [];
+  if (f.type === 'kill') S.fx.push({ ...f, t0: performance.now() });
+  else if (f.type === 'call') callout(f.text, f.who >= 0 ? s.names[f.who] : '', f.who >= 0 ? COLORS[f.who] : '#ffd36b');
+  else if (f.type === 'chaos') callout('CHAOS ROULETTE', f.text, '#ff6a2b');
+}
+let lastOverlay = '';
+function renderOverlay(s) {
+  const key = s.scores.join() + s.tanks.map((t) => t[3]).join() + (s.chaos || []).join() + (s.banner || '') + s.feed.length + (s.feed.length ? s.feed[s.feed.length - 1].t : 0);
+  if (key === lastOverlay) return;
+  lastOverlay = key;
+  $('recScore').innerHTML = s.scores.map((v, i) => `<li class="${s.tanks[i][3] ? '' : 'dead'}"><i style="background:${COLORS[i]}"></i>${esc(s.names[i])}<b>${v}</b></li>`).join('');
+  const now = Date.now();
+  $('recFeed').innerHTML = s.feed.filter((f) => now - f.t < 6000).slice(-5).reverse().map((f) => `<p style="color:${f.who >= 0 ? COLORS[f.who] : '#eef0f3'}">${esc(f.text)}</p>`).join('');
+  $('chaosTag').innerHTML = (s.chaos || []).map((c) => `<span>${esc(c)}</span>`).join('');
+  const rs = $('roundStats');
+  if (s.banner && s.stats) {
+    const rows = s.stats.map((st, i) => ({ i, ...st })).sort((a, b) => b.kills - a.kills || b.alive - a.alive);
+    rs.innerHTML = `<h3>${esc(s.banner)}</h3><table><tr><th>Tank</th><th>Kills</th><th>Shots</th><th>Close dodges</th><th>Alive</th></tr>${rows.map((r) => `<tr><td><i style="background:${COLORS[r.i]}"></i>${esc(s.names[r.i])}</td><td>${r.kills}</td><td>${r.shots}</td><td>${r.near}</td><td>${r.alive} s</td></tr>`).join('')}</table>`;
+    rs.hidden = false;
+  } else rs.hidden = true;
 }
 function renderSide(s) {
   $('score').innerHTML = s.scores.map((v, i) => `<li><i style="background:${COLORS[i]}"></i>${esc(s.names[i])}<b>${v}</b></li>`).join('');
@@ -278,6 +366,23 @@ function draw() {
     ctx.fillStyle = k === 2 ? '#c22d7a' : k === 6 ? '#1f8a8a' : k === 4 ? '#14161a' : '#2c2f36';
     ctx.beginPath(); ctx.arc(X(x), Y(y), Math.max(1.4, r * sc), 0, 7); ctx.fill();
     if (k === 4) { ctx.strokeStyle = '#e5304a'; ctx.lineWidth = 1.5 * sc / 2; ctx.beginPath(); ctx.arc(X(x), Y(y), 6.5 * sc, 0, 7); ctx.stroke(); }
+  }
+  // kill flashes: an expanding ring and sparks in the killer's colour
+  if (S.fx && S.fx.length) {
+    const now = performance.now();
+    S.fx = S.fx.filter((f) => now - f.t0 < 700);
+    for (const f of S.fx) {
+      const u = (now - f.t0) / 700, col = f.killer >= 0 ? COLORS[f.killer] : '#e5304a';
+      ctx.globalAlpha = 1 - u;
+      ctx.strokeStyle = col; ctx.lineWidth = 3 * sc * (1 - u) + 1;
+      ctx.beginPath(); ctx.arc(X(f.x), Y(f.y), (8 + 40 * u) * sc, 0, 7); ctx.stroke();
+      ctx.fillStyle = col;
+      for (let j = 0; j < 10; j++) {
+        const a = j * 0.628 + f.victim, r = (6 + 34 * u) * sc;
+        ctx.beginPath(); ctx.arc(X(f.x) + Math.cos(a) * r, Y(f.y) + Math.sin(a) * r, 2.2 * sc * (1 - u) + 0.5, 0, 7); ctx.fill();
+      }
+      ctx.globalAlpha = 1;
+    }
   }
 }
 function fit() {

@@ -19,6 +19,12 @@
     <div class="fig" id="fig">
       <canvas id="cv" aria-label="Arena"></canvas>
       <div class="hud" id="hud"></div>
+      <ol class="recscore" id="recScore" aria-hidden="true"></ol>
+      <div class="chaostag" id="chaosTag" aria-hidden="true"></div>
+      <div class="callout" id="callout" aria-live="polite"></div>
+      <div class="roundstats" id="roundStats" hidden></div>
+      <div class="recfeed" id="recFeed" aria-hidden="true"></div>
+      <button type="button" class="recexit" id="recExit">Exit record mode (Esc)</button>
       <div class="cover" id="cover">
         <div>
           <h2 id="coverTitle">Ready when you are</h2>
@@ -78,13 +84,24 @@
         <label class="check"><input type="checkbox" data-mod="longlife">Long-life shells (15 s)</label>
         <label class="check"><input type="checkbox" data-mod="big">Big shells</label>
         <label class="check"><input type="checkbox" data-mod="rain">Power-up rain</label>
+        <label class="check"><input type="checkbox" data-mod="tiny">Tiny shells</label>
+        <label class="check"><input type="checkbox" data-mod="slowmo">Heavy shells: slow, big, 14 each</label>
+        <label class="check"><input type="checkbox" data-mod="bouncy">Endless bounce: shells live 12 s</label>
+        <label class="check roulette"><input type="checkbox" id="roulette">Chaos roulette: new random chaos every round</label>
       </fieldset>
+      <details class="custom">
+        <summary>Custom rules</summary>
+        <div id="custom"></div>
+        <button type="button" id="customReset">Reset to arena defaults</button>
+      </details>
       <label class="check"><input type="checkbox" id="flex">Show-off dodging (lets shells pass closer)</label>
       <label class="check"><input type="checkbox" id="thoughts">Show what the AI is thinking</label>
+      <label class="check"><input type="checkbox" id="slowmo">Slow motion on every kill</label>
       <div class="row btns">
         <button id="start" class="primary" type="button">New match</button>
         <button id="pause" type="button" aria-pressed="false">Pause</button>
       </div>
+      <button id="record" class="recbtn" type="button">Record mode: full screen, built for capture</button>
     </div>
     <div class="card">
       <h2>Score</h2>

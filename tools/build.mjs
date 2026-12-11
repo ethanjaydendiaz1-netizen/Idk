@@ -11,7 +11,7 @@ import { deflateSync } from 'node:zlib';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const pkg = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8'));
-const WEB = ['index.html', 'style.css', 'app.js', 'engine.js', 'worker.js'];
+const WEB = ['index.html', 'style.css', 'app.js', 'engine.js', 'worker.js', 'aiworker.js'];
 
 function copyTree(from, to) {
   mkdirSync(to, { recursive: true });
