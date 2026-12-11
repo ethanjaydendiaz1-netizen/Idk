@@ -2,7 +2,7 @@ import { Rng } from '../../sim/rng.js';
 import { segmentClear, angleWrap } from '../../sim/geometry.js';
 import { IDLE, traceProjectile, turnToward } from '../common.js';
 import { NavGrid } from './navgrid.js';
-import { predictThreats, filterNear, muzzleTracks } from './threats.js';
+import { predictThreats, filterNear } from './threats.js';
 import { OpponentModel, CONTROLS } from './opponent.js';
 import { weaponSpec, evaluateWeapon, evaluateRay, scoreShot } from './shots.js';
 import { Planner, C_COLL } from './planner.js';
@@ -12,9 +12,9 @@ import { GapPlanner } from './gaps.js';
 
 export const DEFAULT_PARAMS = Object.freeze({
   horizon: 60, tail: 30, k1: [3, 8, 16, 28, 45], k1Calm: [3, 12, 30],
-  comfort: 10, wClear: 0.6, safety: 0.5, wTail: 3000, wMove: 0.02, wSwitch: 3,
-  wOpen: 15, emergencySamples: 320, wEscape: 700, escapeTop: 6,
-  refineAbove: 2000, beam: 10, k2: [6, 14, 26],
+  comfort: 10, wClear: 0.6, safety: 0.5, wTail: 3000, wMove: 0.15, wSwitch: 3,
+  wOpen: 15, emergencySamples: 250, wEscape: 700, escapeTop: 6,
+  refineAbove: 2000, beam: 8, k2: [6, 14, 26],
   tacticsEvery: 12, standoff: 130, retreatDist: 260, hysteresis: 1.2, powerupGain: 1.6,
   pressureDelay: 4, pressureRamp: 20, trapMaxPocket: 4, wPocket: 40, wAmbushAim: 30,
   wGoal: 1.0, wExposureAttack: 20, wExposureRetreat: 70, wExposurePowerup: 35,
@@ -26,8 +26,7 @@ export const DEFAULT_PARAMS = Object.freeze({
   rcMaxCells: 6, mineSpacing: 2, wBlastDanger: 400,
   reactTicks: 0, maxTracks: 64, calmSkip: true, squeeze: true, deepBeam: 40, deepSeg: 5, longTicks: 150, longBeam: 10, longSeg: 10,
   wSpace: 60, spaceDist: 115, zoneMargin: 30, wZone: 4,
-  gapTiming: true, gapCount: 6, gapEvery: 6, wSched: 2.5, replanEvery: 2, clearTicks: 15, wBump: 40, weaponPatience: 4, maxIdle: 30,
-  activity: 0, activityBase: 0.35, activityRamp: 25, activityFast: 3, wReverse: 20, activityDanger: 1, activityStorm: 2,
+  gapTiming: true, gapCount: 6, gapEvery: 6, wSched: 2.5, replanEvery: 2, clearTicks: 15, wBump: 40, weaponPatience: 4, maxIdle: 45,
   wPress: 0.04, wClutter: 0.15, maxOwnNear: 3, maxClutter: 0.6,
   pressShots: true, pressAmmo: 0.6, pressMinDist: 200, pressMin: 0.6,
   foresee: 150, wHeat: 18, heatEvery: 3, heatRadius: 340, heatStep: 3, heatTau: 45,
@@ -77,10 +76,10 @@ export const STYLES = {
     fireThr: [0.28, 0.38, 0.52], pressureDelay: 12, strike: true, perch: 0.5,
   },
   flexer: {
-    wHeat: -75, comfort: 6, wClear: 0.3, safety: 1, stormHold: false, wMove: 0.02, wOpen: 5, wSpace: 30, spaceDist: 70,
+    wHeat: -75, comfort: 3, wClear: 0.1, safety: 0.5, stormHold: false, wMove: 0.02, wOpen: 5, wSpace: 30, spaceDist: 70,
     noLighten: true, horizon: 60, tail: 30, k1: [3, 8, 16, 28, 45], k2: [6, 14, 26], beam: 8, maxTracks: 120, emergencySamples: 300,
-    longTicks: 200, longBeam: 16, deepBeam: 100, escapeTop: 12, emergencySamples: 450, beam: 10, activity: 0, wReverse: 0, muzzle: 0, muzzleRange: 260, muzzleTicks: 40, maxIdle: 45, legacyIdle: true,
-    wExposureAttack: 6, attackBias: 0.4, retreatBias: -1, pressureDelay: 4, flexMax: 8, flexCalm: 0, flexRetreat: 12, flexRetreatHeat: 45, dareChance: 0.25,
+    longTicks: 200, longBeam: 16, deepBeam: 100, escapeTop: 8,
+    wExposureAttack: 6, attackBias: 0.4, retreatBias: -1, pressureDelay: 4, flexMax: 8, flexCalm: 0, flexRetreat: 12, flexRetreatHeat: 45,
   },
   ghost: {
     wExposureAttack: 70, wExposureRetreat: 150, trickBonus: 0.25, wMove: 0.04, comfort: 13, wClear: 0.8,
@@ -205,7 +204,6 @@ export class Agent {
       tracks = tracks.sort((a, b) => md.get(a) - md.get(b)).slice(0, P.maxTracks);
     }
     this.lastTracks = tracks;
-    const ptracks = P.muzzle ? tracks.concat(muzzleTracks(world, this.id, P.muzzleRange, P.muzzleTicks, P.muzzle)) : tracks;
 
     const duel = world.tanks.length === 2;
     if (world.events.some((e) => e.type === 'kill' || (duel && e.type === 'fire')) || world.tick === 0) this.tactics.noteAction(world.time);
@@ -229,7 +227,7 @@ export class Agent {
     const mvd = this.lastPos ? Math.hypot(me.x - this.lastPos.x, me.y - this.lastPos.y) : 1;
     this.lastPos = { x: me.x, y: me.y };
     this.idle = mvd < 0.2 ? (this.idle || 0) + 1 : 0;
-    if (this.idle > P.maxIdle && !this.timing && (P.legacyIdle ? !P.alwaysAmbush && !(this.aim && this.aim.score >= 0.3) : !(P.alwaysAmbush && this.idle < 3 * P.maxIdle) && !(this.aim && this.aim.score >= 0.3 && this.idle < 2 * P.maxIdle))) {
+    if (this.idle > P.maxIdle && !this.timing && !(P.alwaysAmbush && this.idle < 3 * P.maxIdle) && !(this.aim && this.aim.score >= 0.3 && this.idle < 2 * P.maxIdle)) {
       this.nudge = this.reposition(world, me, opp, goal, zone ? { x: zone.x, y: zone.y, r: zoneSafe } : null);
       this.idle = 0;
     }
@@ -307,15 +305,13 @@ export class Agent {
     const fresh = this.planner.lastTick === world.tick - 1 && this.planner.last && this.planner.last.cost < C_COLL;
     const skip = fresh && me.frozenT <= 0 && !this.hold && (
       (calm && P.calmSkip && (world.tick + this.id) % 2 === 1)
-      || (P.replanEvery > 1 && (this.sinceReplan || 0) < P.replanEvery - 1 && this.pathClear(ptracks)));
+      || (P.replanEvery > 1 && (this.sinceReplan || 0) < P.replanEvery - 1 && this.pathClear(tracks)));
     this.sinceReplan = skip ? (this.sinceReplan || 0) + 1 : 0;
     const plan = skip ? this.planner.follow() : this.planner.plan({
-      me, tracks: ptracks, walls: localWalls, nav: this.nav, rng: this.rng,
+      me, tracks, walls: localWalls, nav: this.nav, rng: this.rng,
       goal, wGoal: holding ? P.wGoal * 0.3 : P.wGoal,
       aim: aimHeading, wAim, exposure,
-      wMoveScale: holding && (P.legacyIdle || this.idle < P.activityRamp) ? 3 : 1,
-      revPen: P.wReverse, lastDrive: me.lastDrive || 0,
-      moveBonus: (storm >= P.activityStorm ? P.activityDanger : 1) * P.activity * (P.activityBase + (1 - P.activityBase) * Math.min(1, this.idle / P.activityRamp)) * (cfg.fireCooldown <= 0.06 && cfg.maxBullets >= 20 ? P.activityFast : 1),
+      wMoveScale: holding ? 3 : 1,
       frozenTicks: Math.ceil(me.frozenT / dt),
       pocket: opp && (oppAmmo > 1 || P.pocketAlways) ? this.pocketCost(world) : null,
       danger: this.weaponDanger(world, opp),

@@ -63,9 +63,9 @@ export class Planner {
       if (k > t.end || k < t.lethalFrom) continue;
       const rr = R + t.r + t.grow * k + this.P.safety;
       const d2 = segPointDist2(t.xs[k - 1], t.ys[k - 1], t.xs[k], t.ys[k], x, y);
-      if (d2 < rr * rr) { if (t.soft) { c += t.soft * (k <= 20 ? 1 : 0.5); continue; } return -1; }
+      if (d2 < rr * rr) return -1;
       const d = Math.sqrt(d2) - rr;
-      if (d < comfort) c += (t.soft ? 0.3 : 1) * wc * (comfort - d) * (comfort - d);
+      if (d < comfort) c += wc * (comfort - d) * (comfort - d);
     }
     const hz = this.hazards;
     if (hz) for (let i = 0; i < hz.length; i++) {
@@ -265,10 +265,8 @@ export class Planner {
       else cost += this.cw[c] * this.endCost(ctx, this.trace[kc], kc);
     }
     cost += this.cw[this.cw.length - 1] * this.endCost(ctx, s, H);
-    cost += (P.wMove * ctx.wMoveScale - (ctx.moveBonus || 0)) * moving;
+    cost += P.wMove * ctx.wMoveScale * moving;
     if (this.prev && i1 !== (this.prev.k1 > 1 ? this.prev.i1 : this.prev.i2)) cost += P.wSwitch;
-    if (ctx.revPen && CONTROLS[i1][0] * ctx.lastDrive < 0) cost += ctx.revPen;
-    if (ctx.revPen && CONTROLS[i2][0] * CONTROLS[i1][0] < 0 && k1 < H) cost += 0.5 * ctx.revPen;
     return { cost, i1, k1, i2, coll: -1, x: s.x, y: s.y, a: s.a, v: s.v };
   }
 
