@@ -93,9 +93,11 @@ export class Planner {
     const cfg = this.cfg, dt = cfg.dt;
     s.a += ctrl[1] * cfg.tankTurnRate * dt;
     const sp = s.v = nextSpeed(cfg, s.v || 0, ctrl[0]);
+    s.bump = 0;
     if (sp) {
-      s.x += Math.cos(s.a) * sp * dt; s.y += Math.sin(s.a) * sp * dt;
+      const x = s.x += Math.cos(s.a) * sp * dt, y = s.y += Math.sin(s.a) * sp * dt;
       resolveCircleWalls(s, cfg.tankRadius, this.nav ? this.nav.wallsNear(s.x, s.y) : walls);
+      if (s.x !== x || s.y !== y) s.bump = 1; // scraping a wall
     }
   }
 
@@ -128,7 +130,7 @@ export class Planner {
         pm[k] = pm[k - 1] + (CONTROLS[i][0] !== 0 && k > frozen ? 1 : 0);
         if (this.pk[i][0] >= 0) { pc[k] = pc[k - 1]; continue; }
         const c = this.costAt(s.x, s.y, k);
-        if (c < 0) { this.pk[i][0] = k; pc[k] = pc[k - 1]; } else pc[k] = pc[k - 1] + c;
+        if (c < 0) { this.pk[i][0] = k; pc[k] = pc[k - 1]; } else pc[k] = pc[k - 1] + c + (s.bump && k > frozen ? P.wBump : 0);
       }
     }
 
@@ -252,6 +254,15 @@ export class Planner {
       finally { P.safety = sf; P.comfort = cm; this.squeezing = false; }
     }
 
+    // 6. Last ditch: still hit → a wider, finer search on the exact hitbox
+    // for any way out (the tank fights for it instead of waiting at a wall).
+    if (best.cost >= C_COLL && !this.squeezing && P.deepBeam > 0) {
+      const sf = P.safety, w0 = P.deepBeam, s0 = P.deepSeg;
+      P.safety = 0; P.deepBeam = w0 * 3; P.deepSeg = 3;
+      try { const d = this.deepSearch(ctx, maxK1, Math.max(H, this.cullEnd)); if (d && d.cost < best.cost) best = d; }
+      finally { P.safety = sf; P.deepBeam = w0; P.deepSeg = s0; }
+    }
+
     this.prev = { i1: best.i1, k1: best.k1, i2: best.i2 };
     // Store the chosen trajectory for shot self-checks.
     this.chosen(ctx, best);
@@ -275,11 +286,13 @@ export class Planner {
         if (this.isCheckpoint[k]) { const t = this.trace[k]; t.x = s.x; t.y = s.y; t.a = s.a; }
         const c = this.costAt(s.x, s.y, k);
         if (c < 0) { coll = k; break; }
-        cost += c;
+        cost += c + (s.bump && k > frozen ? P.wBump : 0);
       }
     }
     if (coll >= 0) {
-      cost += C_COLL * (1 + (this.H2 - coll) / this.H2);
+      // later hits are better (shells expire, others change course); among
+      // near-equal ones, prefer ending in open space over a corner
+      cost += C_COLL * (1 + (this.H2 - coll) / this.H2) + 400 * (1 - ctx.nav.opennessAt(s.x, s.y));
       return { cost, i1, k1, i2, coll, x: s.x, y: s.y, a: s.a, v: s.v };
     }
     // Stationary tail: is the end state in the path of something arriving soon after?
@@ -293,10 +306,10 @@ export class Planner {
     // receding-horizon loop procrastinates forever.
     for (let c = 0; c < this.checkpoints.length - 1; c++) {
       const kc = this.checkpoints[c];
-      if (kc <= kStart) cost += this.cw[c] * this.endCost(ctx, { x: this.px[i1][kc], y: this.py[i1][kc], a: this.pa[i1][kc] });
-      else cost += this.cw[c] * this.endCost(ctx, this.trace[kc]);
+      if (kc <= kStart) cost += this.cw[c] * this.endCost(ctx, { x: this.px[i1][kc], y: this.py[i1][kc], a: this.pa[i1][kc] }, kc);
+      else cost += this.cw[c] * this.endCost(ctx, this.trace[kc], kc);
     }
-    cost += this.cw[this.cw.length - 1] * this.endCost(ctx, s);
+    cost += this.cw[this.cw.length - 1] * this.endCost(ctx, s, H);
     cost += P.wMove * ctx.wMoveScale * moving;
     if (this.prev && i1 !== (this.prev.k1 > 1 ? this.prev.i1 : this.prev.i2)) cost += P.wSwitch;
     return { cost, i1, k1, i2, coll: -1, x: s.x, y: s.y, a: s.a, v: s.v };
@@ -392,9 +405,11 @@ export class Planner {
     return out;
   }
 
-  endCost(ctx, s) {
+  endCost(ctx, s, k = 0) {
     const P = this.P;
     let c = 0;
+    // gap timing: be where the space-time schedule says, when it says
+    if (ctx.schedule && k) { const q = ctx.schedule(k); c += ctx.wSched * Math.hypot(s.x - q[0], s.y - q[1]); }
     if (ctx.goal) c += ctx.wGoal * ctx.goal.cost(ctx.nav.at(ctx.goal.field, s.x, s.y));
     if (ctx.aim !== null && ctx.aim !== undefined) c += ctx.wAim * Math.abs(angleWrap(s.a - ctx.aim));
     if (ctx.exposure) {

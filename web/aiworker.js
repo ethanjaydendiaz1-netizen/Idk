@@ -26,13 +26,15 @@ onmessage = (e) => {
   world.projectiles = st.projectiles; world.powerups = st.powerups; world.mines = st.mines; world.beams = st.beams;
   world.hill = st.hill; world.fog = st.fog; world.zone = st.zone; world.reserve = st.reserve;
   const acts = [];
+  let err = null;
   for (const b of bots) {
     if (b.setQuality) b.setQuality(m.q);
     if (!world.tanks[b.id].alive) continue;
-    const a = b.act(world) || {};
+    let a = {};
+    try { a = b.act(world) || {}; } catch (e) { err = String(e && e.stack || e).slice(0, 300); }
     const meta = { hold: !!b.hold };
     if (m.thoughts) meta.dbg = b.debugFrame();
     acts.push([b.id, a, meta]);
   }
-  postMessage({ id: m.id, acts, ms: performance.now() - t0 });
+  postMessage({ id: m.id, acts, ms: performance.now() - t0, err });
 };

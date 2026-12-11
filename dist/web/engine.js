@@ -78,7 +78,7 @@ export class Match {
     this.lives = new Array(this.n).fill(LIVES);
     this.untouchable = untouchable;
     this.lowEnd = lowEnd;
-    if (lowEnd) this.quality = 2;
+    if (lowEnd) this.quality = 3;
     this.userMods = mods;
     this.roulette = roulette;
     // custom rules from the page's sliders (only known numeric keys)
@@ -282,10 +282,10 @@ export class Match {
   // Keep the AIs inside the frame budget: average thinking time per tick
   // drives a quality level (0 full, 1 lighter, 2 lightest) with hysteresis.
   adapt(ms) {
-    if (this.lowEnd) { this.quality = 2; return; }
+    if (this.lowEnd) { this.quality = 3; return; }
     this.ema = this.ema === undefined ? ms : this.ema * 0.95 + ms * 0.05;
     let q = this.quality || 0;
-    if (this.ema > 11 && q < 2 && ++this.over > 60) { q++; this.over = 0; }
+    if (this.ema > 11 && q < 3 && ++this.over > 60) { q++; this.over = 0; }
     else if (this.ema < 4.5 && q > 0 && ++this.under > 300) { q--; this.under = 0; }
     if (this.ema <= 11) this.over = 0;
     if (this.ema >= 4.5) this.under = 0;

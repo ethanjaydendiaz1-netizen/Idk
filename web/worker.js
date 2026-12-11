@@ -11,6 +11,7 @@ import { Match } from './engine.js';
 
 let match = null, inputs = [], paused = false, thoughts = false, speed = 1, slowmo = false;
 const fires = new Set();
+let lastErr = null;
 let last = 0, acc = 0, timer = 0, busy = false, slowUntil = 0;
 const DT = 1000 / 60;
 
@@ -56,6 +57,7 @@ function think() {
       w.onmessage = (e) => {
         if (e.data.id !== id) return;
         for (const [i, a, meta] of e.data.acts) { acts[i] = a; match.meta[i] = meta; }
+        if (e.data.err) lastErr = e.data.err;
         if (--pending === 0) { clearTimeout(timeout); resolve({ acts, ms: performance.now() - t0 }); }
       };
       w.postMessage({ type: 'tick', id, st, q: match.quality || 0, thoughts });
@@ -103,6 +105,7 @@ async function loop() {
     }
     if (n && match) {
       const s = match.snapshot(thoughts);
+      if (lastErr) { s.err = lastErr; lastErr = null; }
       s.par = pool.ws.length && !pool.dead && usePool() ? pool.ws.length : 0; // helpers thinking in parallel
       if (slowmo && s.fx && s.fx.some((f) => f.type === 'kill')) slowUntil = performance.now() + 900;
       postMessage(s);

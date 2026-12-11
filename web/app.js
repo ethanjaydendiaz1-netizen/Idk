@@ -326,7 +326,7 @@ function pollPads() {
 
 // ---- drawing -----------------------------------------------------------------
 function onSnap(s) {
-  window.__sim = { time: s.time, round: s.round, q: s.q, par: s.par };
+  window.__sim = { time: s.time, round: s.round, q: s.q, par: s.par, tanks: s.tanks.map((t) => [t[0], t[1], t[2], t[3]]), banner: s.banner, err: s.err };
   if (s.maze) { S.maze = s.maze; S.prev = null; }
   const now = performance.now();
   if (S.snap && !s.maze) { S.prev = S.snap; S.gap = S.gap ? 0.8 * S.gap + 0.2 * Math.min(now - S.tSnap, 100) : now - S.tSnap; }

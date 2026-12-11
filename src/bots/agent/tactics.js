@@ -97,6 +97,8 @@ export class Tactics {
         const myD = D[myCell][bc];
         const opD = opp ? D[m.cellOf(opp.x, opp.y)][bc] : 99;
         let u = P.powerupGain * this.boxValue(b.type, opp, oppAmmo) / (1 + myD / 2.5);
+        if (myD <= 1) u *= 1.6;                          // right next to us: grab it
+        if (ammo <= Math.ceil(world.cfg.maxBullets * 0.3)) u *= 1.3; // low on shells: a weapon is worth more
         if (opD < myD * 0.8) u *= 0.35;                 // we would lose the race
         if (opp && oppAmmo > 0) u *= 1 - (P.boxCaution ?? 0.6) * this.routeExposure(world, myCell, bc, opp);
         if (info.pocketSize[bc] && opp && oppAmmo > 1) u *= P.boxPocketMul ?? 0.7; // box inside a dead end
