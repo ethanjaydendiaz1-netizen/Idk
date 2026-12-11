@@ -32,6 +32,9 @@ export const DEFAULT_PARAMS = Object.freeze({
   // wait in the quietest reachable spot until a gap opens
   reactTicks: 0, maxTracks: 28, calmSkip: true,
   // foresight heat map: shells predicted foresee ticks ahead
+  // shell management
+  wPress: 0.04, wClutter: 0.15, maxOwnNear: 3, maxClutter: 0.6,
+  pressShots: true, pressAmmo: 0.6, pressMinDist: 200, pressMin: 0.6,
   foresee: 150, wHeat: 18, heatEvery: 3, heatRadius: 340, heatStep: 3, heatTau: 45,
   stormHold: true, stormCount: 5, stormRadius: 160, stormTicks: 90, holdRadius: 150, holdEvery: 10,
 });
@@ -48,7 +51,7 @@ export const STYLES = {
     attackBias: 2, retreatBias: -3, ambushBias: -3, powerupGain: 0.8,
     // keeps a firing range (not ramming): close enough to pressure, far
     // enough to have time to dodge the return fire and to bank shots
-    armedAttack: 0.6, wDeadEnd: 0, wHeat: 8,
+    armedAttack: 0.6, wDeadEnd: 0, wHeat: 8, pressMinDist: 160, pressAmmo: 0.5,
     standoff: 115, minStandoff: 90, tooCloseCost: 2, wGoal: 2, wExposureAttack: 4, wPocket: 0, wMove: 0.05,
     pressureDelay: 0, pressureRamp: 1,
     fireThr: [0.15, 0.22, 0.35], doubleThr: 0.15, shotgunThr: 0.35, gatlingThr: 0.12, fragThr: 0.25, deathrayThr: 0.45, minAimScore: 0.08,
@@ -437,19 +440,29 @@ export class Agent {
     if (spec.type === 'homing' || spec.type === 'rc' || spec.type === 'mine') return null;
     const step = cfg.tankTurnRate * dt;
     const half = Math.ceil(Math.PI / step);
-    const stride = spec.type === 'shotgun' ? 3 : 1;
-    let best = null;
-    for (let n = -half; n <= half; n += stride) {
+    // Coarse-to-fine: every 3rd reachable heading, then the neighbours of the
+    // three best (and of the current heading, which costs no turning).
+    const coarse = spec.type === 'shotgun' ? 4 : 3;
+    const done = new Map();
+    const evalN = (n) => {
+      if (n < -half || n > half || done.has(n)) return;
       const ang = me.a + n * step;
       ctx.extraDelay = Math.abs(n);
       const r = evaluateWeapon(ctx, me.x, me.y, ang, spec, opp);
       const rot = Math.abs(n) * dt;
       let score = scoreShot({ ...r, tHit: r.tHit + rot }) - P.rotPenalty * rot * 0.1;
+      if (!r.veto) score += P.wPress * (r.press || 0) - P.wClutter * (r.clutter || 0);
       // Trickster: rewards bank shots (up to 3 bounces) when they are real chances
       if (P.trickBonus && r.bounces && r.p >= 0.2) score *= 1 + P.trickBonus * Math.min(3, r.bounces);
-      if (!best || score > best.score) best = { ang, n, score, p: r.p };
-    }
+      done.set(n, { ang, n, score, p: r.p });
+    };
+    for (let n = -half; n <= half; n += coarse) evalN(n);
+    for (let n = -2; n <= 2; n++) evalN(n);
+    const top = [...done.values()].sort((a, b) => b.score - a.score).slice(0, 3);
+    for (const t of top) for (let d = 1 - coarse; d < coarse; d++) evalN(t.n + d);
     ctx.extraDelay = 0;
+    let best = null;
+    for (const v of done.values()) if (!best || v.score > best.score) best = v;
     return best;
   }
 
@@ -478,7 +491,9 @@ export class Agent {
     }
     // State after this tick's movement (the world moves tanks before firing).
     const x = path.xs[1], y = path.ys[1], a = path.as[1];
-    const self = { xs: path.xs.subarray(1), ys: path.ys.subarray(1), n: path.n - 1 };
+    // self[k] = our position after k ticks; the shell fired this tick has
+    // moved for k ticks by then (verified against the simulator in tests)
+    const self = { xs: path.xs, ys: path.ys, n: path.n };
     const fctx = { ...ctx, self };
     if (spec.type === 'homing') return this.homingOk(world, me, opp, spec, fctx, x, y, a);
     if (spec.type === 'rc') return this.rcOk(world, me, opp);
@@ -490,6 +505,12 @@ export class Agent {
     }
     const r = evaluateWeapon(fctx, x, y, a, spec, opp);
     if (r.veto) return false;
+    // Do not flood our own area: with several of our shells already passing
+    // close by, only clear chances are worth another one.
+    const ownNear = this.ownNear(me);
+    if (ownNear >= P.maxOwnNear && r.p < 0.6) return false;
+    if ((r.clutter || 0) > P.maxClutter && r.p < 0.5) return false;
+    if (spec.type === 'bullet' && r.p < (P.fireThr[2]) && this.pressureShot(world, me, opp, r, ammo, ownNear)) return true;
     if (opp.shieldT > r.tHit) return false;
     let thr;
     if (spec.type === 'laser') return r.p >= 1 && this.safeWhileFrozen(world, x, y);
@@ -505,6 +526,29 @@ export class Agent {
     }
     thr *= 1 - 0.35 * this.tactics.pressure;
     return scoreShot(r) >= thr * 0.5 && r.p >= thr;
+  }
+
+  // Our own lethal shells that will pass near us in the next ~1.5 s.
+  ownNear(me) {
+    let n = 0;
+    const r2 = 70 * 70;
+    for (const t of this.lastTracks || []) {
+      if (t.owner !== this.id) continue;
+      const end = Math.min(t.end, 90);
+      for (let k = Math.max(1, t.lethalFrom); k <= end; k += 3) if ((t.xs[k] - me.x) ** 2 + (t.ys[k] - me.y) ** 2 < r2) { n++; break; }
+    }
+    return n;
+  }
+
+  // Long-range pressure: with a full magazine and a far opponent, a shell
+  // that will linger around its likely path (and not around us) is worth
+  // firing even without a clean hit: it closes routes and forces dodges.
+  pressureShot(world, me, opp, r, ammo, ownNear) {
+    const P = this.P;
+    if (!P.pressShots || ownNear > 0 || r.veto) return false;
+    if (ammo / world.cfg.maxBullets < P.pressAmmo) return false;
+    if (Math.hypot(opp.x - me.x, opp.y - me.y) < P.pressMinDist) return false;
+    return (r.press || 0) >= P.pressMin && (r.clutter || 0) < 0.15 && r.risk === 0;
   }
 
   // Firing a laser locks the tank briefly: only fire if nothing reaches us

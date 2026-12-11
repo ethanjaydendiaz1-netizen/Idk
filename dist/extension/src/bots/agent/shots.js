@@ -34,7 +34,12 @@ export function evaluateRay(ctx, x, y, angle, spec) {
   const selfTailR2 = (R + spec.r + 8) ** 2;
   const nH = hyps.length;
   const hitAt = new Int32Array(nH).fill(-1);
-  let remaining = nH, veto = false, risk = 0, bSum = 0, bW = 0;
+  let remaining = nH, veto = false, risk = 0, bSum = 0, bW = 0, near = 0, press = 0;
+  // shell management: ticks this shell spends close to us (clutter we must
+  // later dodge) and close to the opponent's likeliest future (pressure)
+  const clutR2 = (ctx.clutterR || 60) ** 2, pressR2 = (ctx.pressR || 110) ** 2;
+  let top = null;
+  for (const H of hyps) if (!top || H.w > top.w) top = H;
   const K = Math.min(Math.floor(maxT / dt), ctx.hypTicks);
   let si = 0;
   for (let k = 1; k <= K; k++) {
@@ -47,13 +52,17 @@ export function evaluateRay(ctx, x, y, angle, spec) {
     // self-risk (our planned path, then our end position)
     if (k > 3 || s[6] > 0) {
       let sx, sy;
-      if (k <= self.n) { sx = self.xs[k]; sy = self.ys[k]; } else { sx = self.xs[self.n]; sy = self.ys[self.n]; }
+      // after k ticks the shell is at trace time k·dt and we are at self[k]
+      // (self[0] = where we are now; the firing tick moves us to self[1])
+      const ks = k;
+      if (ks <= self.n) { sx = self.xs[ks]; sy = self.ys[ks]; } else { sx = self.xs[self.n]; sy = self.ys[self.n]; }
       const d2 = (bx - sx) ** 2 + (by - sy) ** 2;
-      if (k <= self.n ? d2 < selfR2 : d2 < selfTailR2) {
-        if (k <= self.n || t < 1.5) { veto = true; break; }
+      if (ks <= self.n ? d2 < selfR2 : d2 < selfTailR2) {
+        if (ks <= self.n || t < 1.5) { veto = true; break; }
         risk += 1;
-      }
+      } else if (k > 6 && d2 < clutR2) near++;
     }
+    if (top && (bx - top.xs[k]) ** 2 + (by - top.ys[k]) ** 2 < pressR2) press++;
     for (let h = 0; h < nH; h++) {
       if (hitAt[h] >= 0) continue;
       const H = hyps[h];
@@ -74,7 +83,7 @@ export function evaluateRay(ctx, x, y, angle, spec) {
   }
   const tHit = p > 0 ? tSum / p : Infinity;
   // bounces: average number of wall bounces before the hit (trick shots)
-  return { p, pAll, tHit, veto, risk, hitAt, bounces: bW > 0 ? bSum / bW : 0 };
+  return { p, pAll, tHit, veto, risk, hitAt, bounces: bW > 0 ? bSum / bW : 0, clutter: near * dt, press: press * dt };
 }
 
 // Laser: instant beam with bounces against the opponent's current position.

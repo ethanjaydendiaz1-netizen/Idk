@@ -35,8 +35,21 @@ export class World {
   spawnTanks() {
     const m = this.maze, D = m.cellDist();
     const N = m.nCells;
+    // Nobody starts in another tank's sights: spawn cells are at least 3
+    // cells apart by path and have no straight line of fire between them
+    // (checked from the cell centre and its corners). Relaxed step by step
+    // only if the maze is too crowded for that.
+    const R = this.cfg.tankRadius;
+    const offs = [[0, 0], [-R, -R], [R, -R], [-R, R], [R, R]];
+    const sees = (o, c) => {
+      const p = m.center(o), q = m.center(c);
+      for (const [ax, ay] of offs) for (const [bx, by] of offs) {
+        if (segmentClear(p.x + ax, p.y + ay, q.x + bx, q.y + by, this.walls, this.cfg.bulletRadius)) return true;
+      }
+      return false;
+    };
     for (let attempt = 0; attempt < 400; attempt++) {
-      const relax = attempt > 200;
+      const level = attempt < 150 ? 0 : attempt < 300 ? 1 : 2;
       const cells = [];
       for (const t of this.tanks) {
         let ok = false, c = 0;
@@ -44,9 +57,9 @@ export class World {
           c = this.rng.int(N);
           ok = cells.every((o) => {
             if (o === c) return false;
-            if (!relax && D[o][c] < 3) return false;
-            const p = m.center(o), q = m.center(c);
-            return relax || segmentClear(p.x, p.y, q.x, q.y, this.walls, this.cfg.bulletRadius);
+            if (level === 0 && D[o][c] < 3) return false;
+            if (level === 1 && D[o][c] < 2) return false;
+            return level === 2 || !sees(o, c);
           });
         }
         if (!ok) break;
