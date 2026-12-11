@@ -141,3 +141,12 @@ committed plan. This rules out contradictory commands.
   design (Section 4 of RESEARCH.md) at its hardest setting: 23-ray 230° arc
   with 2 bounces, timeless safe-spot dodge search, A* pursuit. This is the
   "existing bot" that the agent is compared against.
+
+## Round 3 notes
+
+- **Never parked:** after 0.75 s without moving and without a lined-up shot, a bot picks a nearby spot that is just as good for its current tactic (scored by goal, foresight heat, pockets, weapon danger, exposure, zone) and moves there.
+- **Power-up pickup:** a box goal is scored on true distance, and a plan that drives *through* a box is credited with the pickup at that tick (plans that overshot used to look worse than stopping beside it).
+- **King of the hill:** the hill outranks every other tactic, storm-hold never pulls a tank off the hill, spacing from other tanks is off inside it, and a holder sallies out (leashed to the hill) at a tank approaching it.
+- **Shrinking zone:** the safe radius is predicted 3 s ahead with a cell-sized margin; outside it the cost follows the maze distance to the centre (a straight-line penalty trapped tanks against walls), and storm-hold and reposition spots are restricted to the safe circle.
+- **Walls:** scraping a wall costs 40 per tick, so it is used only when nothing else works (time touching walls fell from ~9% to ~4%; storm survival unchanged).
+- **Speed:** projectile rollouts are shared between ticks (shifted, exact), opponent hypotheses are recomputed every other tick, and calm planning uses the coarse timing set whenever no shell can reach the tank. Reduced planning applies from 6 tanks instead of 4.

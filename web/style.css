@@ -1,9 +1,3 @@
-/* VOICE an arcade cabinet for a duel: confident, quick to read
-   IDEA a lit arena in a graphite cabinet, like a tabletop arcade machine
-   PICTURE the maze itself, large, concrete floor and dark walls, tanks in team colours
-   COLOUR graphite housing in both themes, concrete floor, you in blue, AI orange/magenta/amber, danger red
-   TYPE Barlow Condensed 700 for titles and figures + Barlow for text
-   LAYOUT laptop: arena left, match card column right; phone: title, arena, touch pad, settings */
 :root{color-scheme:dark;--bg:#16181d;--panel:#1f2229;--edge:#2e323b;--ink:#eef0f3;--dim:#a3a9b5;--floor:#e8e5de;--wall:#2a2d34;--you:#3d6df2;--ai:#ff6a2b;--threat:#e5304a}
 *{box-sizing:border-box;min-width:0}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Barlow,system-ui,sans-serif;overflow-x:clip}
@@ -70,7 +64,6 @@ footer p{margin:0;max-width:80ch}
 .mods legend{font:700 16px "Barlow Condensed",sans-serif;padding:0 4px}
 .mods .check{min-height:34px}
 
-/* --- content creation ------------------------------------------------------ */
 .recbtn{width:100%;margin-top:8px;border-color:var(--threat)}
 .custom{border:1px solid var(--edge);border-radius:8px;margin:8px 0 4px;padding:6px 10px}
 .custom summary{font:700 16px "Barlow Condensed",sans-serif;cursor:pointer;min-height:32px;display:flex;align-items:center}
@@ -84,8 +77,6 @@ footer p{margin:0;max-width:80ch}
 .callout small{display:block;font:700 clamp(14px,2vw,24px) Barlow,sans-serif;letter-spacing:.06em;margin-top:6px;opacity:.9}
 @keyframes pop{0%{opacity:0;transform:scale(.6)}12%{opacity:1;transform:scale(1.08)}22%{transform:scale(1)}78%{opacity:1}100%{opacity:0;transform:translateY(-14px)}}
 @media (prefers-reduced-motion:reduce){.callout.show{animation:fade 1.6s linear forwards}@keyframes fade{0%,80%{opacity:1}100%{opacity:0}}}
-/* chaos modes: below the arena normally; in record mode one small pill in
-   the corner (full list for a few seconds after it changes) */
 .chaostag{display:none}
 .chaosline{margin:8px 0 0;font:600 14px/1.35 Barlow,sans-serif;color:var(--dim)}
 .chaosline b{color:#ff8a5c;font-family:"Barlow Condensed",sans-serif;letter-spacing:.04em;text-transform:uppercase;margin-right:6px}
@@ -99,7 +90,6 @@ footer p{margin:0;max-width:80ch}
 .roundstats td{text-align:right;padding:3px 6px;font-variant-numeric:tabular-nums}
 .roundstats td i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:6px}
 .recscore,.recfeed,.recexit{display:none}
-/* record mode: the arena fills the screen, the controls disappear */
 body.rec{overflow:hidden}
 body.rec header,body.rec aside,body.rec footer,body.rec .feed,body.rec .pad,body.rec .hud{display:none}
 body.rec main{display:block;padding:0}

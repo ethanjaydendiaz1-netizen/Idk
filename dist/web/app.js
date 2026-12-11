@@ -1,5 +1,3 @@
-// Page side of the game: settings, input, drawing. The match itself runs in
-// worker.js (or here, if the browser cannot start a module worker).
 import { RULESETS } from './src/sim/rulesets.js';
 
 const $ = (id) => document.getElementById(id);
@@ -20,7 +18,6 @@ const PU = {
 };
 const S = { snap: null, maze: null, thoughts: false, running: false, paused: false, keys: new Set(), host: null, watch: false };
 
-// ---- settings ---------------------------------------------------------------
 $('rules').innerHTML = Object.entries(RULESETS).map(([k, r]) => `<option value="${k}">${esc(r.label)}</option>`).join('');
 $('rules').value = load('rules', 'modern');
 $('ais').value = load('ais', '1'); $('humans').value = load('humans', '1'); $('diff').value = load('diff', 'hard');
@@ -39,7 +36,6 @@ function setMode(watch) {
     $('go').textContent = watch ? 'Start watching' : 'Start match';
   }
 }
-// Fighting style per computer tank (remembered per seat).
 const MODES = {
   balanced: ['Balanced', 'reads the fight and switches between attack, ambush, trap and retreat'],
   attack: ['All-out attack', 'non-stop pressure from just outside ramming range; fires on thin chances'],
@@ -54,7 +50,6 @@ const MODES = {
   ghost: ['Ghost', 'never stays in a line of fire; bank shots from cover'],
   flexer: ['Flexer', 'goes where the shells are thickest and weaves through all of them on purpose'],
 };
-// Local players: keyboard layouts for seats 1–4, gamepads for any seat.
 const SEAT_KEYS = [
   { KeyW: 'up', KeyS: 'down', KeyA: 'left', KeyD: 'right', Space: 'fire', KeyQ: 'fire' },
   { ArrowUp: 'up', ArrowDown: 'down', ArrowLeft: 'left', ArrowRight: 'right', Enter: 'fire', Slash: 'fire' },
@@ -114,12 +109,10 @@ $('thoughts').addEventListener('change', () => { S.thoughts = $('thoughts').chec
 S.thoughts = $('thoughts').checked;
 setMode(load('mode', 'play') === 'watch');
 
-// ---- content creation: roulette, slow motion, custom rules, record mode ----
 $('gmode').value = load('gmode', 'classic');
 $('gmode').addEventListener('change', () => save('gmode', $('gmode').value));
 $('map').value = load('map', 'classic');
 $('map').addEventListener('change', () => save('map', $('map').value));
-// spectating: whose view to show (matters in fog of war)
 S.view = -1;
 function setView(v) {
   S.view = v; $('view').value = String(v);
@@ -131,7 +124,6 @@ $('roulette').checked = load('roulette', '0') === '1';
 $('roulette').addEventListener('change', () => save('roulette', $('roulette').checked ? '1' : '0'));
 $('slowmo').checked = load('slowmo', '0') === '1';
 $('slowmo').addEventListener('change', () => { save('slowmo', $('slowmo').checked ? '1' : '0'); send({ type: 'slowmo', on: $('slowmo').checked }); });
-// [key, label, min, max, step, arena default, format]
 const CUSTOM = [
   ['bulletSpeed', 'Shell speed', 80, 340, 5, 175, (v) => v],
   ['maxBullets', 'Shells per tank', 1, 40, 1, 10, (v) => v],
@@ -177,10 +169,9 @@ $('fig').addEventListener('pointermove', () => {
 });
 
 function load(k, d) { try { return localStorage.getItem('ricochet.' + k) ?? d; } catch { return d; } }
-function save(k, v) { try { localStorage.setItem('ricochet.' + k, v); } catch { /* storage unavailable */ } }
+function save(k, v) { try { localStorage.setItem('ricochet.' + k, v); } catch {  } }
 function esc(s) { return String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); }
 
-// ---- match host: worker, or the page itself ---------------------------------
 function makeHost() {
   try {
     const w = new Worker(new URL('./worker.js', import.meta.url), { type: 'module' });
@@ -218,7 +209,6 @@ function inlineHost() {
   };
 }
 function send(m) { if (S.host) S.host.send(m); }
-// controls for every local seat (gatling fires while the key is held)
 function seatInputs(match, inputs, fires) {
   const out = [];
   for (let i = 0; i < match.humans; i++) {
@@ -260,9 +250,6 @@ $('go').addEventListener('click', () => (S.running ? setPause(false) : start()))
 $('pause').addEventListener('click', () => S.running && setPause(!S.paused));
 document.addEventListener('visibilitychange', () => { if (document.hidden && S.running && !S.paused) setPause(true); });
 
-// ---- input -------------------------------------------------------------------
-// One human: arrows or WASD, Space or M. Several: a layout per seat (P1 WASD,
-// P2 arrows, P3 IJKL, P4 numpad) and gamepads for any seat.
 const SOLO = { ArrowUp: 'up', KeyW: 'up', ArrowDown: 'down', KeyS: 'down', ArrowLeft: 'left', KeyA: 'left', ArrowRight: 'right', KeyD: 'right', Space: 'fire', KeyM: 'fire' };
 S.seatKeys = [new Set()]; S.pads = [];
 function keyOf(code) {
@@ -293,7 +280,6 @@ document.addEventListener('keydown', (e) => {
   if (e.code === 'KeyR' && !anyKeys() && (S.watch || !S.running)) { setRecord(!S.rec); return; }
   if (e.code === 'KeyH' && (S.watch || !S.running || S.paused)) { if (S.replay) endReplay(); else playClip(S.clips[0]); return; }
   if (e.code === 'KeyP' || e.code === 'Escape') { if (S.running) setPause(!S.paused); return; }
-  // spectating: 0 = everyone, 1–8 = follow that tank's view
   if (S.running && (S.watch || S.humans > 1) && /^Digit[0-8]$/.test(e.code)) { const v = +e.code.slice(5) - 1; if (v < (S.snap ? S.snap.n : 8)) setView(v); return; }
   const m = keyOf(e.code);
   if (!m || !S.running) return;
@@ -307,7 +293,6 @@ for (const b of document.querySelectorAll('#pad [data-k]')) {
   b.addEventListener('pointerdown', (e) => { e.preventDefault(); b.setPointerCapture(e.pointerId); press(0, k); });
   for (const ev of ['pointerup', 'pointercancel']) b.addEventListener(ev, () => release(0, k));
 }
-// gamepads: pad j drives seat j (stick or d-pad; A, RB or RT fires)
 function pollPads() {
   if (!S.running || S.watch || !navigator.getGamepads) return;
   let changed = false;
@@ -324,14 +309,12 @@ function pollPads() {
   if (changed) pushInput();
 }
 
-// ---- drawing -----------------------------------------------------------------
 function onSnap(s) {
   window.__sim = { time: s.time, round: s.round, q: s.q, par: s.par, tanks: s.tanks.map((t) => [t[0], t[1], t[2], t[3]]), banner: s.banner, err: s.err };
   if (s.maze) { S.maze = s.maze; S.prev = null; }
   const now = performance.now();
   if (S.snap && !s.maze) { S.prev = S.snap; S.gap = S.gap ? 0.8 * S.gap + 0.2 * Math.min(now - S.tSnap, 100) : now - S.tSnap; }
   S.snap = s; S.tSnap = now;
-  // last ~7 s of frames, for highlight replays
   S.buf = S.buf || [];
   S.buf.push({ s, t: now, maze: S.maze });
   while (S.buf.length && now - S.buf[0].t > 7000) S.buf.shift();
@@ -341,7 +324,6 @@ function onSnap(s) {
   renderOverlay(s);
 }
 
-// Big call-outs (streaks, overtime, chaos roulette) and kill flashes.
 function callout(text, sub, color) {
   const el = $('callout');
   el.classList.remove('show'); void el.offsetWidth;
@@ -357,13 +339,11 @@ function onFx(f, s) {
   else if (f.type === 'call' && f.sub) callout(f.text, f.sub, '#ffd36b');
   else if (f.type === 'art') S.fx.push({ ...f, t0: performance.now() });
   else if (f.type === 'hl') {
-    // keep 4.5 s before the moment and 1.5 s after it
     const at = performance.now();
     setTimeout(() => saveClip(f, at), 1500);
   }
 }
 
-// ---- highlight replays ------------------------------------------------------
 S.clips = [];
 function saveClip(f, at) {
   const frames = (S.buf || []).filter((b) => b.t >= at - 4500 && b.maze === (S.buf[S.buf.length - 1] || {}).maze);
@@ -396,7 +376,7 @@ function playClip(clip, record = false) {
         a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 4000);
       };
       rec.start(); S.replay.rec = rec;
-    } catch { /* recording unsupported: just replay */ }
+    } catch {  }
   }
 }
 function endReplay() {
@@ -413,8 +393,6 @@ function renderOverlay(s) {
   $('recScore').innerHTML = s.scores.map((v, i) => `<li class="${s.tanks[i][3] ? '' : 'dead'}"><i style="background:${COLORS[i]}${s.teams ? ';outline:2px solid ' + TEAM[s.teams[i]] : ''}"></i>${esc(s.names[i])}${s.hill ? `<small>${Math.floor(s.hill.times[i])}/${s.hill.goal}s</small>` : ''}${s.lives ? `<small>${'♥'.repeat(Math.max(0, s.lives[i]))}</small>` : ''}<b>${v}</b></li>`).join('');
   const now = Date.now();
   $('recFeed').innerHTML = s.feed.filter((f) => now - f.t < 6000).slice(-5).reverse().map((f) => `<p style="color:${f.who >= 0 ? COLORS[f.who] : '#eef0f3'}">${esc(f.text)}</p>`).join('');
-  // chaos modes: a line under the arena; in record mode one small corner
-  // pill, shown in full for 5 s when it changes
   const chaos = (s.chaos || []).join(' + ');
   $('chaosLine').hidden = !chaos;
   $('chaosLine').innerHTML = chaos ? `<b>Chaos</b>${esc(chaos)}` : '';
@@ -484,7 +462,6 @@ function draw() {
     for (const p of pts.slice(1)) ctx.lineTo(X(p[0]), Y(p[1]));
     ctx.strokeStyle = color; ctx.lineWidth = w; ctx.setLineDash(dash || []); ctx.stroke(); ctx.setLineDash([]);
   };
-  // AI thoughts: predicted shell paths, planned route, best shot
   if (s.dbg) s.dbg.forEach((g, i) => {
     if (!g) return;
     for (const t of g.thr || []) line(t, 'rgba(229,48,74,.4)', 1.4 * sc / 2, [4 * sc / 2, 3 * sc / 2]);
@@ -503,9 +480,7 @@ function draw() {
   }
   for (const b of s.beams) line(b.pts, b.kind === 'deathray' ? 'rgba(229,48,74,.85)' : '#ff3d7f', (b.kind === 'deathray' ? 7 : 3) * sc / 2);
   const R = m.R;
-  // Smooth motion: draw tanks between the last two updates.
   const pv = S.replay ? rpv : S.prev, f = S.replay ? rf : pv && S.gap ? Math.min(1, (performance.now() - S.tSnap) / S.gap) : 1;
-  // king of the hill zone, tinted by whoever holds it
   if (s.hill) {
     const h = s.hill, col = h.owner >= 0 ? COLORS[h.owner] : h.owner === -2 ? '#e5304a' : '#ffd36b';
     ctx.fillStyle = col + '33'; ctx.strokeStyle = col; ctx.lineWidth = 2.5 * sc / 2; ctx.setLineDash([6 * sc / 2, 4 * sc / 2]);
@@ -514,7 +489,7 @@ function draw() {
     ctx.fillText(h.owner === -2 ? 'CONTESTED' : 'HILL', X(h.x), Y(h.y));
   }
   s.tanks.forEach((tk, i) => {
-    if (tk[9]) return; // hidden by the fog of war
+    if (tk[9]) return;
     let [x, y, a, alive, shield, weapon, charge] = tk;
     const q = pv && pv.tanks[i];
     if (q && q[3] && alive && f < 1 && Math.hypot(q[0] - x, q[1] - y) < 20) {
@@ -527,7 +502,7 @@ function draw() {
       ctx.moveTo(X(x - 9), Y(y - 9)); ctx.lineTo(X(x + 9), Y(y + 9)); ctx.moveTo(X(x + 9), Y(y - 9)); ctx.lineTo(X(x - 9), Y(y + 9)); ctx.stroke();
       return;
     }
-    if (charge) { // death ray aim line while charging
+    if (charge) {
       ctx.strokeStyle = 'rgba(229,48,74,.5)'; ctx.lineWidth = 1.5 * sc / 2; ctx.setLineDash([6 * sc / 2, 4 * sc / 2]);
       ctx.beginPath(); ctx.moveTo(X(x), Y(y)); ctx.lineTo(X(x + Math.cos(a) * 2000), Y(y + Math.sin(a) * 2000)); ctx.stroke(); ctx.setLineDash([]);
     }
@@ -549,14 +524,12 @@ function draw() {
     }
     if (g && g.m) { ctx.fillStyle = 'rgba(22,24,29,.75)'; ctx.font = `600 ${9 * sc}px Barlow, sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'top'; ctx.fillText(g.m, X(x), Y(y + R + 4)); }
   });
-  // projectiles: 0 shell, 1 pellet, 2 homing, 3 gatling, 4 frag, 5 shard, 6 rc
   for (const [x, y, k] of s.p) {
     const r = [2.8, 1.8, 4.5, 2.3, 4.5, 1.6, 4.5][k] || 2.8;
     ctx.fillStyle = k === 2 ? '#c22d7a' : k === 6 ? '#1f8a8a' : k === 4 ? '#14161a' : '#2c2f36';
     ctx.beginPath(); ctx.arc(X(x), Y(y), Math.max(1.4, r * sc), 0, 7); ctx.fill();
     if (k === 4) { ctx.strokeStyle = '#e5304a'; ctx.lineWidth = 1.5 * sc / 2; ctx.beginPath(); ctx.arc(X(x), Y(y), 6.5 * sc, 0, 7); ctx.stroke(); }
   }
-  // shrinking zone: everything outside the circle is dimmed red
   if (s.zone) {
     const zr = Math.max(1, s.zone.r * sc);
     ctx.save(); ctx.beginPath(); ctx.rect(X(0), Y(0), m.w * sc, m.h * sc);
@@ -565,18 +538,16 @@ function draw() {
     ctx.beginPath(); ctx.arc(X(s.zone.x), Y(s.zone.y), Math.max(1, s.zone.r * sc), 0, 7);
     ctx.strokeStyle = '#e5304a'; ctx.lineWidth = 2.5 * sc / 2; ctx.stroke(); ctx.restore();
   }
-  // fog of war (playing): darkness beyond what your tank can see
   if (s.fog) {
     const g = ctx.createRadialGradient(X(s.fog.x), Y(s.fog.y), s.fog.r * sc * 0.6, X(s.fog.x), Y(s.fog.y), s.fog.shells * sc);
     g.addColorStop(0, 'rgba(16,18,22,0)'); g.addColorStop(1, 'rgba(16,18,22,.82)');
     ctx.fillStyle = g; ctx.fillRect(X(0), Y(0), m.w * sc, m.h * sc);
   }
-  // kill flashes: an expanding ring and sparks in the killer's colour
   if (S.fx && S.fx.length && !low) {
     const now = performance.now();
     S.fx = S.fx.filter((f) => now - f.t0 < 700);
     for (const f of S.fx) {
-      if (f.type === 'art') { // artillery muzzle flash on the wall
+      if (f.type === 'art') {
         const u = (now - f.t0) / 700;
         ctx.globalAlpha = 1 - u; ctx.fillStyle = '#ffd36b';
         ctx.beginPath(); ctx.arc(X(f.x), Y(f.y), (10 - 6 * u) * sc, 0, 7); ctx.fill(); ctx.globalAlpha = 1;

@@ -1,4 +1,3 @@
-// Runs one round between bots and collects metrics.
 import { performance } from 'node:perf_hooks';
 import { World } from '../src/sim/world.js';
 import { makeConfig } from '../src/sim/config.js';
@@ -12,7 +11,6 @@ export const ARENAS = {
   large: { cols: 9, rows: 7 },
   open: { cols: 7, rows: 5, cfg: { extraOpenings: 0.6 } },
   tight: { cols: 7, rows: 5, cfg: { extraOpenings: 0.0 } },
-  // power-up-rich: boxes from the first second, frequent respawns
   pu: { cols: 7, rows: 5, cfg: { powerupFirstSpawn: [0.5, 1.5], powerupInterval: [2, 4], powerupMaxOnMap: 3 } },
 };
 
@@ -29,7 +27,6 @@ export function makeBot(spec, id, seed) {
   }
 }
 
-// Run one round. bots: [specA, specB]. Returns per-bot metrics.
 export function runRound(specs, seed, arena = 'medium', cfgOverrides = {}, botParams = {}) {
   const A = ARENAS[arena];
   const cfg = makeConfig({ ...(A.cfg || {}), ...cfgOverrides });
@@ -46,7 +43,6 @@ export function runRound(specs, seed, arena = 'medium', cfgOverrides = {}, botPa
       const t0 = performance.now();
       const a = b.act(world) || {};
       lat[i].push(performance.now() - t0);
-      // Unnecessary-movement / oscillation bookkeeping
       const mi = moveIdle[i];
       const threatened = world.projectiles.some((p) => Math.hypot(p.x - world.tanks[i].x, p.y - world.tanks[i].y) < 150);
       if (!threatened) { mi.idleTicks++; if (a.drive) mi.idleMoveTicks++; }

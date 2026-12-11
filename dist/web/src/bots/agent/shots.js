@@ -1,6 +1,3 @@
-// Shot evaluation: trace a would-be projectile with every bounce, then test it
-// against the opponent's motion hypotheses (hit probability) and our own
-// planned trajectory (self-risk).
 import { traceProjectile } from '../common.js';
 import { segPointDist2 } from '../../sim/geometry.js';
 
@@ -13,7 +10,6 @@ export function weaponSpec(cfg, weapon) {
     case 'laser': return { type, speed: Infinity, r: 1, life: 0 };
     case 'shield': return { type };
     case 'gatling': return { type, speed: cfg.gatlingSpeed, r: cfg.gatlingRadius, life: cfg.gatlingLife };
-    // a frag bomb only has to get near: we detonate it when it is close
     case 'frag': return { type, speed: cfg.fragSpeed, r: cfg.fragRadius, life: cfg.fragLife, pad: 40 };
     case 'deathray': return { type, speed: Infinity, delay: Math.ceil(cfg.deathrayCharge / cfg.dt) };
     case 'rc': return { type, speed: cfg.rcSpeed, r: cfg.rcRadius, life: cfg.rcLife };
@@ -22,8 +18,6 @@ export function weaponSpec(cfg, weapon) {
   }
 }
 
-// ctx: { walls, cfg, hyps:[{xs,ys,w}], hypTicks, self:{xs,ys,n}, maxT }
-// Returns { p, tHit, veto, risk } for a single projectile.
 export function evaluateRay(ctx, x, y, angle, spec) {
   const { walls, cfg, hyps, self } = ctx;
   const dt = cfg.dt, R = cfg.tankRadius;
@@ -35,8 +29,6 @@ export function evaluateRay(ctx, x, y, angle, spec) {
   const nH = hyps.length;
   const hitAt = new Int32Array(nH).fill(-1);
   let remaining = nH, veto = false, risk = 0, bSum = 0, bW = 0, near = 0, press = 0;
-  // shell management: ticks this shell spends close to us (clutter we must
-  // later dodge) and close to the opponent's likeliest future (pressure)
   const clutR2 = (ctx.clutterR || 60) ** 2, pressR2 = (ctx.pressR || 110) ** 2;
   let top = null;
   for (const H of hyps) if (!top || H.w > top.w) top = H;
@@ -49,11 +41,8 @@ export function evaluateRay(ctx, x, y, angle, spec) {
     if (!s || t > s[5] + 1e-9) break;
     const u = s[5] > s[4] ? (t - s[4]) / (s[5] - s[4]) : 1;
     const bx = s[0] + (s[2] - s[0]) * u, by = s[1] + (s[3] - s[1]) * u;
-    // self-risk (our planned path, then our end position)
     if (k > 3 || s[6] > 0) {
       let sx, sy;
-      // after k ticks the shell is at trace time k·dt and we are at self[k]
-      // (self[0] = where we are now; the firing tick moves us to self[1])
       const ks = k;
       if (ks <= self.n) { sx = self.xs[ks]; sy = self.ys[ks]; } else { sx = self.xs[self.n]; sy = self.ys[self.n]; }
       const d2 = (bx - sx) ** 2 + (by - sy) ** 2;
@@ -71,9 +60,6 @@ export function evaluateRay(ctx, x, y, angle, spec) {
     }
     if (remaining === 0 && k > self.n) break;
   }
-  // p = probability mass newly covered by this shot: futures that bullets
-  // already in flight will hit earlier do not count again (joint coverage).
-  // pAll = total mass covered by this shot and the bullets in flight.
   const cov = ctx.covered;
   let p = 0, tSum = 0, pAll = 0;
   for (let h = 0; h < nH; h++) {
@@ -82,11 +68,9 @@ export function evaluateRay(ctx, x, y, angle, spec) {
     if (hitAt[h] >= 0 || prior >= 0) pAll += hyps[h].w;
   }
   const tHit = p > 0 ? tSum / p : Infinity;
-  // bounces: average number of wall bounces before the hit (trick shots)
   return { p, pAll, tHit, veto, risk, hitAt, bounces: bW > 0 ? bSum / bW : 0, clutter: near * dt, press: press * dt };
 }
 
-// Laser: instant beam with bounces against the opponent's current position.
 export function evaluateLaser(ctx, x, y, angle, target) {
   const { walls, cfg } = ctx;
   const R = cfg.tankRadius;
@@ -101,7 +85,6 @@ export function evaluateLaser(ctx, x, y, angle, target) {
   return { p, tHit: 0, veto, risk: 0 };
 }
 
-// Shotgun: a hypothesis counts as hit if any pellet hits it.
 export function evaluateShotgun(ctx, x, y, angle, spec) {
   const n = spec.pellets, nH = ctx.hyps.length;
   const first = new Array(nH).fill(Infinity);
@@ -116,8 +99,6 @@ export function evaluateShotgun(ctx, x, y, angle, spec) {
   return { p, tHit: p > 0 ? tSum / p : Infinity, veto: false, risk: 0 };
 }
 
-// Death ray: straight through interior walls, fired `delay` ticks from now
-// (charge time + rotation). Hit mass = hypotheses on the beam at that tick.
 export function evaluateDeathray(ctx, x, y, angle, delay) {
   const { cfg, hyps, bounds } = ctx;
   const k = Math.min(delay, ctx.hypTicks);
@@ -136,7 +117,6 @@ export function scoreShot(r) {
   return r.p / (1 + r.tHit / 1.2) - 0.05 * r.risk;
 }
 
-// Evaluate the current weapon fired at `angle` from (x,y).
 export function evaluateWeapon(ctx, x, y, angle, spec, opp) {
   switch (spec.type) {
     case 'laser': return evaluateLaser(ctx, x, y, angle, opp);

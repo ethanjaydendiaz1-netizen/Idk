@@ -1,9 +1,3 @@
-// Rule presets for the game generations researched in docs/RESEARCH.md §8.
-// Only the original game is official; the numbered sequels found on game
-// portals are third-party remakes whose rules differ from site to site, so
-// each preset encodes the rules the sources agree on and nothing more.
-// Mechanics shared by all: random maze, one-hit kills, ricochet, 5 shells.
-
 export const RULESETS = {
   classic: {
     label: 'Classic (2008 Flash era)',

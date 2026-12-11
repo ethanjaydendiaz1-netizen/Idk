@@ -1,7 +1,3 @@
-// Parallel head-to-head benchmark.
-//   node bench/run.js --a agent --b legacy --n 100 --arenas medium,small [--out file.json] [--cfg '{...}']
-// Every seed is played twice with the spawn sides swapped, so both bots get
-// the same mazes and the same starting positions.
 import { Worker, isMainThread, parentPort, workerData } from 'node:worker_threads';
 import { cpus } from 'node:os';
 import { writeFileSync, mkdirSync } from 'node:fs';
@@ -31,7 +27,6 @@ export function wilson(k, n, z = 1.96) {
   return [Math.max(0, c - h), Math.min(1, c + h)];
 }
 
-// Aggregate results from the point of view of label A and label B.
 export function summarize(results, labelA, labelB) {
   const agg = {};
   for (const lab of [labelA, labelB]) agg[lab] = { rounds: 0, wins: 0, losses: 0, draws: 0, shots: 0, kills: 0, selfKills: 0, deaths: 0, powerups: 0, nearMisses: 0, timeAlive: 0, latSum: 0, latP99: 0, latMax: 0, idleMove: 0, flips: 0 };

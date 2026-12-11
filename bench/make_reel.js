@@ -1,5 +1,3 @@
-// Records candidate rounds and keeps the ones with the best highlights for
-// the replay viewer.  node bench/make_reel.js [--per 8] [--keep 6] [--style flex]
 import { writeFileSync, mkdirSync } from 'node:fs';
 import { recordRound } from './replay.js';
 
@@ -21,7 +19,6 @@ for (const [opp, arena] of setups) {
     process.stdout.write(`${opp}/${arena}/${seed}: ${won ? 'win' : 'no win'} score ${score.toFixed(1)} (${r.highlights.length} highlights)\n`);
   }
 }
-// best per setup first, then fill by score
 cands.sort((a, b) => b.score - a.score);
 const chosen = [], used = new Set();
 for (const c of cands) if (!used.has(c.opp + c.arena) && chosen.length < keep) { chosen.push(c); used.add(c.opp + c.arena); }

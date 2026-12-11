@@ -1,4 +1,3 @@
-// Classic-era weapons: death ray, frag bomb, booby trap, RC missile, gatling.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { World } from '../src/sim/world.js';
@@ -15,7 +14,6 @@ const open = () => {
 test('death ray charges, then hits through interior walls', () => {
   const w = open();
   const a = w.tanks[0], b = w.tanks[1];
-  // same row, several cells apart, facing each other: walls may lie between
   w.placeTank(0, 30, 30, 0); w.placeTank(1, 330, 30, Math.PI);
   a.weapon = { type: 'deathray', shots: 1 };
   w.step([{ fire: true }, {}]);
@@ -47,7 +45,6 @@ test('booby trap arms, triggers when driven over, explodes when left', () => {
   w.mines.push({ id: 99, owner: 1, x: 52, y: 30, t0: -5, trig: -1 });
   let triggered = false, exploded = false;
   for (let k = 0; k < 120 && !exploded; k++) {
-    // drive onto it, then back off it
     w.step([{ drive: triggered ? -1 : 1 }, {}]);
     for (const e of w.events) { if (e.type === 'mineTrigger') triggered = true; if (e.type === 'explode') exploded = true; }
   }

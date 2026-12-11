@@ -1,12 +1,5 @@
-// Exact geometry for circles moving among axis-aligned wall rectangles.
-// A circle of radius r against a rectangle is a ray against the rectangle grown
-// by r with rounded corners (two grown slabs + four corner circles).
-
 const EPS = 1e-9;
 
-// Ray (px,py)+t(dx,dy), t in [0,maxT], against an axis-aligned box.
-// Returns entry {t,nx,ny} or null. If the ray starts inside, returns t=0 with
-// the least-penetration face normal, but only when moving into that face.
 function rayBox(px, py, dx, dy, maxT, x0, y0, x1, y1, out) {
   let tEnter = -Infinity, tExit = Infinity, nx = 0, ny = 0;
   if (Math.abs(dx) < EPS) {
@@ -30,7 +23,6 @@ function rayBox(px, py, dx, dy, maxT, x0, y0, x1, y1, out) {
     out.t = Math.max(0, tEnter); out.nx = nx; out.ny = ny;
     return true;
   }
-  // Started inside: push out along the face of least penetration.
   const pen = [px - x0, x1 - px, py - y0, y1 - py];
   let k = 0;
   for (let i = 1; i < 4; i++) if (pen[i] < pen[k]) k = i;
@@ -46,8 +38,8 @@ function rayCircle(px, py, dx, dy, maxT, cx, cy, r, out) {
   if (a < EPS) return false;
   const b = fx * dx + fy * dy;
   const c = fx * fx + fy * fy - r * r;
-  if (c < 0) return false;          // inside the corner circle: slabs handle it
-  if (b >= 0) return false;         // moving away
+  if (c < 0) return false;
+  if (b >= 0) return false;
   const disc = b * b - a * c;
   if (disc < 0) return false;
   const t = (-b - Math.sqrt(disc)) / a;
@@ -60,8 +52,6 @@ function rayCircle(px, py, dx, dy, maxT, cx, cy, r, out) {
 
 const tmp = { t: 0, nx: 0, ny: 0 };
 
-// First contact of a circle (radius r) moving along (dx,dy) for t in [0,maxT]
-// with a rectangle {x0,y0,x1,y1}. Writes into out and returns true on hit.
 export function sweepCircleRect(px, py, dx, dy, maxT, rect, r, out) {
   let best = Infinity, bnx = 0, bny = 0;
   const { x0, y0, x1, y1 } = rect;
@@ -80,7 +70,6 @@ export function sweepCircleRect(px, py, dx, dy, maxT, rect, r, out) {
 
 const hit = { t: 0, nx: 0, ny: 0 };
 
-// First wall contact along a sweep; returns {t,nx,ny,wall} or null.
 export function sweepWalls(px, py, dx, dy, maxT, walls, r, out = {}) {
   const ex = dx * maxT, ey = dy * maxT;
   const bx0 = Math.min(px, px + ex) - r, bx1 = Math.max(px, px + ex) + r;
@@ -98,9 +87,6 @@ export function sweepWalls(px, py, dx, dy, maxT, walls, r, out = {}) {
   return out;
 }
 
-// Advance a moving circle by time T with mirror reflections.
-// p = {x,y,vx,vy}; mutates p. Optional onSegment(x0,y0,x1,y1,tStart,tEnd).
-// Returns the number of bounces.
 const sw = { t: 0, nx: 0, ny: 0, wall: -1 };
 export function advanceBouncing(p, T, walls, r, maxBounces = 16, onSegment = null, tBase = 0) {
   let remaining = T, bounces = 0, tNow = tBase;
@@ -124,8 +110,6 @@ export function advanceBouncing(p, T, walls, r, maxBounces = 16, onSegment = nul
   return bounces;
 }
 
-// Squared distance from point (cx,cy) to segment (x0,y0)-(x1,y1); also returns
-// the parameter of the closest point via out.u when out is given.
 export function segPointDist2(x0, y0, x1, y1, cx, cy, out) {
   const dx = x1 - x0, dy = y1 - y0;
   const L = dx * dx + dy * dy;
@@ -136,7 +120,6 @@ export function segPointDist2(x0, y0, x1, y1, cx, cy, out) {
   return qx * qx + qy * qy;
 }
 
-// Push a circle out of walls (tank vs walls). Mutates pos. Returns true if moved.
 export function resolveCircleWalls(pos, R, walls) {
   let moved = false;
   for (let iter = 0; iter < 3; iter++) {
@@ -153,7 +136,6 @@ export function resolveCircleWalls(pos, R, walls) {
         const d = Math.sqrt(d2);
         pos.x = qx + (dx / d) * R; pos.y = qy + (dy / d) * R;
       } else {
-        // Centre inside the rectangle: leave by the nearest face.
         const pen = [pos.x - w.x0, w.x1 - pos.x, pos.y - w.y0, w.y1 - pos.y];
         let k = 0;
         for (let j = 1; j < 4; j++) if (pen[j] < pen[k]) k = j;
@@ -167,13 +149,11 @@ export function resolveCircleWalls(pos, R, walls) {
   return moved;
 }
 
-// True if the straight segment (with radius r) is free of walls.
 export function segmentClear(x0, y0, x1, y1, walls, r = 0) {
   const dx = x1 - x0, dy = y1 - y0;
   return !sweepWalls(x0, y0, dx, dy, 1, walls, r, {});
 }
 
-// Shortest distance from a point to any wall surface (0 if inside).
 export function wallClearance(x, y, walls) {
   let best = Infinity;
   for (const w of walls) {

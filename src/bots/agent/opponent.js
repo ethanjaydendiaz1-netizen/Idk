@@ -1,17 +1,3 @@
-// Opponent model.
-//
-// The opponent's future is a set of hypotheses, each rolled out with the true
-// tank kinematics and wall collision:
-//   - 'inferred': keeps the control we infer from its last observed motion,
-//   - 'c0'..'c8': each constant control (drive × turn),
-//   - 'pursue':  follows the maze route toward us, stops to aim when in view,
-//   - 'flee':    follows the maze route to the cell furthest from us,
-//   - 'powerup': follows the route to the nearest power-up box.
-// Weights are learned online for THIS opponent: every tick each hypothesis
-// type's prediction made `lag` ticks ago is compared with where the opponent
-// actually is, and the type's log-likelihood is updated (exponential
-// forgetting). This is how the agent learns whether it faces a chaser, a
-// camper, a dodger or a power-up hunter, and predicts it accordingly.
 import { nextSpeed } from '../../sim/kinematics.js';
 import { resolveCircleWalls, segmentClear, angleWrap } from '../../sim/geometry.js';
 
@@ -19,18 +5,17 @@ export const CONTROLS = [];
 for (const d of [1, 0, -1]) for (const t of [0, 1, -1]) CONTROLS.push([d, t]);
 
 const TYPES = ['inferred', 'c0', 'c1', 'c2', 'c3', 'c4', 'c5', 'c6', 'c7', 'c8', 'pursue', 'flee', 'powerup'];
-const PRIOR = { inferred: 0.3, pursue: 0.15, flee: 0.1, powerup: 0.15 }; // the rest share 0.3
+const PRIOR = { inferred: 0.3, pursue: 0.15, flee: 0.1, powerup: 0.15 };
 
 export class OpponentModel {
   constructor({ lag = 30, sigma = 14, forget = 0.985 } = {}) {
     this.prev = new Map();
     this.lag = lag; this.sigma = sigma; this.forget = forget;
-    this.logw = new Map(); // per opponent id: Float64Array per type
-    this.history = new Map(); // per opponent id: ring of {tick, preds:[[x,y]...]}
-    this.profile = new Map(); // per opponent id: { approach, samples }
+    this.logw = new Map();
+    this.history = new Map();
+    this.profile = new Map();
   }
 
-  // Infer {drive, turn} from two consecutive observations.
   infer(world, t) {
     const cfg = world.cfg;
     const p = this.prev.get(t.id);
@@ -39,7 +24,6 @@ export class OpponentModel {
       const da = angleWrap(t.a - p.a);
       if (Math.abs(da) > cfg.tankTurnRate * cfg.dt * 0.5) turn = Math.sign(da);
       if (cfg.tankAccel) {
-        // momentum rules: the command is the one whose speed update matches
         let best = 1e9;
         for (const d of [1, 0, -1]) { const e = Math.abs(nextSpeed(cfg, p.sp, d) - (t.sp || 0)); if (e < best - 1e-6) { best = e; drive = d; } }
       } else {
@@ -51,7 +35,6 @@ export class OpponentModel {
     return { drive, turn };
   }
 
-  // Learn from predictions made `lag` ticks ago.
   learn(world, t) {
     const hist = this.history.get(t.id);
     if (!this.logw.has(t.id)) this.logw.set(t.id, new Float64Array(TYPES.length));
@@ -68,15 +51,12 @@ export class OpponentModel {
         lw[i] = this.forget * lw[i] + Math.log(Math.exp(-e2 / s2) + 0.02);
         sum += lw[i]; n++;
       }
-      // A type that made no prediction (e.g. no power-up on the map) tracks the
-      // average, so it neither wins by default nor starts hopelessly behind.
       for (let i = 0; i < TYPES.length; i++) if (!preds[i] && n) lw[i] = sum / n;
       this.scored = this.scored || new Map();
       this.scored.set(t.id, preds.map(Boolean));
     }
   }
 
-  // Learned weight per type (prior × likelihood).
   weights(id, available) {
     const lw = this.logw.get(id) || new Float64Array(TYPES.length);
     let max = -Infinity;
@@ -93,7 +73,6 @@ export class OpponentModel {
     return w;
   }
 
-  // Which behaviour fits this opponent best so far (for tactics/debug).
   dominant(id) {
     const avail = (this.scored && this.scored.get(id)) || TYPES.map(() => true);
     const w = this.weights(id, avail);
@@ -102,7 +81,6 @@ export class OpponentModel {
     return { type: TYPES[best], w: w[best], pursue: w[10], flee: w[11] };
   }
 
-  // Roll out every hypothesis for `ticks` ticks.
   hypotheses(world, t, ticks, inferred, me) {
     const cfg = world.cfg, dt = cfg.dt, R = cfg.tankRadius, walls = world.walls, m = world.maze;
     const nav = this.nav && this.nav.maze === m ? this.nav : null;
@@ -125,7 +103,6 @@ export class OpponentModel {
       }
       return { xs, ys };
     };
-    // Route follower toward a target cell (stops to aim if it sees `aimAt`).
     const follower = (targetCell, aimAt) => {
       const path = m.path(m.cellOf(t.x, t.y), targetCell);
       let idx = 1;
@@ -158,7 +135,6 @@ export class OpponentModel {
       rollouts[12] = run(follower(m.cellOf(best.x, best.y), null));
     }
 
-    // Remember predictions at +lag for learning.
     if (!this.history.has(t.id)) this.history.set(t.id, []);
     const lag = Math.min(this.lag, ticks);
     this.history.get(t.id).push({ tick: world.tick, preds: rollouts.map((r) => (r ? [r.xs[lag], r.ys[lag]] : null)) });
@@ -167,7 +143,6 @@ export class OpponentModel {
     const out = [];
     for (let i = 0; i < TYPES.length; i++) if (rollouts[i]) out.push({ ...rollouts[i], w: w[i], type: TYPES[i] });
 
-    // Profile: is it approaching us?
     if (me) {
       const D = m.cellDist(), d = D[m.cellOf(me.x, me.y)][m.cellOf(t.x, t.y)];
       const p = this.profile.get(t.id) || { lastD: d, approach: 0 };

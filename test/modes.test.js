@@ -39,7 +39,7 @@ test('three lives: a destroyed tank respawns and the round stays open', () => {
   const m = new Match({ watch: true, tanks: 2, mode: 'lives', seed: 5 });
   const w = m.world;
   w.kill(w.tanks[1], 0, 'bullet');
-  m.livesStep(w); // as at the end of the tick the kill happened in
+  m.livesStep(w);
   for (let k = 0; k < 100; k++) { w.over = false; m.step({}); if (w.tanks[1].alive) break; }
   assert.ok(w.tanks[1].alive, 'respawned');
   assert.equal(m.lives[1], 2);

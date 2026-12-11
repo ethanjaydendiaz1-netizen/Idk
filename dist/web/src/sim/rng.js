@@ -1,4 +1,3 @@
-// Small seeded PRNG (mulberry32) so every match is reproducible.
 export class Rng {
   constructor(seed = 1) {
     this.s = (seed >>> 0) || 0x9e3779b9;

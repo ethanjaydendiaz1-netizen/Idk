@@ -10,7 +10,6 @@ test('bullet reflects off a vertical wall exactly', () => {
   const p = { x: 0, y: 0, vx: 50, vy: 10 };
   const b = advanceBouncing(p, 4, walls, 2);
   assert.equal(b, 1);
-  // contact at x = 98 after t = 1.96; then 2.04 s of travel back
   assert.ok(Math.abs(p.x - (98 - 50 * 2.04)) < 1e-6, `x=${p.x}`);
   assert.ok(Math.abs(p.y - 40) < 1e-6);
   assert.equal(p.vx, -50);
@@ -18,7 +17,6 @@ test('bullet reflects off a vertical wall exactly', () => {
 
 test('bullet hitting a convex corner reflects about the corner normal', () => {
   const walls = [{ x0: 0, x1: 10, y0: 0, y1: 10 }];
-  // aimed diagonally exactly at corner (10,10) from the lower right
   const p = { x: 30, y: 30, vx: -10, vy: -10 };
   advanceBouncing(p, 3, walls, 2);
   assert.ok(p.vx > 0 && p.vy > 0, 'should come straight back');
@@ -35,7 +33,7 @@ test('bullets never leave the arena or enter walls, speed is conserved', () => {
       w.addProjectile({ x: c.x + rng.range(-15, 15), y: c.y + rng.range(-15, 15), vx: Math.cos(a) * 130, vy: Math.sin(a) * 130, owner: -1, life: 1e9 });
     }
     w.tanks.forEach((t) => { t.alive = false; });
-    w.graceT = -1e9; // keep the round running
+    w.graceT = -1e9;
     for (let k = 0; k < 600; k++) {
       w.over = false;
       w.stepProjectiles(cfg.dt);
@@ -67,7 +65,6 @@ test('firing point-blank into a wall kills the shooter', () => {
   const cfg = makeConfig({ powerups: false });
   const w = new World({ cfg, seed: 3 });
   const t = w.tanks[0];
-  // put tank 1 far away and tank 0 against the left arena wall facing it
   w.placeTank(1, w.maze.width - 30, w.maze.height - 30, 0);
   w.placeTank(0, 2 + cfg.tankRadius + 0.5, 30, Math.PI);
   for (let k = 0; k < 30; k++) w.step([{ fire: k === 0 }, {}]);

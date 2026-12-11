@@ -1,13 +1,8 @@
-// Random grid maze: walls on cell edges, every cell reachable (randomised Prim),
-// plus extra openings so the maze has loops, as the original mazes do.
-
 export class Maze {
   constructor(cols, rows, cellSize, wallHalf) {
     this.cols = cols; this.rows = rows; this.cell = cellSize; this.wallHalf = wallHalf;
     this.width = cols * cellSize; this.height = rows * cellSize;
-    // h[r][c]: wall on the top edge of cell (c,r); r in 0..rows
     this.h = Array.from({ length: rows + 1 }, () => new Array(cols).fill(true));
-    // v[r][c]: wall on the left edge of cell (c,r); c in 0..cols
     this.v = Array.from({ length: rows }, () => new Array(cols + 1).fill(true));
     this.walls = [];
   }
@@ -40,7 +35,6 @@ export class Maze {
       m.openEdge(c, r, dc, dr);
       addEdges(nc, nr);
     }
-    // Extra openings create loops (and occasionally open areas).
     const interior = [];
     for (let r = 1; r < rows; r++) for (let c = 0; c < cols; c++) if (m.h[r][c]) interior.push(['h', r, c]);
     for (let r = 0; r < rows; r++) for (let c = 1; c < cols; c++) if (m.v[r][c]) interior.push(['v', r, c]);
@@ -54,12 +48,10 @@ export class Maze {
     return m;
   }
 
-  // Spanning-tree maze (randomised Prim) without the extra openings.
   static tree(rng, cols, rows, cellSize, wallHalf) {
     return Maze.generate(rng, { cols, rows, cellSize, wallHalf, extraOpenings: 0 });
   }
 
-  // Interior edges as ['h'|'v', r, c].
   interior() {
     const out = [];
     for (let r = 1; r < this.rows; r++) for (let c = 0; c < this.cols; c++) out.push(['h', r, c]);
@@ -69,7 +61,6 @@ export class Maze {
   setEdge([t, r, c], on) { if (t === 'h') this.h[r][c] = on; else this.v[r][c] = on; }
   getEdge([t, r, c]) { return t === 'h' ? this.h[r][c] : this.v[r][c]; }
 
-  // Cells reachable from cell 0 through open edges.
   reach() {
     const { cols, rows } = this, seen = new Uint8Array(cols * rows), q = [0];
     seen[0] = 1;
@@ -84,8 +75,6 @@ export class Maze {
     return seen;
   }
 
-  // Open walls between reached and unreached cells until everything is
-  // connected (mirror: keep left-right symmetry while doing it).
   connect(rng, mirror = false) {
     for (let guard = 0; guard < 500; guard++) {
       const seen = this.reach();
@@ -110,7 +99,6 @@ export class Maze {
     else this.v[r][c + 1] = false;
   }
 
-  // Merge collinear edges into long rectangles; build adjacency.
   build() {
     const { cols, rows, cell: C, wallHalf: H } = this;
     const walls = [];
@@ -159,7 +147,6 @@ export class Maze {
   }
   get nCells() { return this.cols * this.rows; }
 
-  // All-pairs BFS distances in cells (small mazes only: ≤ ~100 cells).
   cellDist() {
     if (this._dist) return this._dist;
     const N = this.nCells;
@@ -178,7 +165,6 @@ export class Maze {
     return D;
   }
 
-  // Cell path from a to b (inclusive) by BFS.
   path(a, b) {
     const prev = new Int16Array(this.nCells).fill(-1);
     prev[a] = a;
@@ -196,17 +182,13 @@ export class Maze {
 
 function mirrorEdge([t, r, c], cols) { return t === 'h' ? ['h', r, cols - 1 - c] : ['v', r, cols - c]; }
 
-// Map styles. Each returns a maze whose cells are all connected.
 const STYLES = {
-  // long winding corridors, very few loops: storms in hallways
   labyrinth(rng, cols, rows, C, H) {
     return Maze.generate(rng, { cols, rows, cellSize: C, wallHalf: H, extraOpenings: 0.06 });
   },
-  // mostly open: long sight lines, bank shots everywhere
   open(rng, cols, rows, C, H) {
     return Maze.generate(rng, { cols, rows, cellSize: C, wallHalf: H, extraOpenings: 0.62 });
   },
-  // rooms of 2–3 cells joined by doors
   rooms(rng, cols, rows, C, H) {
     const m = new Maze(cols, rows, C, H);
     const B = cols >= 10 ? 3 : 2;
@@ -214,7 +196,6 @@ const STYLES = {
       const [t, r, c] = e;
       m.setEdge(e, t === 'h' ? r % B === 0 : c % B === 0);
     }
-    // one or two doors in every room wall
     const doors = new Map();
     for (const e of m.interior()) {
       if (!m.getEdge(e)) continue;
@@ -228,12 +209,10 @@ const STYLES = {
       m.setEdge(list[0], false);
       if (list.length >= 3 && rng.next() < 0.35) m.setEdge(list[1], false);
     }
-    // a little furniture inside the bigger rooms
     for (const e of m.interior()) if (!m.getEdge(e) && rng.next() < 0.07) { m.setEdge(e, true); if (!m.reach().every((v) => v)) m.setEdge(e, false); }
     m.connect(rng);
     return m;
   },
-  // an open arena with scattered pillars and short walls
   arena(rng, cols, rows, C, H) {
     const m = new Maze(cols, rows, C, H);
     for (const e of m.interior()) m.setEdge(e, false);
@@ -246,7 +225,6 @@ const STYLES = {
     }
     return m;
   },
-  // left half mirrored onto the right: a fair map
   mirror(rng, cols, rows, C, H) {
     const m = Maze.generate(rng, { cols, rows, cellSize: C, wallHalf: H, extraOpenings: 0.25 });
     const half = Math.floor(cols / 2);
@@ -255,13 +233,10 @@ const STYLES = {
     m.connect(rng, true);
     return m;
   },
-  // a ring road around a walled core with a few gates
   fortress(rng, cols, rows, C, H) {
     const m = Maze.generate(rng, { cols, rows, cellSize: C, wallHalf: H, extraOpenings: 0.3 });
-    // outer ring: open the walls along the border lane
     for (let c = 0; c < cols - 1; c++) { m.v[0][c + 1] = false; m.v[rows - 1][c + 1] = false; }
     for (let r = 0; r < rows - 1; r++) { m.h[r + 1][0] = false; m.h[r + 1][cols - 1] = false; }
-    // wall between the ring and the core, with gates
     const gates = [];
     for (let c = 1; c < cols - 1; c++) { m.h[1][c] = true; m.h[rows - 1][c] = true; gates.push(['h', 1, c], ['h', rows - 1, c]); }
     for (let r = 1; r < rows - 1; r++) { m.v[r][1] = true; m.v[r][cols - 1] = true; gates.push(['v', r, 1], ['v', r, cols - 1]); }

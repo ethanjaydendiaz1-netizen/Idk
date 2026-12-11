@@ -1,26 +1,7 @@
-// Gap timing: a search over space AND time. Shells move continuously, so a
-// spot that is blocked now can be free a moment later and blocked again
-// after that. The motion planner already checks each candidate against
-// every shell at the same future tick; this module answers the question it
-// cannot answer with a handful of manoeuvres: "when do I go, and where do I
-// wait until then?"
-//
-// Space is a coarse grid (cell = one slice of tank travel), time is cut into
-// slices of S ticks. A cell is unsafe in a slice if any shell comes within
-// tank radius + shell radius + margin of it at any tick of that slice (a
-// swept test, so a fast shell cannot skip over a cell between samples).
-// Reachability is propagated slice by slice: from every reachable cell the
-// tank may stay or step to a neighbour, if the cell it ends in and the cell
-// it leaves are safe for the whole slice. Among everything reachable, the
-// plan that gets furthest towards the goal (fewest steps of the goal's
-// distance field) wins; ties go to arriving sooner. The result is a
-// schedule: where to be at every future tick. Waiting is part of it.
-
 export class GapPlanner {
   constructor(nav, cfg, { slice = 9, slices = 26, radius = 260, margin = 3 } = {}) {
     this.nav = nav;
     this.S = slice; this.T = slices; this.margin = margin;
-    // one coarse step per slice at full speed (never faster than the tank)
     this.res = Math.max(nav.res, Math.floor((cfg.tankSpeed * slice * cfg.dt) / nav.res) * nav.res);
     this.half = Math.ceil(radius / this.res);
     this.W = 2 * this.half + 1;
@@ -31,8 +12,6 @@ export class GapPlanner {
     this.parent = Array.from({ length: slices + 1 }, () => new Int16Array(n));
   }
 
-  // tracks: predicted projectiles ({xs, ys, end, lethalFrom, r, grow});
-  // goalField: nav distance field of the tactical goal (or null).
   plan(me, tracks, R, goalField) {
     const { nav, S, T, W, half, res } = this;
     const ox = Math.round(me.x / res) * res - half * res, oy = Math.round(me.y / res) * res - half * res;
@@ -42,10 +21,9 @@ export class GapPlanner {
       const x = ox + i * res, y = oy + j * res;
       pass[j * W + i] = x > 0 && y > 0 && x < nav.nx * nav.res && y < nav.ny * nav.res && nav.pass[nav.node(x, y)] ? 1 : 0;
     }
-    // unsafe cells per slice (swept over the slice's ticks)
     for (let s = 0; s <= T; s++) this.unsafe[s].fill(0);
     for (const t of tracks) {
-      const rad = R + t.r + this.margin + res * 0.71; // cell half-diagonal: the tank may be anywhere in it
+      const rad = R + t.r + this.margin + res * 0.71;
       const end = Math.min(t.end, T * S);
       for (let k = Math.max(1, t.lethalFrom); k <= end; k++) {
         const s = Math.ceil(k / S);
@@ -60,7 +38,6 @@ export class GapPlanner {
         }
       }
     }
-    // the tank is in the start cell at slice 0 whatever the grid says
     const c0 = half * W + half;
     for (let s = 0; s <= T; s++) { this.reach[s].fill(0); }
     this.reach[0][c0] = 1;
@@ -84,9 +61,7 @@ export class GapPlanner {
           if (i < 0 || j < 0 || i >= W || j >= W) continue;
           const c2 = j * W + i;
           if (R1[c2] || !pass[c2] || U[c2]) continue;
-          // leaving: the cell we leave must also be clear during the slice
           if (c2 !== c && U[c]) continue;
-          // no cutting wall corners on diagonals
           if (di && dj && (!pass[cj * W + i] || !pass[j * W + ci])) continue;
           R1[c2] = 1; P1[c2] = c; any = true;
           const d = score(c2);
@@ -95,12 +70,10 @@ export class GapPlanner {
       }
       if (!any) { this.deadAt = s + 1; break; }
     }
-    // reconstruct the schedule: cell per slice up to bestS, then stay
     const cells = new Int16Array(bestS + 1);
     let c = best;
     for (let s = bestS; s >= 0; s--) { cells[s] = c; c = this.parent[s][c]; }
     const at = (s) => { const cc = cells[Math.min(s, bestS)]; return [ox + (cc % W) * res, oy + ((cc / W) | 0) * res]; };
-    // first slice the schedule leaves the start cell = how long we wait
     let wait = 0;
     while (wait < bestS && cells[wait + 1] === c0) wait++;
     return { progress: d0 - bestD, slices: bestS, wait: wait * S, at, S };

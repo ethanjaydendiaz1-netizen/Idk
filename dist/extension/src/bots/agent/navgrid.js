@@ -1,7 +1,3 @@
-// Fine navigation grid over the maze: wall clearance per node, passability for
-// the tank, openness (escape room), and Dijkstra distance fields that respect
-// walls. Built once per round; distance fields are cheap enough to rebuild a
-// few times a second.
 import { wallClearance } from '../../sim/geometry.js';
 
 export class NavGrid {
@@ -20,7 +16,6 @@ export class NavGrid {
       this.clear[k] = c;
       this.pass[k] = c >= R + 0.5 ? 1 : 0;
     }
-    // Openness: passable nodes within a radius (how much room to manoeuvre).
     this.open = new Float32Array(N);
     const rad = Math.ceil(30 / res);
     let maxOpen = 1;
@@ -34,8 +29,6 @@ export class NavGrid {
       if (n > maxOpen) maxOpen = n;
     }
     for (let k = 0; k < N; k++) this.open[k] /= maxOpen;
-    // Walls a tank whose centre lies in each node could touch (exact superset:
-    // node half-diagonal + tank radius + one tick of motion).
     const reach = R + res * 0.75 + 2;
     this.near = new Array(N);
     const EMPTY = [];
@@ -59,10 +52,8 @@ export class NavGrid {
   }
 
   wallsNear(x, y) { return this.near[this.node(x, y)]; }
-  clearanceAt(x, y) { return this.clear[this.node(x, y)]; }
   opennessAt(x, y) { return this.open[this.node(x, y)]; }
 
-  // Dijkstra from sources [{x,y,c}] (c = initial cost) over passable nodes.
   field(sources, maxDist = Infinity) {
     const N = this.nx * this.ny, nx = this.nx;
     const dist = new Float32Array(N).fill(Infinity);
@@ -103,7 +94,7 @@ export class NavGrid {
       const dk = K[0];
       const k = pop();
       if (dk > dist[k]) continue;
-      if (dk > maxDist) break; // local field: farther nodes stay Infinity
+      if (dk > maxDist) break;
       const i = k % nx, j = (k / nx) | 0;
       for (let dj = -1; dj <= 1; dj++) for (let di = -1; di <= 1; di++) {
         if (!di && !dj) continue;
@@ -134,8 +125,6 @@ export class NavGrid {
     return -1;
   }
 
-  // Field value at a continuous point (falls back to neighbours if the node is
-  // not passable, e.g. the tank is touching a wall).
   at(field, x, y) {
     const k = this.node(x, y);
     const v = field[k];

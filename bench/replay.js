@@ -1,9 +1,3 @@
-// Records a round frame by frame (with the agent's live plan and predicted
-// threats) and detects highlight moments:
-//   trick shot     – kill after ≥3 bounces        ricochet kill – kill after 1–2 bounces
-//   trap kill      – victim was inside a one-exit pocket
-//   storm escape   – survived ≥3 lethal projectiles passing within 30 units in 1 s
-//   close shave    – a lethal projectile missed by less than 4 units
 import { World } from '../src/sim/world.js';
 import { makeConfig } from '../src/sim/config.js';
 import { hashSeed } from '../src/sim/rng.js';
@@ -22,8 +16,8 @@ export function recordRound(specs, seed, arena = 'medium', { every = 2, cfg: cfg
   const info = MazeInfo.of(w.maze);
   const R = cfg.tankRadius;
   const frames = [], highlights = [];
-  const minD = new Map();        // projectile id → per tank {d, t}
-  const window = specs.map(() => []); // recent close lethal passes per tank: {t, id}
+  const minD = new Map();
+  const window = specs.map(() => []);
   const lastStorm = specs.map(() => -10);
 
   while (!w.over) {
@@ -32,12 +26,11 @@ export function recordRound(specs, seed, arena = 'medium', { every = 2, cfg: cfg
     w.step(acts);
     const now = new Set(w.projectiles.map((p) => p.id));
 
-    // Close passes.
     for (const p of w.projectiles) {
       let rec = minD.get(p.id);
       if (!rec) { rec = specs.map(() => ({ d: Infinity, t: 0, x: 0, y: 0 })); minD.set(p.id, rec); }
       w.tanks.forEach((t, i) => {
-        if (!t.alive || (p.owner === i && (!p.armed || p.age < 0.4))) return; // own fresh shots don't count
+        if (!t.alive || (p.owner === i && (!p.armed || p.age < 0.4))) return;
         const d = Math.hypot(p.x - t.x, p.y - t.y) - R - p.r;
         if (d < rec[i].d) rec[i] = { d, t: w.time, x: t.x, y: t.y };
         if (d < 30 && !window[i].some((e) => e.id === p.id)) window[i].push({ t: w.time, id: p.id });
@@ -66,7 +59,6 @@ export function recordRound(specs, seed, arena = 'medium', { every = 2, cfg: cfg
       else if (info.pocketSize[cell] && info.pocketSize[cell] <= 4) highlights.push({ type: 'trap kill', tank: e.killer, t: r1(w.time), score: 3, text: `${killer} trapped ${victim} in a dead end` });
       else if (e.bounces >= 1) highlights.push({ type: 'ricochet kill', tank: e.killer, t: r1(w.time), score: 2 + e.bounces, text: `${killer}: ricochet ${e.kind} kill (${e.bounces} bounce${e.bounces > 1 ? 's' : ''})` });
       else highlights.push({ type: 'kill', tank: e.killer, t: r1(w.time), score: 1, text: `${killer} hit ${victim} with a ${e.kind}` });
-      // a storm escape only counts if the tank survived it
       for (const h of highlights) if (h.pending && h.tank === e.victim && w.time - h.t < 1.2) h.void = true;
     }
 

@@ -1,7 +1,3 @@
-// A playable match: one human tank (id 0) against 1–3 computer tanks, round
-// after round, under one of the rule presets. Runs the same simulator and AI
-// as the benchmarks. Used inside a Web Worker (worker.js) or, as a fallback,
-// on the page itself.
 import { World } from '../src/sim/world.js';
 import { makeConfig } from '../src/sim/config.js';
 import { RULESETS } from '../src/sim/rulesets.js';
@@ -11,7 +7,6 @@ import { MAP_STYLES } from '../src/sim/maze.js';
 import { LegacyBot } from '../src/bots/baselines.js';
 import { Agent, STYLES } from '../src/bots/agent/index.js';
 
-// Difficulty = which brain, and how late it notices new shells (ticks of 1/60 s).
 export const DIFFICULTY = {
   rookie: { label: 'Rookie', brain: 'legacy', delay: 6 },
   normal: { label: 'Normal', brain: 'agent', delay: 8 },
@@ -19,9 +14,6 @@ export const DIFFICULTY = {
   insane: { label: 'Insane', brain: 'agent', delay: 0 },
 };
 
-// Chaos modifiers: rule changes that make every fight harder, for bots and you.
-// The arena's own pace: quicker shells, twice the shells, a much shorter
-// cooldown than the simulator's research defaults (5 shells, 0.1 s, 130).
 export const GAME = { bulletSpeed: 175, maxBullets: 10, fireCooldown: 0.04, bulletLife: 7 };
 
 export const MODS = {
@@ -42,11 +34,7 @@ export const MAX_TANKS = 8;
 export const MAP_NAMES = { classic: 'Classic maze', labyrinth: 'Labyrinth', open: 'Open maze', rooms: 'Rooms', arena: 'Arena', mirror: 'Mirror', fortress: 'Fortress' };
 export const GAME_MODES = ['classic', 'koth', 'fog', 'teams', 'zone', 'lives'];
 const LIVES = 3;
-// fog of war: tanks seen within `near` or in line of sight up to `sight`; shells within `shells`
 const FOG = { near: 110, sight: 420, shells: 260 };
-// "Untouchable" (for fun): every AI plans with the full search and a 4 s
-// weaving look-ahead, whatever the frame budget says. (Wider safety margins
-// were tested and survived storms less: they close real gaps.)
 const UNTOUCHABLE = {
   maxTracks: 200, emergencySamples: 500, beam: 10, reactTicks: 0, noLighten: true, horizon: 60, tail: 30, k1: [3, 8, 16, 28, 45], k2: [6, 14, 26],
   longTicks: 240, foresee: 240, longBeam: 20, deepBeam: 150, escapeTop: 10, stormCount: 3,
@@ -54,18 +42,13 @@ const UNTOUCHABLE = {
   fireThr: [0.45, 0.6, 0.75], wSpace: 120, spaceDist: 170,
 };
 export const MOD_NAMES = { frenzy: 'Bullet frenzy', fast: 'Very fast shells', momentum: 'Momentum', turbo: 'Turbo tanks', longlife: 'Long-life shells', big: 'Big shells', rain: 'Power-up rain', tiny: 'Tiny shells', slowmo: 'Heavy shells', swarm: 'Swarm' };
-// Rules the page's custom sliders may set.
 export const CUSTOM_KEYS = ['bulletSpeed', 'maxBullets', 'fireCooldown', 'bulletLife', 'tankSpeed', 'tankTurnRate'];
 const KIND = { bullet: 0, double: 0, pellet: 1, missile: 2, gatling: 3, frag: 4, shard: 5, rc: 6 };
 const BANNER_TICKS = 150;
-// With 5–6 computer tanks the frame budget is shared: each plans a little
-// less far ahead and samples fewer manoeuvres.
 export const STYLE_NAMES = { balanced: 'Balanced', attack: 'Attack', defense: 'Defense', sniper: 'Sniper', trapper: 'Trapper', ambusher: 'Ambusher', collector: 'Collector', trickster: 'Trickster', hunter: 'Hunter', vulture: 'Vulture', ghost: 'Ghost', flexer: 'Flexer' };
 const LIGHT = { longTicks: 120, longBeam: 8, deepBeam: 30, horizon: 45, tail: 24, escapeTop: 4, k1: [3, 10, 22, 36], k1Calm: [4, 16], hypTicks: 120, aimEvery: 5, emergencySamples: 120, beam: 4, k2: [8, 20] };
 
 export class Match {
-  // watch: every tank is a computer tank (AI vs AI free-for-all, 2–8 tanks)
-  // humans: local players sharing the screen (seats 0..humans-1)
   constructor({ rules = 'modern', ais = 1, humans = 1, difficulty = 'hard', flex = false, seed = Date.now() % 1e9, watch = false, tanks = 4, styles = [], mods = [], roulette = false, custom = {}, mode = 'classic', untouchable = false, lowEnd = false, map = 'classic' } = {}) {
     const R = RULESETS[rules] || RULESETS.modern;
     this.rules = rules;
@@ -73,10 +56,10 @@ export class Match {
     this.humans = watch ? 0 : Math.max(1, Math.min(MAX_TANKS, humans | 0 || 1));
     this.n = watch ? Math.max(2, Math.min(MAX_WATCH, tanks)) : Math.max(2, Math.min(MAX_TANKS, this.humans + Math.max(0, ais | 0)));
     this.map = map === 'random' || map === 'cycle' || MAP_STYLES.includes(map) ? map : 'classic';
-    this.view = -1; // spectating: -1 everyone, else that tank's view (fog of war)
+    this.view = -1;
     this.diff = DIFFICULTY[difficulty] || DIFFICULTY.hard;
     this.flex = flex;
-    this.styles = styles; // per tank: balanced | attack | defense
+    this.styles = styles;
     this.R = R;
     this.mode = GAME_MODES.includes(mode) ? mode : 'classic';
     if (this.mode === 'teams') this.teams = Array.from({ length: this.n }, (_, i) => i % 2);
@@ -86,7 +69,6 @@ export class Match {
     if (lowEnd) this.quality = 3;
     this.userMods = mods;
     this.roulette = roulette;
-    // custom rules from the page's sliders (only known numeric keys)
     this.custom = {};
     for (const k of CUSTOM_KEYS) if (Number.isFinite(custom[k])) this.custom[k] = custom[k];
     this.cfg = this.buildCfg(mods);
@@ -109,7 +91,6 @@ export class Match {
 
   newRound() {
     this.round++;
-    // Chaos roulette: every round after the first draws new chaos modes
     if (this.roulette && this.round > 1) {
       const rng = hashSeed(this.seed, this.round, 77);
       const keys = Object.keys(MODS), pick = [];
@@ -126,7 +107,6 @@ export class Match {
     const [cols, rows] = SIZES[this.n];
     this.roundSeed = hashSeed(this.seed, this.round);
     this.quietT = 0; this.otPhase = 0; this.cfgVersion = (this.cfgVersion || 0) + 1;
-    // the map for this round
     const styles = MAP_STYLES;
     this.mapStyle = this.map === 'random' ? styles[hashSeed(this.seed, this.round, 5) % styles.length] : this.map === 'cycle' ? styles[(this.round - 1) % styles.length] : this.map;
     const cfg = this.mapStyle === 'classic' ? this.cfg : makeConfig({ ...this.cfg, mapStyle: this.mapStyle });
@@ -160,7 +140,6 @@ export class Match {
     this.lastNote = {};
   }
 
-  // same kind of message from the same tank at most every few seconds
   noteOnce(key, text, who) {
     const now = this.world.time;
     this.lastNote = this.lastNote || {};
@@ -170,11 +149,8 @@ export class Match {
 
   note(text, who = -1) { this.feed.push({ t: Date.now(), text, who }); if (this.feed.length > 40) this.feed.shift(); }
 
-  // One simulation tick with the human's controls.
-  // True when the next step needs the AIs to think (not between rounds).
   thinking() { return !this.banner; }
 
-  // What helper workers need to mirror this tick (see aiworker.js).
   mirrorState() {
     const w = this.world;
     return {
@@ -184,9 +160,6 @@ export class Match {
     };
   }
 
-  // remote: actions computed by helper workers ({i: act}), or null to think here.
-  // remoteMs: their wall time, used for the adaptive quality.
-  // input: the human's controls, or an array of them (one per local player)
   step(input, remote = null, remoteMs = 0) {
     const w = this.world;
     if (this.banner) { if (--this.bannerT <= 0) this.newRound(); return; }
@@ -198,8 +171,6 @@ export class Match {
       const a = (remote && remote[i]) || (remote && this.diff.brain !== 'legacy' ? {} : this.bots[i].act(w)) || {};
       const q = this.queues[i];
       q.push(a);
-      // the planning AI has its reaction delay built into its perception
-      // (reactTicks); the rookie bot's commands are delayed instead
       const delay = this.diff.brain === 'legacy' ? this.diff.delay : 0;
       acts.push(q.length > delay ? q.shift() : {});
     }
@@ -225,8 +196,6 @@ export class Match {
 
   teamName(t) { return t === 0 ? 'Blue team' : 'Orange team'; }
 
-  // Shrinking zone (battle royale): after 8 s the safe circle closes in to
-  // about one cell over 50 s; a tank outside it for 2 s is destroyed.
   zoneStep(w) {
     const z = w.zone;
     if (!z) return;
@@ -246,8 +215,6 @@ export class Match {
     if (u > 0 && !this.zoneNoted) { this.zoneNoted = true; this.fx.push({ type: 'call', text: 'THE ZONE CLOSES', sub: 'stay inside the circle', who: -1 }); }
   }
 
-  // Three lives each: a destroyed tank comes back 1.5 s later at the safest
-  // spot (out of every line of fire, away from shells) with a short shield.
   livesStep(w) {
     if (this.mode !== 'lives') return;
     for (const e of w.events) if (e.type === 'kill') {
@@ -284,8 +251,6 @@ export class Match {
     this.note(`${this.name(i)} is back (${this.lives[i]} ${this.lives[i] === 1 ? 'life' : 'lives'} left)`, i);
   }
 
-  // Keep the AIs inside the frame budget: average thinking time per tick
-  // drives a quality level (0 full, 1 lighter, 2 lightest) with hysteresis.
   adapt(ms) {
     if (this.lowEnd) { this.quality = 3; return; }
     this.ema = this.ema === undefined ? ms : this.ema * 0.95 + ms * 0.05;
@@ -297,10 +262,6 @@ export class Match {
     if (q !== (this.quality || 0)) { this.quality = q; for (const b of this.bots) if (b && b.setQuality) b.setQuality(q); this.note(q ? 'Busy arena: AIs think lighter to stay smooth' : 'AIs back to full thinking', -1); }
   }
 
-  // Overtime keeps rounds moving. After 20 s without a kill: faster shells,
-  // quicker reloads, bigger magazines. After 40 s: sudden death, and the
-  // arena itself joins in with artillery shells fired from the walls at the
-  // survivors (aimed with a lead). After 60 s the barrage doubles.
   overtime(w) {
     if (w.events.some((e) => e.type === 'kill')) { this.quietT = w.time; }
     const quiet = w.time - (this.quietT || 0);
@@ -317,7 +278,6 @@ export class Match {
       this.note(`${text}: ${sub}`, -1);
       this.fx.push({ type: 'call', text, sub, who: -1 });
     }
-    // artillery
     if (this.otPhase >= 2) {
       const every = this.otPhase >= 3 ? 30 : 60;
       if (w.tick % every === 0) this.artillery(w);
@@ -329,7 +289,6 @@ export class Match {
     const alive = w.tanks.filter((t) => t.alive);
     if (!alive.length) return;
     const t = alive[rng.int(alive.length)], m = w.maze, cfg = w.cfg;
-    // from a point on the border, aimed at where the tank will be
     for (let tries = 0; tries < 6; tries++) {
       const side = rng.int(4), u = rng.next();
       const x = side === 0 ? 8 : side === 1 ? m.width - 8 : u * m.width;
@@ -344,15 +303,13 @@ export class Match {
     }
   }
 
-  // King of the hill: one zone, moves every 25 s; the only tank inside it
-  // banks time; first to the goal wins the round.
   hillStep(w) {
     if (this.mode !== 'koth') return;
     const m = w.maze;
     if (!w.hill || w.time - w.hill.t0 >= 25) {
       const rng = new Rng(hashSeed(this.seed, this.round, w.tick));
       let c = 0, best = -1;
-      for (let k = 0; k < 30; k++) { // a central-ish junction away from everyone
+      for (let k = 0; k < 30; k++) {
         const cc = rng.int(m.cols * m.rows), p = m.center(cc);
         const md = Math.min(...w.tanks.filter((t) => t.alive).map((t) => Math.hypot(t.x - p.x, t.y - p.y)));
         const sc = md - 0.4 * Math.hypot(p.x - m.width / 2, p.y - m.height / 2);
@@ -372,7 +329,6 @@ export class Match {
     }
   }
 
-  // minor: dodge chains, which must leave room for kills and trick shots
   highlight(who, label, w, minor = false) {
     if (w.time - this.lastHl[who] < (minor ? 10 : 3)) return;
     if (w.time - (this.lastAnyHl ?? -99) < (minor ? 15 : 1.5)) return;
@@ -380,7 +336,6 @@ export class Match {
     this.fx.push({ type: 'hl', who, label, name: this.name(who) });
   }
 
-  // Tank with the most round wins (unique), or -1.
   leader() {
     let best = -1, n = 0;
     for (let i = 0; i < this.n; i++) if (best < 0 || this.scores[i] > this.scores[best]) { best = i; n = 1; } else if (this.scores[i] === this.scores[best]) n++;
@@ -395,7 +350,6 @@ export class Match {
     return base;
   }
 
-  // Turn simulator events into the highlight feed.
   events(w) {
     for (const e of w.events) {
       if (e.type === 'kill') {
@@ -405,7 +359,6 @@ export class Match {
         else if (by >= 0) {
           const trick = e.bounces >= 2 ? ` (${e.bounces}-bounce trick shot)` : e.bounces === 1 ? ' off the wall' : '';
           this.note(`${this.name(by)} got ${this.name(v) === 'You' ? 'you' : this.name(v)} with a ${label(e.kind)}${trick}`, by);
-          // streaks: kills in quick succession, and kills in one round
           const quick = w.time - this.lastKillT[by] < 4;
           this.lastKillT[by] = w.time;
           this.streak[by] = quick ? this.streak[by] + 1 : 1;
@@ -424,7 +377,6 @@ export class Match {
       const t = w.tanks[i];
       if (t.alive && w.time > 0.5 && t.stats.nearMisses > this.near[i]) {
         this.noteOnce('near' + i, `${this.name(i)} dodged by a hair`, i);
-        // a chain of close dodges is a highlight
         const ts = this.dodgeT[i]; ts.push(w.time);
         while (ts.length && w.time - ts[0] > 2) ts.shift();
         if (ts.length >= 7) { this.highlight(i, `dodge chain ×${ts.length}`, w, true); ts.length = 0; }
@@ -436,8 +388,6 @@ export class Match {
     }
   }
 
-  // Everything the page draws. Mines laid by computer tanks are hidden from
-  // the human once armed, as in the original booby traps.
   snapshot(withThoughts) {
     const w = this.world, cfg = w.cfg, r1 = (v) => Math.round(v * 10) / 10;
     const s = {
@@ -457,8 +407,6 @@ export class Match {
       hill: w.hill ? { x: w.hill.x, y: w.hill.y, r: w.hill.r, owner: w.hill.owner, times: w.hill.times.map((v) => Math.round(v * 10) / 10), goal: w.hill.goal } : null,
       fx: this.fx.splice(0),
     };
-    // fog of war: what one tank can see (the player's, or the spectated
-    // tank's); enemies out of sight and far shells are hidden
     const viewer = this.humans === 1 ? 0 : this.view;
     s.view = this.view;
     if (this.mode === 'fog' && viewer >= 0 && viewer < this.n) {

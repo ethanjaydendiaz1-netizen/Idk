@@ -1,8 +1,3 @@
-// Receding-horizon motion planner (sampled model-predictive control).
-// Candidates are two-segment action sequences: action a1 held for k1 ticks,
-// then a2 until the horizon. Each is simulated with the exact tank kinematics
-// and wall collision, and checked against every predicted projectile at the
-// SAME future tick (a time-aware velocity-obstacle test that handles bounces).
 import { resolveCircleWalls, segPointDist2, segmentClear, angleWrap } from '../../sim/geometry.js';
 import { CONTROLS } from './opponent.js';
 import { nextSpeed } from '../../sim/kinematics.js';
@@ -13,10 +8,10 @@ export class Planner {
   constructor(cfg, params) {
     this.cfg = cfg;
     this.P = params;
-    this.H = params.horizon;            // planning horizon (ticks)
-    this.H2 = params.horizon + params.tail; // + stationary tail check
-    this.K1 = params.k1;                // first-segment durations
-    this.prev = null;                   // previous chosen plan {a1,k1,a2}
+    this.H = params.horizon;
+    this.H2 = params.horizon + params.tail;
+    this.K1 = params.k1;
+    this.prev = null;
     const n = this.H + 1;
     this.checkpoints = [Math.round(this.H / 3), Math.round((2 * this.H) / 3), this.H];
     this.cw = [0.25, 0.25, 0.5];
@@ -25,23 +20,17 @@ export class Planner {
     this.trace = Array.from({ length: n }, () => ({ x: 0, y: 0, a: 0 }));
     this.bx = new Float32Array(n); this.by = new Float32Array(n); this.ba = new Float32Array(n);
     this.cx = new Float32Array(n); this.cy = new Float32Array(n); this.ca = new Float32Array(n);
-    // prefix buffers per first action
     this.px = CONTROLS.map(() => new Float32Array(n));
     this.py = CONTROLS.map(() => new Float32Array(n));
     this.pa = CONTROLS.map(() => new Float32Array(n));
     this.pv = CONTROLS.map(() => new Float32Array(n));
-    this.pc = CONTROLS.map(() => new Float64Array(n));  // cumulative cost
-    this.pk = CONTROLS.map(() => new Int32Array(1));     // collision tick (or -1)
-    this.pm = CONTROLS.map(() => new Int32Array(n));     // cumulative moving ticks
-    // per-tick lists of the tracks the tank could possibly touch (culling)
+    this.pc = CONTROLS.map(() => new Float64Array(n));
+    this.pk = CONTROLS.map(() => new Int32Array(1));
+    this.pm = CONTROLS.map(() => new Int32Array(n));
     this.HL = Math.max(this.H2, params.longTicks || 0);
     this.active = Array.from({ length: this.HL + 1 }, () => []);
   }
 
-  // For each future tick keep only the tracks that come within reach of where
-  // the tank could be by then (plus comfort margin). Most bullets in a busy
-  // free-for-all are far away at any given tick; this removes them from the
-  // inner loop of every candidate plan.
   cull(me, tracks) {
     const cfg = this.cfg, P = this.P, R = cfg.tankRadius;
     const v = Math.max(cfg.tankSpeed, cfg.tankReverseSpeed) * cfg.dt;
@@ -62,12 +51,10 @@ export class Planner {
     }
   }
 
-  // tickCost over the culled per-tick lists (used inside plan()).
   costAt(x, y, k) {
     return this.tickCost(x, y, k, this.active[k]);
   }
 
-  // Cost of being at (x,y) after k ticks. Returns -1 cost on collision.
   tickCost(x, y, k, tracks) {
     const R = this.cfg.tankRadius, comfort = this.P.comfort, wc = this.P.wClear;
     let c = 0;
@@ -80,7 +67,6 @@ export class Planner {
       const d = Math.sqrt(d2) - rr;
       if (d < comfort) c += wc * (comfort - d) * (comfort - d);
     }
-    // static hazards (known mines): driving onto one is as bad as a hit
     const hz = this.hazards;
     if (hz) for (let i = 0; i < hz.length; i++) {
       const h = hz[i];
@@ -97,12 +83,10 @@ export class Planner {
     if (sp) {
       const x = s.x += Math.cos(s.a) * sp * dt, y = s.y += Math.sin(s.a) * sp * dt;
       resolveCircleWalls(s, cfg.tankRadius, this.nav ? this.nav.wallsNear(s.x, s.y) : walls);
-      if (s.x !== x || s.y !== y) s.bump = 1; // scraping a wall
+      if (s.x !== x || s.y !== y) s.bump = 1;
     }
   }
 
-  // ctx: { me, tracks, walls, nav, goal:{field, cost(d)}, wGoal, aim, wAim,
-  //        exposure:{x,y,w} | null, wMove, frozenTicks }
   plan(ctx) {
     const { me, tracks, walls } = ctx;
     const H = this.H, P = this.P;
@@ -110,9 +94,7 @@ export class Planner {
     this.nav = ctx.nav;
     this.walls = walls;
     if (!this.squeezing) { if (!this.expCache) this.expCache = new Map(); else this.expCache.clear(); }
-    // hazards we already stand in are ignored (every plan would "collide")
     this.hazards = ctx.hazards ? ctx.hazards.filter((h) => (me.x - h.x) ** 2 + (me.y - h.y) ** 2 >= h.r * h.r) : null;
-    // Nothing to dodge → a coarser set of timings is enough.
     this.cull(me, tracks);
     const pick = this.pick = ctx.goal && ctx.goal.pickup;
     if (!this.pg) this.pg = new Float64Array(CONTROLS.length);
@@ -122,7 +104,6 @@ export class Planner {
     let maxK1 = 0;
     for (const k of this.K1) if (k > maxK1) maxK1 = k;
 
-    // 1. First-segment prefixes.
     for (let i = 0; i < CONTROLS.length; i++) {
       const s = { x: me.x, y: me.y, a: me.a, v: frozen ? 0 : me.sp || 0 };
       const px = this.px[i], py = this.py[i], pa = this.pa[i], pc = this.pc[i], pm = this.pm[i], pv = this.pv[i];
@@ -140,7 +121,6 @@ export class Planner {
       }
     }
 
-    // 2. Candidates.
     let best = null;
     const pool = [];
     const consider = (i1, k1, i2) => {
@@ -150,15 +130,12 @@ export class Planner {
     };
     for (let i1 = 0; i1 < CONTROLS.length; i1++) {
       for (const k1 of K1) for (let i2 = 0; i2 < CONTROLS.length; i2++) {
-        if (i2 === i1 && k1 !== K1[0]) continue; // same plan as the shortest k1
+        if (i2 === i1 && k1 !== K1[0]) continue;
         consider(i1, k1, i2);
       }
     }
     if (this.prev && this.prev.k1 > 1) consider(this.prev.i1, this.prev.k1 - 1, this.prev.i2);
     else if (this.prev) consider(this.prev.i2, this.K1[0], this.prev.i2);
-    // Warm start: the whole control sequence chosen one tick ago, shifted by
-    // a tick. An escape found by the deep search (any number of control
-    // changes) stays on the table instead of having to be found again.
     if (this.warmOk && this.seq && !this.squeezing) {
       const src = this.longSeq || this.seq, n = src.length - 1;
       const sq = new Int8Array(H + 1);
@@ -169,9 +146,6 @@ export class Planner {
       if (r.cost < best.cost) best = r;
     }
 
-    // 3. Danger → beam refinement: extend the best few two-step plans with a
-    // third step (a2 held for k2, then a3). This expresses manoeuvres such as
-    // "back off, turn, then sprint" that two steps cannot.
     if (best.cost >= P.refineAbove) {
       pool.sort((a, b) => a.cost - b.cost);
       const seen = new Set();
@@ -193,12 +167,6 @@ export class Planner {
       }
     }
 
-    // 3b. Think ahead: a plan is only as good as the options it leaves.
-    // From the end state of the best few plans, a small beam search (which
-    // can weave, wait and turn, not only drive straight) checks that some
-    // way through still exists for the shells predicted after the horizon.
-    // Plans that lead into a spot every continuation dies in are penalised
-    // by how soon that death comes.
     if (P.longTicks && best.cost < C_COLL && this.cullEnd > H) {
       if (best.cost < P.refineAbove) pool.sort((a, b) => a.cost - b.cost);
       const cands = [];
@@ -209,9 +177,7 @@ export class Planner {
       const span = this.cullEnd - H;
       for (const r of cands) {
         let d = 0, cont = null;
-        // the continuation committed to last tick, if it still works
         if (r.cont) { d = this.rollout(r, r.cont, H, this.cullEnd); if (d >= this.cullEnd) cont = r.cont; }
-        // fast path: holding one control is often enough
         if (!cont) for (let i = 0; i < CONTROLS.length && !cont; i++) {
           const dd = this.rolloutConst(r, i, H, this.cullEnd);
           if (dd > d) d = dd;
@@ -224,35 +190,25 @@ export class Planner {
         const miss = 1 - (d - H) / span;
         const c = r.cost + (miss > 0 ? P.wEscape * (1 + 30 * miss * miss) : 0);
         if (!nb || c < nb.cost) nb = { ...r, cost: c, longOk: miss <= 0, longDepth: d, cont };
-        // the penalty only adds cost: the first safe plan (cheapest first)
-        // beats every later candidate
         if (miss <= 0) break;
       }
       best = nb;
-      // Every candidate dooms us later: search the whole long window.
       if (!best.longOk && P.deepBeam > 0) {
         const d = this.deepSearch(ctx, maxK1, this.cullEnd);
         if (d && d.longDepth > (best.longDepth || 0) && d.cost < C_COLL) best = d;
       }
     }
 
-    // 4. Emergency: no collision-free candidate → wider random search.
     if (best.cost >= C_COLL && ctx.rng) {
       const extra = this.emergency(ctx, best);
       if (extra && extra.cost < best.cost) best = extra;
     }
 
-    // 4b. Deep search: still no way out → beam search over control
-    // sequences that may change every few ticks (weaving between shells).
-    // (with squeezing on, this runs once, on the exact hitbox)
     if (best.cost >= C_COLL && P.deepBeam > 0 && (this.squeezing || !P.squeeze || !(P.safety > 0))) {
       const d = this.deepSearch(ctx, maxK1, Math.max(H, this.cullEnd));
       if (d && d.cost < best.cost) best = d;
     }
 
-    // 5. Squeeze: nothing survives with the safety margin → plan again on
-    // the exact hitbox (circle against circle, zero margin). Gaps that are
-    // only just wide enough are real gaps.
     if (best.cost >= C_COLL && P.squeeze && !this.squeezing && P.safety > 0) {
       const sf = P.safety, cm = P.comfort;
       this.squeezing = true; P.safety = 0; P.comfort = Math.min(cm, 3);
@@ -260,8 +216,6 @@ export class Planner {
       finally { P.safety = sf; P.comfort = cm; this.squeezing = false; }
     }
 
-    // 6. Last ditch: still hit → a wider, finer search on the exact hitbox
-    // for any way out (the tank fights for it instead of waiting at a wall).
     if (best.cost >= C_COLL && !this.squeezing && P.deepBeam > 0) {
       const sf = P.safety, w0 = P.deepBeam, s0 = P.deepSeg;
       P.safety = 0; P.deepBeam = w0 * 3; P.deepSeg = 3;
@@ -270,12 +224,10 @@ export class Planner {
     }
 
     this.prev = { i1: best.i1, k1: best.k1, i2: best.i2 };
-    // Store the chosen trajectory for shot self-checks.
     this.chosen(ctx, best);
     return best;
   }
 
-  // Simulate (prefix i1 for k1 ticks) + (i2 to the horizon) and score it.
   evaluate(ctx, i1, k1, i2, tailCtrls = null) {
     const { tracks, walls } = ctx;
     const H = this.H, P = this.P, frozen = ctx.frozenTicks || 0;
@@ -299,20 +251,14 @@ export class Planner {
       }
     }
     if (coll >= 0) {
-      // later hits are better (shells expire, others change course); among
-      // near-equal ones, prefer ending in open space over a corner
       cost += C_COLL * (1 + (this.H2 - coll) / this.H2) + 400 * (1 - ctx.nav.opennessAt(s.x, s.y));
       return { cost, i1, k1, i2, coll, x: s.x, y: s.y, a: s.a, v: s.v };
     }
-    // Stationary tail: is the end state in the path of something arriving soon after?
     for (let k = H + 1; k <= this.H2; k++) {
       const c = this.costAt(s.x, s.y, k);
       if (c < 0) { cost += P.wTail * (1 + (this.H2 - k) / (this.H2 - H)); break; }
       cost += c * 0.5;
     }
-    // Goal / aim / exposure are scored at checkpoints along the plan, not only
-    // at its end: otherwise "wait, then act" ties with "act now" and the
-    // receding-horizon loop procrastinates forever.
     for (let c = 0; c < this.checkpoints.length - 1; c++) {
       const kc = this.checkpoints[c];
       if (kc <= kStart) cost += this.cw[c] * this.endCost(ctx, { x: this.px[i1][kc], y: this.py[i1][kc], a: this.pa[i1][kc] }, kc);
@@ -324,7 +270,6 @@ export class Planner {
     return { cost, i1, k1, i2, coll: -1, x: s.x, y: s.y, a: s.a, v: s.v };
   }
 
-  // Evaluate an arbitrary control sequence sq[1..H].
   evaluateSeq(ctx, sq, maxK1) {
     const i1 = sq[1];
     let k1 = 1;
@@ -334,7 +279,6 @@ export class Planner {
     return r;
   }
 
-  // Follow controls seq[kFrom+1..kTo] from state s0; deepest safe tick.
   rollout(s0, seq, kFrom, kTo) {
     const s = { x: s0.x, y: s0.y, a: s0.a, v: s0.v };
     for (let k = kFrom + 1; k <= kTo; k++) {
@@ -358,10 +302,6 @@ export class Planner {
     return this.constSeqs[i];
   }
 
-  // Beam search from state s0 at tick kFrom to kTo over control blocks of L
-  // ticks, collisions only (clearance comfort ranks). States reaching the
-  // same spot, heading and speed are merged. Returns the deepest tick reached
-  // and, if seqLen, the control sequences of the surviving nodes.
   beamSearch(s0, kFrom, kTo, W, L, seqLen, frozen = 0) {
     let nodes = [{ x: s0.x, y: s0.y, a: s0.a, v: s0.v, c: 0, sq: seqLen ? new Int8Array(seqLen + 1) : null }];
     let depth = kFrom;
@@ -395,8 +335,6 @@ export class Planner {
     return { depth, nodes };
   }
 
-  // No good plan: beam search control sequences that may change every few
-  // ticks (weaving between shells) over the horizon, or the long window.
   deepSearch(ctx, maxK1, kTo = this.H) {
     const H = this.H, P = this.P, me = ctx.me;
     const { depth, nodes } = this.beamSearch({ x: me.x, y: me.y, a: me.a, v: ctx.frozenTicks ? 0 : me.sp || 0 }, 0, kTo, P.deepBeam, P.deepSeg || 5, Math.max(H, kTo), ctx.frozenTicks || 0);
@@ -417,7 +355,6 @@ export class Planner {
   endCost(ctx, s, k = 0) {
     const P = this.P;
     let c = 0;
-    // gap timing: be where the space-time schedule says, when it says
     if (ctx.schedule && k) { const q = ctx.schedule(k); c += ctx.wSched * Math.hypot(s.x - q[0], s.y - q[1]); }
     if (ctx.goal && !(ctx.goal.pickup && k >= this.gotAt)) { c += ctx.wGoal * ctx.goal.cost(ctx.nav.at(ctx.goal.field, s.x, s.y)); if (ctx.goal.extra) c += ctx.wGoal * ctx.goal.extra(s.x, s.y); }
     if (ctx.aim !== null && ctx.aim !== undefined) c += ctx.wAim * Math.abs(angleWrap(s.a - ctx.aim));
@@ -425,7 +362,6 @@ export class Planner {
       const e = ctx.exposure;
       const d = Math.hypot(s.x - e.x, s.y - e.y);
       if (d < 600) {
-        // line-of-sight results cached per navigation cell for this tick
         const node = ctx.nav.node(s.x, s.y);
         let vis = this.expCache.get(node);
         if (vis === undefined) { vis = segmentClear(e.x, e.y, s.x, s.y, ctx.walls, 2.5); this.expCache.set(node, vis); }
@@ -457,7 +393,6 @@ export class Planner {
     return out;
   }
 
-  // Re-simulate the chosen plan to expose its trajectory.
   chosen(ctx, best) {
     const frozen = ctx.frozenTicks || 0;
     const s = { x: ctx.me.x, y: ctx.me.y, a: ctx.me.a, v: frozen ? 0 : ctx.me.sp || 0 };
@@ -476,7 +411,6 @@ export class Planner {
     }
     this.path = { xs: this.cx, ys: this.cy, as: this.ca, n: this.H };
     this.last = best;
-    // the long route: this plan, then the continuation that survives after it
     if (best.cont && best.longOk !== false) {
       const L = new Int8Array(this.HL + 1);
       for (let k = 1; k <= this.H; k++) L[k] = this.seq[k];
@@ -485,8 +419,6 @@ export class Planner {
     } else this.longSeq = null;
   }
 
-  // Calm ticks (nothing to dodge): keep executing the plan chosen one tick ago
-  // instead of re-planning. Shifts the stored trajectory by one tick.
   follow() {
     const H = this.H;
     this.cx.copyWithin(0, 1); this.cy.copyWithin(0, 1); this.ca.copyWithin(0, 1); this.seq.copyWithin(1, 2);

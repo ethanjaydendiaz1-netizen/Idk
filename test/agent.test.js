@@ -17,7 +17,7 @@ test('threat prediction matches the simulator exactly over 2 s (multi-bounce)', 
       const c = w.maze.center(rng.int(w.maze.nCells)), a = rng.range(-Math.PI, Math.PI);
       w.addProjectile({ x: c.x, y: c.y, vx: Math.cos(a) * 130, vy: Math.sin(a) * 130, owner: -1, life: 5 });
     }
-    w.tanks.forEach((t) => { t.x = -1000; t.y = -1000; }); // keep tanks out of the way
+    w.tanks.forEach((t) => { t.x = -1000; t.y = -1000; });
     const tracks = predictThreats(w, 0, 120);
     for (let k = 1; k <= 120; k++) {
       w.stepProjectiles(cfg.dt);
@@ -38,7 +38,6 @@ test('shot tracer agrees with a real fired bullet', () => {
   w.tanks[1].x = -1000; w.tanks[1].y = -1000;
   w.fire(t);
   const p = w.projectiles[0];
-  // the world spawns at the muzzle (time 0) then moves dt per step
   for (let k = 1; k <= 150; k++) {
     w.stepProjectiles(cfg.dt);
     if (!w.projectiles.length) break;
@@ -80,20 +79,20 @@ test('shot planner trace matches fired shells exactly through many bounces', asy
   for (let seed = 1; seed <= 12; seed++) {
     const w = new W({ cfg, seed, cols: 8, rows: 6, nTanks: 2 });
     const t = w.tanks[0];
-    w.tanks[1].x = -999; w.tanks[1].y = -999; // out of the way
+    w.tanks[1].x = -999; w.tanks[1].y = -999;
     const ang = seed * 0.77;
     t.a = ang;
     const segs = traceProjectile(w.walls, t.x, t.y, ang, cfg.bulletSpeed, cfg.bulletRadius, 4, cfg);
     w.step([{ fire: true }, {}]);
     const p = w.projectiles.find((q) => q.owner === 0);
     for (let k = 0; k < 200 && w.projectiles.includes(p); k++) {
-      const tt = (k + 1) * cfg.dt; // the firing tick already moved the shell
+      const tt = (k + 1) * cfg.dt;
       const s = segs.find((g) => g[4] - 1e-9 <= tt && tt <= g[5] + 1e-9);
       const u = s[5] > s[4] ? (tt - s[4]) / (s[5] - s[4]) : 1;
       const x = s[0] + (s[2] - s[0]) * u, y = s[1] + (s[3] - s[1]) * u;
       worst = Math.max(worst, Math.hypot(x - p.x, y - p.y));
       bounces = Math.max(bounces, s[6]);
-      w.tanks[0].x = -500; w.tanks[0].y = -500; // keep the shooter out of its own shell's way
+      w.tanks[0].x = -500; w.tanks[0].y = -500;
       w.step([{}, {}]);
     }
   }

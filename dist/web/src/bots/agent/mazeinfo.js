@@ -1,17 +1,8 @@
-// Maze understanding, derived only from the observed wall layout:
-//   - degree of each cell (dead end / corridor / junction),
-//   - pockets: regions behind a bridge of the cell graph, i.e. with a single
-//     way out (dead ends, side rooms). A tank in a pocket can be trapped; a
-//     tank guarding the pocket's mouth controls it,
-//   - sight lanes: how far one can see/shoot straight along each axis.
-// Computed once per maze (cached).
-
 export class MazeInfo {
   constructor(maze) {
     this.maze = maze;
     const N = maze.nCells;
     this.degree = maze.adj.map((a) => a.length);
-    // --- Bridges (Tarjan) --------------------------------------------------
     const disc = new Int32Array(N).fill(-1), low = new Int32Array(N);
     const bridges = [];
     let time = 0;
@@ -37,11 +28,9 @@ export class MazeInfo {
         }
       }
     }
-    // --- Pockets: for each bridge, the smaller side is a pocket whose mouth
-    // is the cell on the larger side of the bridge. --------------------------
-    this.pocketSize = new Int32Array(N);      // size of the smallest pocket containing the cell (0 = none)
-    this.pocketMouth = new Int32Array(N).fill(-1); // cell just outside that pocket
-    this.pocketEntry = new Int32Array(N).fill(-1); // first cell inside
+    this.pocketSize = new Int32Array(N);
+    this.pocketMouth = new Int32Array(N).fill(-1);
+    this.pocketEntry = new Int32Array(N).fill(-1);
     const isBridge = new Set(bridges.map(([a, b]) => a * 10000 + b).concat(bridges.map(([a, b]) => b * 10000 + a)));
     const side = (start, blocked) => {
       const seen = new Uint8Array(N); seen[start] = 1;
@@ -63,8 +52,6 @@ export class MazeInfo {
       }
     }
     this.bridges = bridges;
-    // --- Sight lanes: open cells visible straight along each axis ----------
-    // lane[c] = [up, right, down, left] counts.
     this.lane = [];
     for (let c = 0; c < N; c++) {
       const col = c % maze.cols, row = Math.floor(c / maze.cols);
@@ -83,9 +70,6 @@ export class MazeInfo {
   }
 
   isDeadEnd(c) { return this.degree[c] === 1; }
-  isJunction(c) { return this.degree[c] >= 3; }
-  // Long straight lanes = exposed (easy to be shot along).
   exposure(c) { const L = this.lane[c]; return L[0] + L[1] + L[2] + L[3]; }
-  // Trap value of a cell for whoever is inside it (0 = free, →1 = tiny pocket).
   trapValue(c) { const s = this.pocketSize[c]; return s ? 1 / s : 0; }
 }

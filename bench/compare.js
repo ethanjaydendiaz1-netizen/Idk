@@ -1,6 +1,3 @@
-// Compare two benchmark result folders as markdown tables.
-//   node bench/compare.js v1 v2 [--arena medium]
-// Wins and losses are compared with a two-sided two-proportion z-test.
 import { readFileSync, existsSync } from 'node:fs';
 
 const [A, B] = process.argv.slice(2, 4);
@@ -16,7 +13,7 @@ const load = (label, opp) => {
   return s ? { me: s.agent, them: s[opp] } : null;
 };
 
-function erf(x) { // Abramowitz–Stegun 7.1.26
+function erf(x) {
   const t = 1 / (1 + 0.3275911 * Math.abs(x));
   const y = 1 - (((((1.061405429 * t - 1.453152027) * t) + 1.421413741) * t - 0.284496736) * t + 0.254829592) * t * Math.exp(-x * x);
   return x >= 0 ? y : -y;

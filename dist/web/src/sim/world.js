@@ -1,4 +1,3 @@
-// Deterministic world: tanks, projectiles, power-ups, rules.
 import { nextSpeed } from './kinematics.js';
 import { DEFAULT_CONFIG } from './config.js';
 import { Rng } from './rng.js';
@@ -35,10 +34,6 @@ export class World {
   spawnTanks() {
     const m = this.maze, D = m.cellDist();
     const N = m.nCells;
-    // Nobody starts in another tank's sights: spawn cells are at least 3
-    // cells apart by path and have no straight line of fire between them
-    // (checked from the cell centre and its corners). Relaxed step by step
-    // only if the maze is too crowded for that.
     const R = this.cfg.tankRadius;
     const offs = [[0, 0], [-R, -R], [R, -R], [-R, R], [R, R]];
     const sees = (o, c) => {
@@ -96,8 +91,6 @@ export class World {
     return this.liveBullets(t.id) < this.cfg.maxBullets;
   }
 
-  // Spawn a projectile from the tank centre out to the muzzle, bouncing if the
-  // barrel is against a wall (so point-blank wall shots come back at you).
   spawnProjectile(t, kind, angle, speed, life, r) {
     const cfg = this.cfg;
     const p = {
@@ -145,7 +138,7 @@ export class World {
         const side = (w.shots % 2 ? 1 : -1) * 5;
         const ox = -Math.sin(t.a) * side, oy = Math.cos(t.a) * side;
         const sx = t.x, sy = t.y;
-        t.x += ox; t.y += oy;           // barrel offset; restore after spawning
+        t.x += ox; t.y += oy;
         this.spawnProjectile(t, 'double', t.a, cfg.bulletSpeed, cfg.doubleLife, cfg.bulletRadius);
         t.x = sx; t.y = sy;
         if (--w.shots <= 0) t.weapon = null;
@@ -224,7 +217,6 @@ export class World {
     }
   }
 
-  // Death ray: a straight beam through interior walls, stopped by the border.
   fireDeathRay(t) {
     const cfg = this.cfg, m = this.maze, R = cfg.tankRadius;
     const dx = Math.cos(t.a), dy = Math.sin(t.a);
@@ -240,7 +232,6 @@ export class World {
     }
   }
 
-  // Shrapnel burst (frag bomb, booby trap): armed shards in every direction.
   explode(x, y, owner, n, speed, life) {
     const off = this.rng.range(0, 2 * Math.PI / n);
     for (let i = 0; i < n; i++) {
@@ -270,7 +261,6 @@ export class World {
     if (!victim.alive) return;
     victim.alive = false;
     victim.stats.deaths++;
-    // a tank with lives left respawns (set by the host): keep the round open
     if (this.lives && this.lives[victim.id] > 1) this.reserve = (this.reserve || 0) + 1;
     victim.stats.killedBy = killerId;
     if (killerId === victim.id) victim.stats.selfKills++;
@@ -278,13 +268,11 @@ export class World {
     this.events.push({ type: 'kill', victim: victim.id, killer: killerId, kind, bounces, x: victim.x, y: victim.y });
   }
 
-  // actions[i] = {drive:-1|0|1, turn:-1|0|1, fire:bool}
   step(actions) {
     if (this.over) return;
     const cfg = this.cfg, dt = cfg.dt;
     this.events = [];
 
-    // 1. Tanks: rotate, move, collide.
     for (const t of this.tanks) {
       if (!t.alive) continue;
       const a = actions[t.id] || {};
@@ -297,7 +285,6 @@ export class World {
         const p = this.projectiles.find((q) => q.id === t.rcId);
         if (!p) t.rcId = -1;
         else {
-          // the turn keys steer the missile; the tank itself stays put
           const sp = Math.hypot(p.vx, p.vy), na = Math.atan2(p.vy, p.vx) + turn * cfg.rcTurnRate * dt;
           p.vx = Math.cos(na) * sp; p.vy = Math.sin(na) * sp;
         }
@@ -318,7 +305,6 @@ export class World {
       t.stats.distance += Math.hypot(t.x - ox, t.y - oy);
       t.stats.timeAlive += dt;
     }
-    // Tank–tank separation.
     for (let i = 0; i < this.tanks.length; i++) for (let j = i + 1; j < this.tanks.length; j++) {
       const A = this.tanks[i], B = this.tanks[j];
       if (!A.alive || !B.alive) continue;
@@ -330,26 +316,20 @@ export class World {
       }
     }
 
-    // 2. Firing.
     for (const t of this.tanks) {
       const a = actions[t.id];
       if (a && a.fire && this.canFire(t)) this.fire(t);
     }
 
-    // 3. Projectiles.
     this.stepProjectiles(dt);
 
-    // 4. Mines and power-ups.
     if (this.mines.length) this.stepMines();
     if (this.pending.length) { for (const p of this.pending) this.projectiles.push(p); this.pending = []; }
     this.stepPowerups();
 
-    // 5. Round state.
     this.time += dt; this.tick++;
     this.beams = this.beams.filter((b) => this.time - b.t < 0.25);
     const alive = this.tanks.filter((t) => t.alive);
-    // sides still in the round: teams count once; tanks waiting to respawn
-    // (reserve) keep the round open
     const sides = this.teams ? new Set(alive.map((t) => this.teams[t.id])).size : alive.length;
     const left = sides + (this.reserve || 0);
     if (this.graceT < 0 && left <= 1) this.graceT = this.time;
@@ -382,7 +362,6 @@ export class World {
         if (s > 0) bouncesSoFar++;
         for (const t of this.tanks) {
           if (!t.alive) continue;
-          // team games: no friendly fire (shells pass through teammates)
           if (this.teams && p.owner >= 0 && t.id !== p.owner && this.teams[t.id] === this.teams[p.owner]) continue;
           const armed = p.armed || bouncesSoFar > 0 || t.id !== p.owner;
           const rr = R + p.r;
@@ -403,7 +382,6 @@ export class World {
       if (!p.armed && (p.bounces > 0 || p.owner < 0 || Math.hypot(p.x - this.tanks[p.owner].x, p.y - this.tanks[p.owner].y) > R + p.r + 1)) p.armed = true;
       if (hitTank) {
         if (hitTank.shieldT > 0) {
-          // Deflect off the shield.
           let nx = hitX - hitTank.x, ny = hitY - hitTank.y;
           const L = Math.hypot(nx, ny) || 1; nx /= L; ny /= L;
           const dot = p.vx * nx + p.vy * ny;
@@ -413,13 +391,12 @@ export class World {
           keep.push(p);
           continue;
         }
-        // A close pass on an earlier tick that ends in a hit is not a near miss.
         if (p.near && p.near.has(hitTank.id)) hitTank.stats.nearMisses--;
         this.kill(hitTank, p.owner, p.kind, bouncesSoFar);
         const ev = this.events[this.events.length - 1];
         if (ev && ev.type === 'kill') ev.age = Math.round((p.age) * 100) / 100;
         if (p.kind === 'frag') this.detonateBomb(p);
-        continue; // projectile consumed
+        continue;
       }
       keep.push(p);
     }

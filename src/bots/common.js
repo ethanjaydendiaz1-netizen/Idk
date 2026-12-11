@@ -1,4 +1,3 @@
-// Helpers shared by all bots. Bots read the world; they never mutate it.
 import { advanceBouncing, segPointDist2, segmentClear, angleWrap } from '../sim/geometry.js';
 
 export { angleWrap };
@@ -18,17 +17,11 @@ export function nearestEnemy(world, me) {
   return best;
 }
 
-// Turn command that rotates heading `a` toward `target` (deadband in rad).
-// The default deadband is just over half a turn step (0.06 rad), so the bot
-// does not oscillate around a heading it cannot hit exactly.
 export function turnToward(a, target, deadband = 0.035) {
   const d = angleWrap(target - a);
   return Math.abs(d) < deadband ? 0 : Math.sign(d);
 }
 
-// Polyline of a projectile fired from (x,y) at `angle`, including the muzzle
-// sweep from the tank centre. Times are seconds since firing.
-// Returns array of [x0,y0,x1,y1,t0,t1,bouncesBefore].
 export function traceProjectile(walls, x, y, angle, speed, r, life, cfg, maxBounces = 64) {
   const p = { x, y, vx: Math.cos(angle) * speed, vy: Math.sin(angle) * speed };
   const muzzleT = (cfg.tankRadius + r + 1) / speed;
@@ -41,13 +34,11 @@ export function traceProjectile(walls, x, y, angle, speed, r, life, cfg, maxBoun
   return segs;
 }
 
-// Follow a BFS cell path toward (gx,gy): returns {drive, turn}.
 export function driveToward(world, me, gx, gy) {
   const m = world.maze;
   const path = m.path(m.cellOf(me.x, me.y), m.cellOf(gx, gy));
   let tx = gx, ty = gy;
   if (path.length > 1 && !segmentClear(me.x, me.y, gx, gy, world.walls, world.cfg.tankRadius)) {
-    // aim for the furthest path cell centre in clear view
     for (let i = path.length - 1; i >= 1; i--) {
       const c = m.center(path[i]);
       if (segmentClear(me.x, me.y, c.x, c.y, world.walls, world.cfg.tankRadius - 1)) { tx = c.x; ty = c.y; break; }
@@ -57,10 +48,6 @@ export function driveToward(world, me, gx, gy) {
   const want = Math.atan2(ty - me.y, tx - me.x);
   const d = angleWrap(want - me.a);
   return { drive: Math.abs(d) < 0.5 ? 1 : 0, turn: Math.abs(d) < 0.035 ? 0 : Math.sign(d) };
-}
-
-export function segHitsCircle(seg, cx, cy, rad) {
-  return segPointDist2(seg[0], seg[1], seg[2], seg[3], cx, cy) < rad * rad;
 }
 
 export { segmentClear, segPointDist2 };

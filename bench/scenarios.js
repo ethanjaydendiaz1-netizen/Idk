@@ -1,7 +1,3 @@
-// Controlled dodge scenarios: K projectiles that WILL pass through the bot's
-// current position (direct and ricochet shots), released at once. A dummy
-// opponent sits far away and does nothing. Success = alive after 4 s.
-//   node bench/scenarios.js --bots agent,legacy,defensive,random,stationary --n 200 --k 1,3,6,10
 import { World } from '../src/sim/world.js';
 import { makeConfig } from '../src/sim/config.js';
 import { Rng, hashSeed } from '../src/sim/rng.js';
@@ -12,20 +8,17 @@ import { wilson } from './run.js';
 import { performance } from 'node:perf_hooks';
 import { fileURLToPath } from 'node:url';
 
-// Build a storm: returns World with K threatening projectiles around tank 0.
 export function makeStorm(seed, K, { cols = 7, rows = 5, ricochetFrac = 0.5 } = {}) {
   const cfg = makeConfig({ powerups: false });
   const w = new World({ cfg, seed, cols, rows, nTanks: 2 });
   const rng = new Rng(hashSeed('storm', seed, K));
   const me = w.tanks[0], R = cfg.tankRadius;
-  // dummy far away
   const m = w.maze, D = m.cellDist(), mc = m.cellOf(me.x, me.y);
   let far = 0;
   for (let c = 0; c < m.nCells; c++) if (D[mc][c] > D[mc][far]) far = c;
   const fc = m.center(far); w.placeTank(1, fc.x, fc.y, 0);
   let made = 0;
   for (let tries = 0; made < K && tries < 400; tries++) {
-    // random free spawn spot 70–260 units away
     const c = m.center(rng.int(m.nCells));
     const sx = c.x + rng.range(-18, 18), sy = c.y + rng.range(-18, 18);
     const dist = Math.hypot(sx - me.x, sy - me.y);
@@ -34,7 +27,6 @@ export function makeStorm(seed, K, { cols = 7, rows = 5, ricochetFrac = 0.5 } = 
     const options = [];
     for (let i = 0; i < 360; i++) {
       const ang = (i / 360) * 2 * Math.PI;
-      // trace from the spot (no muzzle offset: treat spot as the bullet start)
       const segs = traceProjectile(w.walls, sx, sy, ang, cfg.bulletSpeed, cfg.bulletRadius, 2.5, { ...cfg, tankRadius: -cfg.bulletRadius - 1 });
       for (const s of segs) {
         const dx = s[2] - s[0], dy = s[3] - s[1];
@@ -58,10 +50,6 @@ export function makeStorm(seed, K, { cols = 7, rows = 5, ricochetFrac = 0.5 } = 
   return w;
 }
 
-// Hallway storm: K bullets in random directions filling the corridors on the
-// route between the bot and its (passive) opponent — the "20-bullet spray down
-// the hallway" situation. Some gaps are too small to pass: the right answer is
-// to wait for an opening rather than push through.
 export function makeHallway(seed, K, { cols = 7, rows = 5 } = {}) {
   const cfg = makeConfig({ powerups: false, extraOpenings: 0.1 });
   const w = new World({ cfg, seed, cols, rows, nTanks: 2 });
@@ -93,10 +81,10 @@ export function runStorm(botSpec, seed, K, kind = 'storm') {
     const t0 = performance.now();
     const a = bot.act(w) || {};
     lat.push(performance.now() - t0);
-    if (a.fire) a.fire = false; // pure dodging test
+    if (a.fire) a.fire = false;
     if (a.drive) moved++;
     w.step([a, {}]);
-    w.over = false; // ignore round logic
+    w.over = false;
   }
   return { alive: w.tanks[0].alive, threats: K, latMax: Math.max(...lat), latMean: lat.reduce((s, v) => s + v, 0) / lat.length, moveFrac: moved / steps };
 }

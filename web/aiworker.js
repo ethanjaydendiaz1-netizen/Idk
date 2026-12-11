@@ -1,9 +1,3 @@
-// Helper worker: runs some of the computer tanks' AIs in parallel with the
-// others. It mirrors the match's world each tick (same maze, rebuilt from the
-// round's seed) and answers with each of its tanks' controls.
-// In:  {type:'round', key, cfg, seed, cols, rows, n, bots:[{i, params, seed}]}
-//      {type:'tick', id, st, q, thoughts}
-// Out: {id, acts:[[i, act, meta]], ms}
 import { World } from '../src/sim/world.js';
 import { Agent } from '../src/bots/agent/index.js';
 

@@ -1,12 +1,3 @@
-// Runs the match off the page's thread so the AI's planning never stalls
-// drawing. Messages in: {type:'start', opts} | {type:'input', input:{drive,turn,hold}} | {type:'fire'} |
-// {type:'pause', paused} | {type:'thoughts', on} | {type:'speed', speed} | {type:'slowmo', on}.
-// Out: snapshots.
-//
-// With three or more computer tanks the AIs think in parallel: helper
-// workers (one per spare CPU core, up to four) each run a share of the tanks
-// on a mirror of the world, so a big free-for-all uses several cores instead
-// of one. If helpers cannot start, everything runs here as before.
 import { Match } from './engine.js';
 
 let match = null, inputs = [], paused = false, thoughts = false, speed = 1, slowmo = false;
@@ -15,7 +6,6 @@ let lastErr = null;
 let last = 0, acc = 0, timer = 0, busy = false, slowUntil = 0;
 const DT = 1000 / 60;
 
-// ---- helper pool --------------------------------------------------------
 const pool = { ws: [], dead: false, round: null, seq: 0 };
 function poolSize() {
   const cores = (self.navigator && navigator.hardwareConcurrency) || 2;
@@ -52,7 +42,7 @@ function think() {
   return new Promise((resolve) => {
     const acts = {};
     let pending = ws.length;
-    const timeout = setTimeout(() => { pool.dead = true; resolve(null); }, 3000); // a stuck helper: fall back
+    const timeout = setTimeout(() => { pool.dead = true; resolve(null); }, 3000);
     ws.forEach((w) => {
       w.onmessage = (e) => {
         if (e.data.id !== id) return;
@@ -65,7 +55,6 @@ function think() {
   });
 }
 
-// controls for every local seat (gatling fires while the key is held)
 function seatInputs() {
   const out = [];
   for (let i = 0; i < match.humans; i++) {
@@ -80,7 +69,7 @@ async function stepOnce() {
   fires.clear();
   if (match.thinking() && usePool()) {
     const m = match, r = await think();
-    if (m !== match) return; // a new match started meanwhile
+    if (m !== match) return;
     if (r) { match.step(inp, r.acts, r.ms); return; }
   }
   match.step(inp);
@@ -95,8 +84,6 @@ async function loop() {
   if (match && !paused) {
     const sp = speed * (now < slowUntil ? 0.3 : 1);
     let n = 0;
-    // Never build a backlog: if the AIs cannot keep up, the game slows down
-    // smoothly instead of freezing to catch up in bursts.
     if (acc > 3 * DT / sp) acc = 3 * DT / sp;
     const t0 = performance.now();
     while (match && acc >= DT / sp && n < 4 * Math.max(1, sp) && (n === 0 || performance.now() - t0 < 12)) {
@@ -106,7 +93,7 @@ async function loop() {
     if (n && match) {
       const s = match.snapshot(thoughts);
       if (lastErr) { s.err = lastErr; lastErr = null; }
-      s.par = pool.ws.length && !pool.dead && usePool() ? pool.ws.length : 0; // helpers thinking in parallel
+      s.par = pool.ws.length && !pool.dead && usePool() ? pool.ws.length : 0;
       if (slowmo && s.fx && s.fx.some((f) => f.type === 'kill')) slowUntil = performance.now() + 900;
       postMessage(s);
     }

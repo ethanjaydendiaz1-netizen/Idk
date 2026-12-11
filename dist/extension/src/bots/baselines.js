@@ -1,4 +1,3 @@
-// Baseline opponents used for benchmarking.
 import { Rng } from '../sim/rng.js';
 import { advanceBouncing } from '../sim/geometry.js';
 import {
@@ -21,8 +20,6 @@ export class RandomBot {
   }
 }
 
-// Charges the enemy along the maze and fires whenever roughly aimed with a
-// direct line of fire. Never dodges.
 export class AggressiveBot {
   constructor(id) { this.id = id; this.name = 'aggressive'; }
   act(world) {
@@ -40,15 +37,12 @@ export class AggressiveBot {
   }
 }
 
-// Keeps its distance, faces the enemy, fires only on a clear direct line, and
-// sidesteps the nearest incoming bullet.
 export class DefensiveBot {
   constructor(id) { this.id = id; this.name = 'defensive'; }
   act(world) {
     const me = world.tanks[this.id], e = nearestEnemy(world, me);
     if (!e) return IDLE;
     const cfg = world.cfg, m = world.maze, D = m.cellDist();
-    // sidestep the nearest approaching projectile
     let threat = null, td = Infinity;
     for (const p of world.projectiles) {
       const dx = me.x - p.x, dy = me.y - p.y, d = Math.hypot(dx, dy);
@@ -65,7 +59,6 @@ export class DefensiveBot {
     const want = Math.atan2(e.y - me.y, e.x - me.x);
     const mc = m.cellOf(me.x, me.y), ec = m.cellOf(e.x, e.y);
     if (D[mc][ec] < 3) {
-      // retreat to the neighbouring cell furthest from the enemy
       let best = mc, bd = D[mc][ec];
       for (const n of m.adj[mc]) if (D[n][ec] > bd) { bd = D[n][ec]; best = n; }
       if (best !== mc) { const c = m.center(best); return { ...driveToward(world, me, c.x, c.y), fire: false }; }
@@ -79,9 +72,6 @@ export class DefensiveBot {
   }
 }
 
-// Reimplementation of the published design of the original game's AI
-// ("Laika", Insane difficulty) — see docs/RESEARCH.md §4. Behaviours are
-// checked in priority order; the first whose conditions hold runs alone.
 export class LegacyBot {
   constructor(id, { seed = 1, bounces = 2, refire = 1.0, wait = 0.3, missChance = 0 } = {}) {
     this.id = id; this.name = 'legacy';
@@ -95,16 +85,15 @@ export class LegacyBot {
   act(world) {
     const me = world.tanks[this.id], e = nearestEnemy(world, me);
     if (!me.alive) return IDLE;
-    if (world.time < this.wait) return IDLE;                       // 1. wait after map
-    const shoot = e && this.shoot(world, me, e);                   // 2. shoot player
+    if (world.time < this.wait) return IDLE;
+    const shoot = e && this.shoot(world, me, e);
     if (shoot) return shoot;
-    const dodge = this.dodge(world, me);                           // 4. dodge bullets
+    const dodge = this.dodge(world, me);
     if (dodge) return dodge;
-    if (e) return { ...driveToward(world, me, e.x, e.y), fire: false }; // 5. path to player
-    return IDLE;                                                   // 6. loiter
+    if (e) return { ...driveToward(world, me, e.x, e.y), fire: false };
+    return IDLE;
   }
 
-  // Raycast with up to `bounces` reflections: 'enemy', 'self' or null.
   rayResult(world, me, e, ang) {
     const cfg = world.cfg, R = cfg.tankRadius, r = cfg.bulletRadius;
     const p = { x: me.x, y: me.y, vx: Math.cos(ang), vy: Math.sin(ang) };
@@ -112,7 +101,6 @@ export class LegacyBot {
     advanceBouncing(p, cfg.bulletSpeed * cfg.bulletLife, world.walls, r, this.bounces, (x0, y0, x1, y1) => {
       if (result) return;
       const hitE = segPointDist2(x0, y0, x1, y1, e.x, e.y) < (R + r) ** 2;
-      // the "self box": a square with side = diagonal ≈ circle of R·√2
       const hitSelf = nseg > 0 && segPointDist2(x0, y0, x1, y1, me.x, me.y) < (R * 1.42 + r) ** 2;
       if (hitSelf) result = 'self';
       else if (hitE) result = 'enemy';
@@ -121,7 +109,6 @@ export class LegacyBot {
     return result;
   }
 
-  // 23 rays over a 230° arc in front, up to `bounces` reflections.
   findShot(world, me, e) {
     let best = null;
     for (let i = 0; i < 23; i++) {
@@ -137,9 +124,6 @@ export class LegacyBot {
 
   shoot(world, me, e) {
     if (world.time - this.lastFire < this.refire || !world.canFire(me)) { this.aim = null; return null; }
-    // Keep a committed aim angle while it still hits; the original rotates
-    // instantly, so with finite turning we must not re-pick from a fan that
-    // moves with our own heading (that made the port oscillate).
     let target = null;
     if (this.aim !== null && this.rayResult(world, me, e, this.aim) === 'enemy') target = this.aim;
     else {
@@ -150,8 +134,6 @@ export class LegacyBot {
     }
     this.aim = target;
     const d = angleWrap(target - me.a);
-    // Turning moves in steps of turnRate·dt (0.06 rad); fire at the nearest
-    // reachable heading, or the bot would oscillate around the target forever.
     if (Math.abs(d) <= world.cfg.tankTurnRate * world.cfg.dt * 0.5 + 0.005) {
       this.lastFire = world.time; this.aim = null;
       return { drive: 0, turn: 0, fire: true };
@@ -159,7 +141,6 @@ export class LegacyBot {
     return { drive: 0, turn: Math.sign(d), fire: false };
   }
 
-  // Bullet path polylines for the next `horizon` seconds.
   bulletPaths(world, horizon) {
     const cfg = world.cfg, paths = [];
     for (const p of world.projectiles) {
@@ -179,11 +160,9 @@ export class LegacyBot {
     const near = (x, y, pad) => paths.some((P) => P.segs.some((s) => segPointDist2(s[0], s[1], s[2], s[3], x, y) < (R + P.r + pad) ** 2));
     if (!near(me.x, me.y, 10)) { this.dodgeGoal = null; return null; }
 
-    // Keep executing a dodge goal while it is still safe.
     if (this.dodgeGoal && !near(this.dodgeGoal.x, this.dodgeGoal.y, 4)) return this.driveAxis(me, this.dodgeGoal);
 
-    // Search outward along two orthogonal orientations for a safe, reachable spot.
-    const posAt = (s, t) => { // bullet position at time t along polyline s
+    const posAt = (s, t) => {
       for (const g of s.segs) if (t >= g[4] && t <= g[5]) {
         const u = (t - g[4]) / Math.max(1e-9, g[5] - g[4]);
         return [g[0] + (g[2] - g[0]) * u, g[1] + (g[3] - g[1]) * u];
@@ -198,7 +177,6 @@ export class LegacyBot {
           const gx = me.x + Math.cos(ang) * dist, gy = me.y + Math.sin(ang) * dist;
           if (!segmentClear(me.x, me.y, gx, gy, world.walls, R)) break;
           if (near(gx, gy, 4)) continue;
-          // reachable without being hit: rotate (if needed) then drive in a straight line
           const rot = base === me.a ? 0 : (Math.PI / 2) / cfg.tankTurnRate;
           const speed = sgn > 0 ? cfg.tankSpeed : cfg.tankReverseSpeed;
           const T = rot + dist / speed;
@@ -217,7 +195,6 @@ export class LegacyBot {
     }
     if (best) { this.dodgeGoal = best; return this.driveAxis(me, best); }
 
-    // Fallback: move perpendicular to the nearest bullet.
     let nb = null, nd = Infinity;
     for (const p of world.projectiles) { const d = Math.hypot(p.x - me.x, p.y - me.y); if (d < nd) { nd = d; nb = p; } }
     if (!nb) return null;

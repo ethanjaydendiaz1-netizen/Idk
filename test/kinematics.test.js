@@ -1,5 +1,3 @@
-// Momentum rules: acceleration/braking in the simulator and exact prediction
-// by the planner.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { World } from '../src/sim/world.js';
@@ -23,7 +21,6 @@ test('momentum: ramps up at tankAccel, brakes at tankBrake', () => {
   let m = 0;
   while (v > 0) { v = nextSpeed(cfg, v, 0); m++; }
   assert.ok(m < n / 2, 'braking is faster than accelerating');
-  // reversing from full speed brakes first
   assert.ok(nextSpeed(cfg, cfg.tankSpeed, -1) > 0);
 });
 
@@ -31,9 +28,9 @@ test('planner predicts its own momentum path exactly', () => {
   const cfg = makeConfig({ powerups: false, tankAccel: 150, tankBrake: 300 });
   const w = new World({ cfg, seed: 3, cols: 6, rows: 4 });
   const me = w.tanks[0];
-  me.sp = 20; // already rolling
+  me.sp = 20;
   const pl = new Planner(cfg, { ...DEFAULT_PARAMS });
-  const best = { i1: 0, k1: 10, i2: 3 }; // forward 10 ticks, then stop (coast/brake)
+  const best = { i1: 0, k1: 10, i2: 3 };
   pl.chosen({ me, walls: w.walls }, best);
   for (let k = 1; k <= 30; k++) {
     const c = k <= 10 ? CONTROLS[0] : CONTROLS[3];

@@ -1,14 +1,5 @@
-// Exact projectile rollout: every projectile is advanced with the simulator's
-// own swept-collision code, so multi-bounce ricochets and corners are
-// predicted without approximation. Only homing missiles are uncertain (their
-// target may change); their danger radius grows with prediction time.
 import { advanceBouncing } from '../../sim/geometry.js';
 
-// Returns array of tracks: { xs, ys (Float32Array, index k = position after k
-// ticks), lethalFrom (first tick it can kill us), end (last valid tick), r,
-// grow (extra radius per tick), owner, kind, id }.
-// Projectile paths do not depend on who is looking, so all agents share one
-// rollout per projectile per tick (a big saving with many tanks and shells).
 const cache = new WeakMap();
 const SPARE = 60;
 function rollout(world, p, ticks) {
@@ -52,26 +43,22 @@ export function predictThreats(world, selfId, ticks, projectiles = world.project
   const tracks = [];
   const teams = world.teams;
   for (const p of projectiles) {
-    if (teams && p.owner >= 0 && p.owner !== selfId && teams[p.owner] === teams[selfId]) continue; // friendly shells pass through
+    if (teams && p.owner >= 0 && p.owner !== selfId && teams[p.owner] === teams[selfId]) continue;
     const ro = rollout(world, p, ticks);
     const xs = ro.xs, ys = ro.ys, end = Math.min(ro.end, ticks);
     let lethalFrom = 0;
     const own = p.owner === selfId && !p.armed;
     if (own) {
-      // our own shell becomes dangerous once it bounced or left our hull
       lethalFrom = ticks + 1;
       const R = cfg.tankRadius + p.r + 1;
       for (let k = 1; k <= end; k++) if (k >= ro.firstBounce || Math.hypot(xs[k] - me.x, ys[k] - me.y) > R) { lethalFrom = k; break; }
     }
     if (lethalFrom > end) continue;
-    const grow = p.kind === 'missile' ? 0.25 : p.kind === 'rc' ? 0.5 : 0; // rc: steered by a player
+    const grow = p.kind === 'missile' ? 0.25 : p.kind === 'rc' ? 0.5 : 0;
     tracks.push({ xs, ys, end, lethalFrom, r: p.r, grow, owner: p.owner, kind: p.kind, id: p.id });
-    // A frag bomb that runs out of time bursts where it is: predict the
-    // shards (twice as dense, since the burst's rotation is random).
     if (p.kind === 'frag' && end < ticks && !p.detonated) burst(world, tracks, xs[end], ys[end], end, ticks, p.owner, cfg.fragShards * 2, cfg.fragShardSpeed, cfg.fragShardLife);
   }
   for (const t of world.tanks) {
-    // A charging death ray fires along the (locked) heading: lethal on that tick only.
     if (t.alive && t.chargeT > 0 && t.id !== selfId) {
       const k = Math.max(1, Math.round(t.chargeT / dt));
       if (k <= ticks) tracks.push(rayTrack(world, t, k, ticks));
@@ -99,17 +86,15 @@ function rayTrack(world, t, k, ticks) {
   if (dx > 1e-9) L = Math.min(L, (m.width - t.x) / dx); else if (dx < -1e-9) L = Math.min(L, -t.x / dx);
   if (dy > 1e-9) L = Math.min(L, (m.height - t.y) / dy); else if (dy < -1e-9) L = Math.min(L, -t.y / dy);
   const xs = new Float32Array(ticks + 1), ys = new Float32Array(ticks + 1);
-  // the planner tests the segment (k-1 → k): make it the beam itself
   xs[k - 1] = t.x + dx * 12; ys[k - 1] = t.y + dy * 12; xs[k] = t.x + dx * L; ys[k] = t.y + dy * L;
   return { xs, ys, end: k, lethalFrom: k, r: world.cfg.deathrayHalfWidth + 2, grow: 0, owner: t.id, kind: 'deathray', id: -1 };
 }
 
-// Keep only tracks that come within `radius` of (x,y) at any predicted tick.
 export function filterNear(tracks, x, y, radius) {
   const out = [];
   const r2 = radius * radius;
   for (const t of tracks) {
-    if (t.kind === 'deathray') { out.push(t); continue; } // a beam: its two points span the maze
+    if (t.kind === 'deathray') { out.push(t); continue; }
     for (let k = 0; k <= t.end; k++) {
       const dx = t.xs[k] - x, dy = t.ys[k] - y;
       if (dx * dx + dy * dy < r2) { out.push(t); break; }

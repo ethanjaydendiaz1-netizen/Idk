@@ -7,7 +7,8 @@
   "scripts": {
     "test": "node --test test/*.test.js",
     "bench": "node bench/run.js",
-    "scenarios": "node bench/scenarios.js"
+    "scenarios": "node bench/scenarios.js",
+    "build": "node scripts/build.mjs"
   },
   "license": "MIT"
 }
