@@ -30,11 +30,11 @@ export const DEFAULT_PARAMS = Object.freeze({
   wPress: 0.04, wClutter: 0.15, maxOwnNear: 3, maxClutter: 0.6,
   pressShots: true, pressAmmo: 0.6, pressMinDist: 200, pressMin: 0.6,
   foresee: 150, wHeat: 18, heatEvery: 3, heatRadius: 340, heatStep: 3, heatTau: 45,
-  stormHold: false, stormCount: 5, stormPerShell: 0.8, stormRadius: 160, stormTicks: 90, holdRadius: 150, holdEvery: 10, holdMax: 180, holdCooldown: 120,
+  stormHold: true, stormCount: 5, stormPerShell: 0.8, stormRadius: 160, stormTicks: 90, holdRadius: 150, holdEvery: 10, holdMax: 180, holdCooldown: 120,
 });
 
 export const STYLES = {
-  balanced: { adaptive: true, fireThr: [0.17, 0.25, 0.4], minAimScore: 0.08 },
+  balanced: { adaptive: true },
   flex: { comfort: 3, wClear: 0.25, safety: 0.5, wMove: 0.45 },
   attack: {
     attackBias: 2, retreatBias: -3, ambushBias: -3, powerupGain: 0.8, spaceDist: 85,
@@ -46,16 +46,17 @@ export const STYLES = {
   },
   sniper: {
     standoff: 260, minStandoff: 200, tooCloseCost: 2, attackBias: 0.3, retreatBias: 0.2,
-    wExposureAttack: 30, fireThr: [0.5, 0.6, 0.72], minAimScore: 0.25, aimMaxT: 4.5, hypTicks: 240, wAim: 90, pressureDelay: 14,
-    aimEvery: 1, keepAim: true, anticipate: 30,
+    wExposureAttack: 30, fireThr: [0.45, 0.55, 0.7], minAimScore: 0.2, aimMaxT: 4, hypTicks: 240, wAim: 90, pressureDelay: 14,
+    aimEvery: 1, keepAim: true, anticipate: 30, aimMaxT: 4.5,
   },
   trapper: {
     trapBias: 1.2, trapMaxPocket: 7, attackBias: 0.2, standoff: 120, minStandoff: 80,
     mineSpacing: 1, fireThr: [0.25, 0.35, 0.5],
   },
   ambusher: {
-    alwaysAmbush: true, smartAmbush: true, ambushBias: 1.2, wAmbushAim: 60, attackBias: -0.4, pressureDelay: 20,
+    alwaysAmbush: true, ambushBias: 1.2, wAmbushAim: 60, attackBias: -0.4, pressureDelay: 20,
     fireThr: [0.3, 0.4, 0.55], wExposureRetreat: 120,
+    smartAmbush: true,
   },
   collector: {
     powerupGain: 4, wExposurePowerup: 15, attackBias: -0.2, armedAttack: 1.2,
@@ -69,32 +70,35 @@ export const STYLES = {
   },
   hunter: {
     target: 'leader', attackBias: 0.6, retreatBias: -0.5, standoff: 140, minStandoff: 100, tooCloseCost: 1.5,
-    pressureDelay: 3, pressureRamp: 10, fireThr: [0.22, 0.32, 0.5], wHeat: 12, searchMemory: 14,
+    pressureDelay: 3, pressureRamp: 10, fireThr: [0.22, 0.32, 0.5], wHeat: 12,
+    searchMemory: 14,
   },
   vulture: {
     target: 'weak', attackBias: 0.2, ambushBias: 0.3, standoff: 170, wExposureAttack: 30,
-    fireThr: [0.28, 0.38, 0.52], pressureDelay: 12, strike: true,
+    fireThr: [0.3, 0.4, 0.55], pressureDelay: 12,
+    strike: true,
   },
   flexer: {
-    wHeat: -75, comfort: 3, wClear: 0.1, safety: 0.5, stormHold: false, wMove: 0.02, wOpen: 5, wSpace: 30, spaceDist: 70,
-    noLighten: true, horizon: 60, tail: 30, k1: [3, 8, 16, 28, 45], k2: [6, 14, 26], beam: 8, maxTracks: 120, emergencySamples: 300,
-    longTicks: 200, longBeam: 16, deepBeam: 100, escapeTop: 8,
-    wExposureAttack: 6, attackBias: 0.4, retreatBias: -1, pressureDelay: 4, flexOnlyImpossible: true, flexRetreatHeat: 45,
+    wHeat: -26, comfort: 5, wClear: 0.15, safety: 0.9, stormHold: false, wMove: 0.02, wOpen: 5,
+    escapeTop: 8, wExposureAttack: 6, attackBias: 0.4, retreatBias: -1, pressureDelay: 4,
+    noLighten: true, horizon: 60, tail: 30, k1: [3, 8, 16, 28, 45], k2: [6, 14, 26], beam: 8, maxTracks: 120, emergencySamples: 300, longTicks: 200, longBeam: 16, deepBeam: 100,
   },
   ghost: {
     wExposureAttack: 70, wExposureRetreat: 150, trickBonus: 0.25, wMove: 0.04, comfort: 13, wClear: 0.8,
     wHeat: 30, standoff: 190, fireThr: [0.3, 0.42, 0.6], minAimScore: 0.14, pressShots: false,
   },
   defense: {
-    attackBias: 0.3, retreatBias: 0.2, ambushBias: 0.4, strike: true, stormHold: true,
-    standoff: 180, retreatDist: 280, wExposureAttack: 35, wExposureRetreat: 100,
-    pressureDelay: 6, fireThr: [0.26, 0.36, 0.52],
-    comfort: 14, wClear: 0.9, wOpen: 40, maxOwnNear: 2,
-    tail: 45, wEscape: 2500, escapeTop: 10, stormCount: 3, wHeat: 45, foresee: 180, longTicks: 200, longBeam: 14, deepBeam: 80,
+    attackBias: -0.6, retreatBias: 0.7, ambushBias: 0.6,
+    standoff: 230, retreatDist: 320, wExposureAttack: 60, wExposureRetreat: 110,
+    pressureDelay: 1e9, fireThr: [0.4, 0.55, 0.7],
+    comfort: 14, wClear: 0.9, safety: 2, wOpen: 40,
+    tail: 45, wEscape: 2500, escapeTop: 10, escapeTicks: 20, stormCount: 4, wHeat: 45, foresee: 180,
     wPocket: 220, wDeadEnd: 120, pocketAlways: true, trapMaxPocket: 6, trapBias: 0.3,
     powerupValues: { shield: 1.2, laser: 0.9, deathray: 0.7, double: 0.7, shotgun: 0.6, gatling: 0.6, homing: 0.5, frag: 0.4, rc: 0.2, mine: 0.6 },
+    longTicks: 200, longBeam: 14, deepBeam: 80,
   },
 };
+
 
 const navCache = new WeakMap();
 const REPOS = [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1]];

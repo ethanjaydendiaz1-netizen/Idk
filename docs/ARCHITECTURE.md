@@ -240,9 +240,8 @@ committed plan. This rules out contradictory commands.
 
   It also did not spend more time in thick fire. The heat cap is now a planner parameter (default 2.5).
 - **Unrestricted bots.**
-  - Storm-hold (waiting in place for a storm to pass) is now off by default. Only Full Defence keeps it, as its trait.
+  - Storm-hold stays on (the default); turning it off was reverted.
   - Every bot keeps at least 85 px from its target (`minStandoff`, `tooCloseCost` 1.5) unless its personality sets its own distance.
-  - Deaths per minute over six bots, Insane: plain 7.0 vs 8.5 with storm-hold; Frenzy 11.2 vs 10.1 (within noise).
 - **Rookie** idle limit is 45 ticks (was 90), so the stand-still fix applies there too.
 - **Chaos roulette.**
   - Runs every round, including round 1.
@@ -253,3 +252,17 @@ committed plan. This rules out contradictory commands.
   - New procedural generator: random algorithm (recursive backtracker, binary tree, recursive division, sparse, Prim's), random loop density, optional dead-end removal, rooms, ring and mirror.
   - "Truly random maze every round" uses the procedural generator. "Random map type every round" keeps the old behaviour.
   - Every type was connected on 200 seeds.
+
+## Round 11 notes: original personalities plus later knowledge
+
+- **Personalities.** Every block is back to the version where Flexer was first added (commit d5765c5).
+- **Kept from later rounds (knowledge only):**
+  - Sniper lead aiming (aimEvery 1, keepAim, anticipate 30, aimMaxT 4.5).
+  - Vulture strike timing.
+  - Ambusher smart spots.
+  - Hunter search memory.
+  - Balanced adaptivity.
+  - Deeper dodge search for Flexer (horizon, k1/k2, maxTracks 120, emergencySamples 300, long and deep beams) and for Defence (long and deep beams).
+- **Not kept:** Flexer's storm limits (flexMax, flexRetreat, dare) and its stronger heat pull. The original wHeat −26, comfort 5 and safety 0.9 are back.
+- **Shared defaults.** Planner and defaults stay at their latest values, storm-hold on.
+- **Flexer (Insane, 12 seeds):** 1.05 deaths/min plain, 0.47 in Frenzy. Storm survival at K=16: 36/50.
