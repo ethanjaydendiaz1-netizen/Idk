@@ -79,8 +79,8 @@ export const STYLES = {
   flexer: {
     wHeat: -75, comfort: 6, wClear: 0.3, safety: 1, stormHold: false, wMove: 0.02, wOpen: 5, wSpace: 30, spaceDist: 70,
     noLighten: true, horizon: 60, tail: 30, k1: [3, 8, 16, 28, 45], k2: [6, 14, 26], beam: 8, maxTracks: 120, emergencySamples: 300,
-    longTicks: 200, longBeam: 16, deepBeam: 100, escapeTop: 12, emergencySamples: 450, beam: 10, activity: 0, muzzle: 350, muzzleRange: 260, muzzleTicks: 40,
-    wExposureAttack: 6, attackBias: 0.4, retreatBias: -1, pressureDelay: 4, flexMax: 8, flexCalm: 0, flexRetreat: 12, flexRetreatHeat: 45, dareChance: 0,
+    longTicks: 200, longBeam: 16, deepBeam: 100, escapeTop: 12, emergencySamples: 450, beam: 10, activity: 0, wReverse: 0, muzzle: 0, muzzleRange: 260, muzzleTicks: 40, maxIdle: 45, legacyIdle: true,
+    wExposureAttack: 6, attackBias: 0.4, retreatBias: -1, pressureDelay: 4, flexMax: 8, flexCalm: 0, flexRetreat: 12, flexRetreatHeat: 45, dareChance: 0.25,
   },
   ghost: {
     wExposureAttack: 70, wExposureRetreat: 150, trickBonus: 0.25, wMove: 0.04, comfort: 13, wClear: 0.8,
@@ -229,7 +229,7 @@ export class Agent {
     const mvd = this.lastPos ? Math.hypot(me.x - this.lastPos.x, me.y - this.lastPos.y) : 1;
     this.lastPos = { x: me.x, y: me.y };
     this.idle = mvd < 0.2 ? (this.idle || 0) + 1 : 0;
-    if (this.idle > P.maxIdle && !this.timing && !(P.alwaysAmbush && this.idle < 3 * P.maxIdle) && !(this.aim && this.aim.score >= 0.3 && this.idle < 2 * P.maxIdle)) {
+    if (this.idle > P.maxIdle && !this.timing && (P.legacyIdle ? !P.alwaysAmbush && !(this.aim && this.aim.score >= 0.3) : !(P.alwaysAmbush && this.idle < 3 * P.maxIdle) && !(this.aim && this.aim.score >= 0.3 && this.idle < 2 * P.maxIdle))) {
       this.nudge = this.reposition(world, me, opp, goal, zone ? { x: zone.x, y: zone.y, r: zoneSafe } : null);
       this.idle = 0;
     }
@@ -313,7 +313,7 @@ export class Agent {
       me, tracks: ptracks, walls: localWalls, nav: this.nav, rng: this.rng,
       goal, wGoal: holding ? P.wGoal * 0.3 : P.wGoal,
       aim: aimHeading, wAim, exposure,
-      wMoveScale: holding && this.idle < P.activityRamp ? 3 : 1,
+      wMoveScale: holding && (P.legacyIdle || this.idle < P.activityRamp) ? 3 : 1,
       revPen: P.wReverse, lastDrive: me.lastDrive || 0,
       moveBonus: (storm >= P.activityStorm ? P.activityDanger : 1) * P.activity * (P.activityBase + (1 - P.activityBase) * Math.min(1, this.idle / P.activityRamp)) * (cfg.fireCooldown <= 0.06 && cfg.maxBullets >= 20 ? P.activityFast : 1),
       frozenTicks: Math.ceil(me.frozenT / dt),
