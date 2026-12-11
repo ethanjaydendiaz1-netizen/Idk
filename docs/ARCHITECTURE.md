@@ -216,3 +216,15 @@ committed plan. This rules out contradictory commands.
   |---|---|---|
   | Plain | 31% → 27% | 30 → 23 |
   | Frenzy | 25% → 20% | 23 → 9 |
+
+## Round 9 notes: old personalities, daring Flexer
+
+- **Agent reset.** `index.js` and `tactics.js` are back to the Round 5 versions, so every personality plays as it did in Round 5.
+- **Kept on top of Round 5:**
+  - The stand-still fix from Round 8.
+  - Laser charge timing for the 0.3 s charged laser.
+  - Flexer `flexOnlyImpossible`: it always seeks the action (wHeat −75, no damping in big storms) and only switches to fleeing heat when the planner's last plan had no collision-free path.
+- **Results:**
+  - Flexer storm survival at K=16: 35/50 (unchanged).
+  - Flexer at Insane: 0.95 deaths/min (8 seeds).
+  - Stalls over 1 s with all 8 personalities: 10 in 2 × 2 min, down from 30.

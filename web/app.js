@@ -54,16 +54,16 @@ function setTab(tab) {
 const MODES = {
   balanced: ['Balanced', 'adapts to you: ambushes chasers, pushes campers, and takes sharp shots'],
   attack: ['All-out attack', 'non-stop pressure from just outside ramming range; fires on thin chances'],
-  defense: ['Full defence', 'shell barrier: keeps a rotating wall of shells down every corridor you could come through, fires back the moment it is shot at'],
-  sniper: ['Sniper', 'perfect aim and perfect retreat: leads where you are going, then slips back into cover after every shot'],
-  trapper: ['Trapper', 'moves in close, corners tanks in dead ends and floods the pocket with shells'],
+  defense: ['Full defence', 'impenetrable: plans deepest, never over-commits shells, waits out every storm'],
+  sniper: ['Sniper', 'perfect aim and anticipation: re-aims every frame and leads where you are going'],
+  trapper: ['Trapper', 'corners tanks in dead ends and covers the exit; lays mines'],
   ambusher: ['Ambusher', 'perfect positioning: picks a hidden spot that sees your route, pre-aimed'],
   collector: ['Collector', 'ranks power-ups by strength and safety, skips risky boxes, then attacks while armed'],
   trickster: ['Trickster', 'hunts multi-bounce trick shots and flashy close dodges'],
   hunter: ['Hunter', 'goes after the leader and remembers where you hid for 14 s'],
-  vulture: ['Vulture', 'perfect timing: waits in cover near the fight and strikes when you are out of shells, turned away or busy'],
+  vulture: ['Vulture', 'perfect timing: strikes when you are out of shells, turned away or busy'],
   ghost: ['Ghost', 'never stays in a line of fire; bank shots from cover'],
-  flexer: ['Flexer', 'perfect dodging: dives into crossfire and weaves through it; backs out of a truly huge storm'],
+  flexer: ['Flexer', 'no limits: dives into every storm and weaves through it, only backs out when there is no way through'],
 };
 const DIFF_NOTES = {
   rookie: 'Slow to react, aims loosely. Good for learning.',
