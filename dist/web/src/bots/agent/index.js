@@ -30,8 +30,8 @@ export const DEFAULT_PARAMS = Object.freeze({
   rcMaxCells: 6, mineSpacing: 2, wBlastDanger: 400,
   // storm hold: when many projectiles will sweep our area, stop advancing and
   // wait in the quietest reachable spot until a gap opens
-  reactTicks: 0, maxTracks: 20,
-  stormHold: true, stormCount: 5, stormRadius: 160, stormTicks: 90, holdRadius: 150, holdEvery: 6,
+  reactTicks: 0, maxTracks: 28, calmSkip: true,
+  stormHold: true, stormCount: 5, stormRadius: 160, stormTicks: 90, holdRadius: 150, holdEvery: 10,
 });
 
 // Optional "flex" style: lets bullets pass much closer and moves less, for
@@ -46,6 +46,7 @@ export const STYLES = {
     attackBias: 2, retreatBias: -3, ambushBias: -3, powerupGain: 0.8,
     // keeps a firing range (not ramming): close enough to pressure, far
     // enough to have time to dodge the return fire and to bank shots
+    armedAttack: 0.6, wDeadEnd: 0,
     standoff: 115, minStandoff: 90, tooCloseCost: 2, wGoal: 2, wExposureAttack: 4, wPocket: 0, wMove: 0.05,
     pressureDelay: 0, pressureRamp: 1,
     fireThr: [0.15, 0.22, 0.35], doubleThr: 0.15, shotgunThr: 0.35, gatlingThr: 0.12, fragThr: 0.25, deathrayThr: 0.45, minAimScore: 0.08,
@@ -70,8 +71,15 @@ export const STYLES = {
     fireThr: [0.3, 0.4, 0.55], wExposureRetreat: 120,
   },
   // Collector: power-ups first (and races for them), fights with the weapons.
+  // Power ranking (strongest/safest first): laser, shield, death ray,
+  // double, gatling, shotgun, frag, homing, mine, RC (locks the tank in
+  // place). The shield rises in value while the opponent is armed; boxes on
+  // exposed routes or inside dead ends are skipped; armed, it goes to work.
   collector: {
-    powerupGain: 4, wExposurePowerup: 15, attackBias: -0.2,
+    powerupGain: 4, wExposurePowerup: 15, attackBias: -0.2, armedAttack: 1.2,
+    powerupValues: { laser: 1.0, shield: 0.95, deathray: 0.9, double: 0.8, gatling: 0.75, shotgun: 0.7, frag: 0.55, homing: 0.45, mine: 0.4, rc: 0.35 },
+    shieldUrgency: 1.4, boxCaution: 0.85, boxPocketMul: 0.45,
+    gatlingThr: 0.15, doubleThr: 0.15, shotgunThr: 0.3,
   },
   // Trickster: prefers multi-bounce bank shots and close, flashy dodges —
   // made for highlight reels; still never takes a hit it can avoid.
@@ -85,7 +93,11 @@ export const STYLES = {
     attackBias: -0.6, retreatBias: 0.7, ambushBias: 0.6,
     standoff: 230, retreatDist: 320, wExposureAttack: 60, wExposureRetreat: 110,
     pressureDelay: 1e9, fireThr: [0.4, 0.55, 0.7],
-    comfort: 14, wClear: 0.9, safety: 2, wOpen: 25,
+    comfort: 14, wClear: 0.9, safety: 2, wOpen: 40,
+    // never let itself be cornered: dead ends and pockets are heavily
+    // penalised everywhere, and the retreat runs to junctions it reaches first
+    wPocket: 220, wDeadEnd: 120, pocketAlways: true, trapMaxPocket: 6, trapBias: 0.3,
+    powerupValues: { shield: 1.2, laser: 0.9, deathray: 0.7, double: 0.7, shotgun: 0.6, gatling: 0.6, homing: 0.5, frag: 0.4, rc: 0.2, mine: 0.6 },
   },
 };
 
@@ -111,9 +123,23 @@ export class Agent {
     if (!nav) { nav = new NavGrid(world.maze, world.cfg); navCache.set(world.maze, nav); }
     this.nav = nav;
     this.planner = new Planner(world.cfg, this.P);
+    this.planner.K1 = this.P.k1;
     this.tactics = new Tactics(this.P);
     this.opp = new OpponentModel();
     this.aim = null;
+  }
+
+  // Adaptive quality: when the host cannot keep up (many tanks, slow
+  // machine), plan with fewer timings and search aim less often. Dodging
+  // still re-plans every tick against every nearby projectile.
+  setQuality(level) {
+    if (level === this.quality) return;
+    this.quality = level;
+    if (!this.baseQ) this.baseQ = { k1: this.P.k1, aimEvery: this.P.aimEvery, beam: this.P.beam, emergencySamples: this.P.emergencySamples, hypTicks: this.P.hypTicks, maxTracks: this.P.maxTracks };
+    const b = this.baseQ;
+    const q = level >= 1 ? { k1: b.k1.filter((_, i) => i % 2 === 0 || i === b.k1.length - 1), aimEvery: b.aimEvery + 3 * level, beam: Math.max(2, b.beam - 2), emergencySamples: Math.round(b.emergencySamples / 2), hypTicks: Math.min(b.hypTicks, 120), maxTracks: Math.min(b.maxTracks, 20) } : b;
+    Object.assign(this.P, q);
+    if (this.planner) this.planner.K1 = this.P.k1;
   }
 
   act(world) {
@@ -144,7 +170,7 @@ export class Agent {
 
     // --- Tactics -------------------------------------------------------
     if (world.events.some((e) => e.type === 'fire' || e.type === 'kill') || world.tick === 0) this.tactics.noteAction(world.time);
-    if (world.tick % P.tacticsEvery === 0 || !this.tactics.goal) {
+    if ((world.tick + this.id) % P.tacticsEvery === 0 || !this.tactics.goal) {
       const profile = opp ? { ...this.opp.dominant(opp.id), approach: this.opp.profile.get(opp.id)?.approach ?? 0 } : null;
       this.tactics.update(world, me, opp, this.nav, ammo, oppAmmo, profile);
     }
@@ -164,7 +190,7 @@ export class Agent {
     const selfPath = this.planner.path || { xs: [me.x], ys: [me.y], n: 0 };
     const covered = hyps ? this.coverage(world, hyps) : null;
     const shotCtx = { walls: world.walls, cfg, hyps: hyps || [], hypTicks: P.hypTicks, self: selfPath, maxT: P.aimMaxT, covered, bounds: { w: world.maze.width, h: world.maze.height } };
-    if (opp && spec.type !== 'shield' && (world.tick % P.aimEvery === 0 || !this.aim)) this.aim = this.searchAim(world, me, opp, spec, shotCtx);
+    if (opp && spec.type !== 'shield' && ((world.tick + 2 * this.id) % P.aimEvery === 0 || !this.aim)) this.aim = this.searchAim(world, me, opp, spec, shotCtx);
 
     let aimHeading = null, wAim = 0;
     if (opp && this.aim && this.aim.score >= P.minAimScore) { aimHeading = this.aim.ang; wAim = P.wAim * (0.5 + this.aim.score); }
@@ -173,16 +199,19 @@ export class Agent {
     // --- Motion plan ---------------------------------------------------
     const exposure = opp && oppAmmo > 0 && me.shieldT < 1 ? { x: opp.x, y: opp.y, w: this.tactics.wExposure ?? P.wExposureAttack } : null;
     const holding = this.aim && this.aim.score >= 0.3;
-    const plan = this.planner.plan({
+    // Calm (nothing incoming, no mines): re-plan every other tick only.
+    const calm = !tracks.length && !world.mines.length && me.frozenT <= 0 && this.planner.last && this.planner.last.cost < C_COLL;
+    const plan = calm && P.calmSkip && (world.tick + this.id) % 2 === 1 && this.planner.lastTick === world.tick - 1 ? this.planner.follow() : this.planner.plan({
       me, tracks, walls: localWalls, nav: this.nav, rng: this.rng,
       goal, wGoal: holding ? P.wGoal * 0.3 : P.wGoal,
       aim: aimHeading, wAim, exposure,
       wMoveScale: holding ? 3 : 1,
       frozenTicks: Math.ceil(me.frozenT / dt),
-      pocket: opp && oppAmmo > 1 ? this.pocketCost(world) : null,
+      pocket: opp && (oppAmmo > 1 || P.pocketAlways) ? this.pocketCost(world) : null,
       danger: this.weaponDanger(world, opp),
       hazards: world.mines.length ? world.mines.map((m) => ({ x: m.x, y: m.y, r: cfg.tankRadius + cfg.mineRadius + 3 })) : null,
     });
+    this.planner.lastTick = world.tick;
     const ctrl = plan.tail && plan.k1 < 1 ? CONTROLS[plan.tail[0]] : CONTROLS[plan.i1];
     const out = { drive: ctrl[0], turn: ctrl[1], fire: false };
 
@@ -347,8 +376,9 @@ export class Agent {
   // opponent can shoot: preserves escape routes.
   pocketCost(world) {
     const info = MazeInfo.of(world.maze), m = world.maze, w = this.P.wPocket;
-    if (this.tactics.mode === 'powerup') return null;
-    return (x, y) => w * info.trapValue(m.cellOf(x, y));
+    if (this.tactics.mode === 'powerup' || !w) return null;
+    const wd = this.P.wDeadEnd || 0;
+    return (x, y) => { const c = m.cellOf(x, y); return w * info.trapValue(c) + (wd && info.degree[c] === 1 ? wd : 0); };
   }
 
   pickOpponent(world, me) {

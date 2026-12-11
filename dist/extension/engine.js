@@ -68,6 +68,8 @@ export class Match {
       this.bots.push(this.diff.brain === 'legacy' ? new LegacyBot(i, { seed: s }) : new Agent(i, params, s));
     }
     this.queues = this.bots.map(() => []);
+    this.over = 0; this.under = 0;
+    if (this.quality) for (const b of this.bots) if (b && b.setQuality) b.setQuality(this.quality);
     this.near = new Array(this.n).fill(0);
     this.holding = new Array(this.n).fill(false);
     this.banner = null; this.bannerT = 0;
@@ -90,6 +92,7 @@ export class Match {
     const w = this.world;
     if (this.banner) { if (--this.bannerT <= 0) this.newRound(); return; }
     const acts = [];
+    const t0 = performance.now();
     for (let i = 0; i < this.n; i++) {
       if (i === 0 && !this.watch) { acts.push(input || {}); continue; }
       if (!w.tanks[i].alive) { acts.push({}); continue; }
@@ -101,6 +104,7 @@ export class Match {
       const delay = this.diff.brain === 'legacy' ? this.diff.delay : 0;
       acts.push(q.length > delay ? q.shift() : {});
     }
+    this.adapt(performance.now() - t0);
     w.step(acts);
     this.events(w);
     if (w.over) {
@@ -109,6 +113,18 @@ export class Match {
       this.banner = win === null || win === undefined ? (w.endReason === 'timeout' ? 'Time up: draw' : 'Everyone down: draw') : win === 0 && !this.watch ? 'You win the round' : `${this.name(win)} wins the round`;
       this.bannerT = BANNER_TICKS;
     }
+  }
+
+  // Keep the AIs inside the frame budget: average thinking time per tick
+  // drives a quality level (0 full, 1 lighter, 2 lightest) with hysteresis.
+  adapt(ms) {
+    this.ema = this.ema === undefined ? ms : this.ema * 0.95 + ms * 0.05;
+    let q = this.quality || 0;
+    if (this.ema > 11 && q < 2 && ++this.over > 60) { q++; this.over = 0; }
+    else if (this.ema < 4.5 && q > 0 && ++this.under > 300) { q--; this.under = 0; }
+    if (this.ema <= 11) this.over = 0;
+    if (this.ema >= 4.5) this.under = 0;
+    if (q !== (this.quality || 0)) { this.quality = q; for (const b of this.bots) if (b && b.setQuality) b.setQuality(q); }
   }
 
   name(i) {

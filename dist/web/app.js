@@ -40,12 +40,12 @@ function setMode(watch) {
 // Fighting style per computer tank (remembered per seat).
 const MODES = {
   balanced: ['Balanced', 'reads the fight and switches between attack, ambush, trap and retreat'],
-  attack: ['All-out attack', 'always hunting at close firing range, fires on thin chances'],
-  defense: ['Full defence', 'keeps away and in cover, fires only near-certain shots'],
+  attack: ['All-out attack', 'non-stop pressure from just outside ramming range; fires on thin chances'],
+  defense: ['Full defence', 'keeps away and in cover, never lets itself be cornered, fires only near-certain shots'],
   sniper: ['Sniper', 'long range, long bank shots, only high-quality shots'],
   trapper: ['Trapper', 'corners tanks in dead ends and covers the exit; lays mines'],
   ambusher: ['Ambusher', 'waits hidden, pre-aimed where you will appear'],
-  collector: ['Collector', 'goes for every power-up and wins with weapons'],
+  collector: ['Collector', 'ranks power-ups by strength and safety, skips risky boxes, then attacks while armed'],
   trickster: ['Trickster', 'hunts multi-bounce trick shots and flashy close dodges'],
 };
 let styles = [];

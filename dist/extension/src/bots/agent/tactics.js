@@ -41,6 +41,7 @@ export class Tactics {
 
       // attack
       let att = 1.0 + 0.6 * pressure + (P.attackBias || 0);
+      if (me.weapon && me.weapon.type !== 'shield' && me.weapon.type !== 'mine') att += P.armedAttack || 0;
       if (oppAmmo === 0) att += 0.5;
       if (ammo === 0) att -= 0.8;
       if (me.shieldT > 1) att += 0.8;
@@ -69,7 +70,9 @@ export class Tactics {
 
       // retreat
       const ret = 0.3 + (ammo === 0 && oppAmmo > 0 ? 1.0 : 0) + (oppShielded ? 1.6 : 0) + (deadly ? 0.6 : 0) + (P.retreatBias || 0);
-      opts.push({ key: 'retreat', u: ret, src: [{ x: opp.x, y: opp.y }], cost: (d) => Math.max(0, P.retreatDist - d), wExp: P.wExposureRetreat });
+      const safe = this.escapeCells(m, info, D, myCell, oppCell);
+      if (safe.length) opts.push({ key: 'retreat', u: ret, src: safe, cost: (d) => d, wExp: P.wExposureRetreat });
+      else opts.push({ key: 'retreat', u: ret, src: [{ x: opp.x, y: opp.y }], cost: (d) => Math.max(0, P.retreatDist - d), wExp: P.wExposureRetreat });
     }
 
     // power-ups: value × safety / distance, losing races is not worth it
@@ -78,10 +81,10 @@ export class Tactics {
         const bc = m.cellOf(b.x, b.y);
         const myD = D[myCell][bc];
         const opD = opp ? D[m.cellOf(opp.x, opp.y)][bc] : 99;
-        let u = P.powerupGain * (POWERUP_VALUE[b.type] ?? 0.5) / (1 + myD / 2.5);
+        let u = P.powerupGain * this.boxValue(b.type, opp, oppAmmo) / (1 + myD / 2.5);
         if (opD < myD * 0.8) u *= 0.35;                 // we would lose the race
-        if (opp && oppAmmo > 0) u *= 1 - 0.6 * this.routeExposure(world, myCell, bc, opp);
-        if (info.pocketSize[bc] && opp && oppAmmo > 1) u *= 0.7; // box inside a dead end
+        if (opp && oppAmmo > 0) u *= 1 - (P.boxCaution ?? 0.6) * this.routeExposure(world, myCell, bc, opp);
+        if (info.pocketSize[bc] && opp && oppAmmo > 1) u *= P.boxPocketMul ?? 0.7; // box inside a dead end
         opts.push({ key: 'box' + b.id, u, src: [{ x: b.x, y: b.y }], cost: (d) => d, wExp: P.wExposurePowerup, mode: 'powerup' });
       }
     }
@@ -98,6 +101,31 @@ export class Tactics {
     // Fields are rebuilt each update because the targets move.
     if (!(best.ambush && this.goal && this.goal.key === 'ambush')) this.goal = { key: best.key, field: nav.field(best.src), cost: best.cost };
     this.wExposure = best.wExp;
+  }
+
+  // Where to fall back to: junctions (3+ exits) outside every dead-end
+  // pocket that we reach before the opponent can. Farther from the opponent
+  // is better, but a junction always leaves a way out, so the agent backs
+  // off without ever retreating into a corner.
+  escapeCells(m, info, D, myCell, oppCell) {
+    const P = this.P, want = P.retreatDist / m.cell, out = [];
+    for (let c = 0; c < m.cols * m.rows; c++) {
+      if (info.pocketSize[c] || info.degree[c] < 3) continue;
+      const dm = D[myCell][c], dop = D[oppCell][c];
+      if (dop < 2 || dm >= dop) continue;
+      const p = m.center(c);
+      out.push({ x: p.x, y: p.y, c: m.cell * (1.5 * Math.max(0, want - dop) + 0.4 * dm) });
+    }
+    return out;
+  }
+
+  // Worth of a power-up for us right now. A style may bring its own table;
+  // a shield is worth more while the opponent is armed and dangerous.
+  boxValue(type, opp, oppAmmo) {
+    const P = this.P, V = P.powerupValues || POWERUP_VALUE;
+    let v = V[type] ?? 0.5;
+    if (type === 'shield' && opp && (opp.weapon || oppAmmo >= 3)) v *= P.shieldUrgency ?? 1;
+    return v;
   }
 
   // Fraction of the maze route to a cell that the opponent can see.
