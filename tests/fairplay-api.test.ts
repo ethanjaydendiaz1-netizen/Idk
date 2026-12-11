@@ -101,4 +101,48 @@ describe('fair play', () => {
     expect(acc.items[0].accuracy).toBeGreaterThanOrEqual(0);
     expect(acc.items[0]).not.toHaveProperty('matches');
   }, 240_000);
+
+  it('players report an opponent after the game; reviewers see the game move by move', async () => {
+    const keyWith = async (points: number) => {
+      const key = newRewardKey();
+      await call('/rewards/me', {}, key);
+      const acct = sql(dir, 'SELECT id FROM reward_accounts ORDER BY created_at DESC, rowid DESC LIMIT 1')[0].results[0].id;
+      sql(dir, `INSERT INTO reward_ledger(account_id,kind,points,ref,at) VALUES('${acct}','patch_passed',${points},'grant-${acct}',0)`);
+      return { key, acct: acct as string };
+    };
+    const dan = await keyWith(200), eve = await keyWith(200);
+    const g = (await call('/play/games', { variant: 'standard', color: 'white', stake: 10, rewardKey: dan.key, name: 'Dan' })).body;
+    const j = (await call(`/play/games/${g.id}/join`, { rewardKey: eve.key, name: 'Eve' })).body;
+    const line = RUY.slice(0, 12);
+    for (let i = 0; i < line.length; i++) {
+      const black = i % 2 === 1;
+      const r = await call(`/play/games/${g.id}/move`, { uci: line[i], ply: i, client: black ? { blurMs: 4000, tamper: 2 } : { blurMs: 0 } }, black ? j.token : g.token);
+      expect(r.status, JSON.stringify(r.body)).toBe(200);
+    }
+    expect((await call(`/play/games/${g.id}/report`, { reason: 'Too strong' }, g.token)).status).toBe(409); // not over yet
+    expect((await call(`/play/games/${g.id}/move`, { uci: 'a2a3', ply: 12, client: { tamper: 99 } }, g.token)).status).toBe(422); // bounded
+    await call(`/play/games/${g.id}/resign`, {}, g.token);
+    expect((await call(`/play/games/${g.id}/report`, { reason: 'x' }, g.token)).status).toBe(422);
+    const rep = await call(`/play/games/${g.id}/report`, { reason: 'Perfect moves after leaving the tab' }, g.token);
+    expect(rep.status, JSON.stringify(rep.body)).toBe(201);
+    expect((await call(`/play/games/${g.id}/report`, { reason: 'again please' }, g.token)).body.error.code).toBe('already_reported');
+    expect((await call(`/play/games/${g.id}/report`, { reason: 'no token' })).body.error.code).toBe('not_a_player');
+
+    const login = await fetch(`${srv.url}/api/admin/session`, { method: 'POST', headers: { 'content-type': 'application/json', origin: srv.url }, body: JSON.stringify({ secret: SECRET }) });
+    const cookie = (login.headers.get('set-cookie') ?? '').split(';')[0]!;
+    // The reported game is analysed first.
+    expect((await call('/admin/fairplay/pending', undefined, undefined, cookie)).body.items[0].id).toBe(g.id);
+    const q = (await call('/admin/fairplay', undefined, undefined, cookie)).body;
+    const kase = q.items.find((i: any) => i.account === eve.acct);
+    expect(kase).toMatchObject({ flagged: 1, status: 'watch' }); // one report alone does not open a case
+    expect(kase.reasons.join(' ')).toMatch(/Reported by opponents in 1 game/);
+    const gd = (await call(`/admin/fairplay/games/${g.id}`, undefined, undefined, cookie)).body;
+    expect(gd.moves).toHaveLength(12);
+    expect(gd.moves[1]).toMatchObject({ side: 'black', uci: 'e7e5', signal: { blurMs: 4000, tamper: 2 } });
+    expect(gd.moves[1].suspicious).toContain('modified page');
+    expect(gd.moves[0].ms).toBeGreaterThanOrEqual(0);
+    expect(gd.flags).toEqual([expect.objectContaining({ seat: 'white', reason: 'Perfect moves after leaving the tab' })]);
+    expect(gd.sameNetwork).toBe(true);
+    expect((await call(`/admin/fairplay/games/${g.id}`)).status).toBe(401);
+  }, 120_000);
 });

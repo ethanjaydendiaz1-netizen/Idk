@@ -38,16 +38,24 @@ export const FAIRPLAY = {
   /** Baseline: the band of ratings used, and how many moves of prior the baseline rates are shrunk towards the defaults. */
   band: 200, priorMoves: 200, minBandMoves: 500, minBandGames: 10,
   /** Defaults until the site has its own data. Not measured on this site: placeholders, named as such in every assessment. */
-  defaults: { match: 0.45, hard: 0.3, acpl: 45, acplSd: 25, cv: 0.9, cvSd: 0.35, corr: 0.3, corrSd: 0.3 },
+  defaults: { match: 0.45, hard: 0.3, acpl: 45, acplSd: 25, cv: 0.9, cvSd: 0.35, corr: 0.3, corrSd: 0.3, perfect: 0.03, instant: 0.05 },
   /** Weights of the combined score (root of the weighted sum of squared positive z-scores). */
-  weights: { match: 1, hard: 1, acpl: 0.6, cv: 0.4, corr: 0.4, blur: 0.5 } as Record<string, number>,
+  weights: { match: 1, hard: 1, acpl: 0.6, cv: 0.4, corr: 0.4, blur: 0.5, streak: 0.6, perfect: 0.5, instant: 0.6, jump: 0.5 } as Record<string, number>,
+  /** A near-perfect game: at least this many analysed moves at this accuracy or better. */
+  perfectMoves: 20, perfectAccuracy: 97,
+  /** A hard position answered with the engine's move within this many milliseconds of server time. */
+  instantMs: 1500,
+  /** Sudden improvement: the newest games compared with the older ones, when there are this many of each. */
+  jumpRecent: 10,
+  /** Prior weight (games, moves) shrinking the near-perfect and instant rates toward their defaults. */
+  priorGames: 30,
 } as const;
 
 /** The engine's view of one position: best move and score for the side to move, at full depth and from a short search. */
 export interface PlyEval { best: string | null; cp: number; shallowBest: string | null; shallowCp: number; legal: number }
 /** What the player's page reported about one of their moves. All optional; a move with none is recorded as "none sent". */
-export interface MoveSignal { blurMs?: number; blurs?: number; foreign?: number; untrusted?: boolean; automation?: boolean; engineTab?: boolean }
-export interface SideFlags { untrusted: number; automation: number; engineTab: number; foreign: number; noClient: number }
+export interface MoveSignal { blurMs?: number; blurs?: number; foreign?: number; untrusted?: boolean; automation?: boolean; engineTab?: boolean; tamper?: number }
+export interface SideFlags { untrusted: number; automation: number; engineTab: number; foreign: number; noClient: number; tamper?: number }
 export interface SideReport {
   moves: number; analysed: number; matches: number; hard: number; hardMatches: number; cplSum: number; accuracy: number | null;
   timeCv: number | null; timeCorr: number | null; blurred: number; blurredMatches: number; flags: SideFlags;
@@ -108,6 +116,7 @@ export function sideReport(moves: string[], evals: PlyEval[], times: (number | n
       if (sig.automation) r.flags.automation++;
       if (sig.engineTab) r.flags.engineTab++;
       if (sig.foreign) r.flags.foreign += sig.foreign;
+      if (sig.tamper) r.flags.tamper = (r.flags.tamper ?? 0) + 1;
     }
     const e = evals[i]!, after = evals[i + 1]!;
     const before = cap(e.cp), now = cap(-after.cp); // the next position is scored for the opponent
@@ -133,8 +142,34 @@ export function sideReport(moves: string[], evals: PlyEval[], times: (number | n
 export interface ReportRow {
   rating: number; analysed: number; matches: number; hard: number; hardMatches: number; cplSum: number;
   timeCv: number | null; timeCorr: number | null; blurred: number; blurredMatches: number; flags: Partial<SideFlags>;
+  /** Optional: the game's accuracy and per-move list, for streaks, near-perfect games and instant answers. */
+  accuracy?: number | null; perMove?: SideReport['perMove'];
 }
-export interface Baseline { match: number; hard: number; acpl: number; acplSd: number; cv: number; cvSd: number; corr: number; corrSd: number; moves: number; games: number; defaults: string[] }
+export interface Baseline { match: number; hard: number; acpl: number; acplSd: number; cv: number; cvSd: number; corr: number; corrSd: number; perfect: number; instant: number; moves: number; games: number; defaults: string[] }
+
+/** Per-report figures derived from the per-move list: longest run of engine moves, and fast engine answers on hard positions. */
+export function derived(r: ReportRow) {
+  let streak = 0, run = 0, hardTimed = 0, instant = 0;
+  for (const [, played, best, , hard, ms] of r.perMove ?? []) {
+    const match = played === best;
+    run = match ? run + 1 : 0; streak = Math.max(streak, run);
+    if (hard && ms != null) { hardTimed++; if (match && ms < FAIRPLAY.instantMs) instant++; }
+  }
+  const perfect = r.analysed >= FAIRPLAY.perfectMoves && (r.accuracy ?? 0) >= FAIRPLAY.perfectAccuracy;
+  return { streak, hardTimed, instant, perfect };
+}
+
+/** Upper-tail normal quantile: the z with P(Z > z) = p (Acklam's approximation, about 1e-9 relative error). */
+export function zOfTail(p: number): number {
+  if (p >= 0.5) return 0;
+  const q = Math.max(p, 1e-300);
+  const a = [-3.969683028665376e1, 2.209460984245205e2, -2.759285104469687e2, 1.38357751867269e2, -3.066479806614716e1, 2.506628277459239];
+  const b = [-5.447609879822406e1, 1.615858368580409e2, -1.556989798598866e2, 6.680131188771972e1, -1.328068155288572e1];
+  const c = [-7.784894002430293e-3, -3.223964580411365e-1, -2.400758277161838, -2.549732539343734, 4.374664141464968, 2.938163982698783];
+  const d = [7.784695709041462e-3, 3.224671290700398e-1, 2.445134137142996, 3.754408661907416];
+  const t = Math.sqrt(-2 * Math.log(q));
+  return -(((((c[0]! * t + c[1]!) * t + c[2]!) * t + c[3]!) * t + c[4]!) * t + c[5]!) / ((((d[0]! * t + d[1]!) * t + d[2]!) * t + d[3]!) * t + 1);
+}
 
 function meanSd(xs: number[]): [number, number] | null {
   if (xs.length < 2) return null;
@@ -164,21 +199,31 @@ export function baseline(rows: ReportRow[], rating: number): Baseline {
   const [acpl, acplSd] = spread('centipawn loss', per(r => r.cplSum / r.analysed), D.acpl, D.acplSd);
   const [cvm, cvSd] = spread('time spread', per(r => r.timeCv), D.cv, D.cvSd);
   const [corr, corrSd] = spread('time and difficulty', per(r => r.timeCorr), D.corr, D.corrSd);
+  // Near-perfect games and instant hard answers, shrunk toward the defaults (these need per-move lists).
+  const withMoves = use.filter(r => r.perMove);
+  const eligible = withMoves.filter(r => r.analysed >= F.perfectMoves), d = withMoves.map(derived);
+  const perfectK = eligible.filter(r => derived(r).perfect).length;
+  const hardTimed = d.reduce((s, x) => s + x.hardTimed, 0), instantK = d.reduce((s, x) => s + x.instant, 0);
   return {
     match: (k + F.priorMoves * D.match) / (n + F.priorMoves), hard: (hk + F.priorMoves * D.hard) / (hn + F.priorMoves),
-    acpl, acplSd, cv: cvm, cvSd, corr, corrSd, moves: n, games: use.length, defaults,
+    acpl, acplSd, cv: cvm, cvSd, corr, corrSd,
+    perfect: (perfectK + F.priorGames * D.perfect) / (eligible.length + F.priorGames),
+    instant: (instantK + F.priorMoves * D.instant) / (hardTimed + F.priorMoves),
+    moves: n, games: use.length, defaults,
   };
 }
 
 export interface Assessment {
   games: number; analysed: number; matchRate: number | null; expectedMatch: number; hardRate: number | null; expectedHard: number;
-  acpl: number | null; z: Record<'match' | 'hard' | 'acpl' | 'cv' | 'corr' | 'blur', number | null>;
+  acpl: number | null; z: Record<'match' | 'hard' | 'acpl' | 'cv' | 'corr' | 'blur' | 'streak' | 'perfect' | 'instant' | 'jump', number | null>;
+  streak: number; perfectGames: number; instant: number;
   combined: number; flags: SideFlags; reasons: string[]; review: boolean; baseline: Baseline;
 }
 
 /** Binomial z-score of k successes in n against rate p, with the design effect. */
 const zRate = (k: number, n: number, p: number) => n > 0 ? (k - n * p) / Math.sqrt(n * p * (1 - p) * FAIRPLAY.designEffect) : null;
 /** z-score of a mean of per-game values being lower than the baseline mean. */
+const analysedRs = (rs: ReportRow[]) => ({ n: rs.reduce((s, r) => s + r.analysed, 0), k: rs.reduce((s, r) => s + r.matches, 0) });
 const zLow = (xs: number[], m: number, sd: number) => xs.length ? (m - xs.reduce((s, x) => s + x, 0) / xs.length) / (sd / Math.sqrt(xs.length)) : null;
 
 /** An account's evidence over its recent reports (newest first, at most maxGames used) against a baseline. */
@@ -187,7 +232,7 @@ export function assess(reports: ReportRow[], base: Baseline): Assessment {
   const rs = reports.slice(0, F.maxGames).filter(r => r.analysed > 0 || Object.values(r.flags).some(Boolean));
   const sum = (f: (r: ReportRow) => number) => rs.reduce((s, r) => s + f(r), 0);
   const n = sum(r => r.analysed), k = sum(r => r.matches), hn = sum(r => r.hard), hk = sum(r => r.hardMatches);
-  const flags: SideFlags = { untrusted: 0, automation: 0, engineTab: 0, foreign: 0, noClient: 0 };
+  const flags: SideFlags = { untrusted: 0, automation: 0, engineTab: 0, foreign: 0, noClient: 0, tamper: 0 };
   for (const r of rs) for (const key of Object.keys(flags) as (keyof SideFlags)[]) flags[key] += r.flags[key] ?? 0;
   const analysed = rs.filter(r => r.analysed > 0);
   const z: Assessment['z'] = {
@@ -195,8 +240,34 @@ export function assess(reports: ReportRow[], base: Baseline): Assessment {
     acpl: zLow(analysed.map(r => r.cplSum / r.analysed), base.acpl, base.acplSd),
     cv: zLow(rs.map(r => r.timeCv).filter((x): x is number => x !== null), base.cv, base.cvSd),
     corr: zLow(rs.map(r => r.timeCorr).filter((x): x is number => x !== null), base.corr, base.corrSd),
-    blur: null,
+    blur: null, streak: null, perfect: null, instant: null, jump: null,
   };
+  // Longest run of engine moves in one game: how unlikely, for a player who matches at the baseline rate (raised by a quarter,
+  // since moves in one game hang together), to have a run that long in that many moves; corrected for the number of games.
+  const withMoves = rs.filter(r => r.perMove && r.perMove.length);
+  const der = withMoves.map(r => ({ r, d: derived(r) }));
+  const pr = Math.min(0.9, base.match * 1.25);
+  let minP = 1, streak = 0;
+  for (const { r, d } of der) {
+    streak = Math.max(streak, d.streak);
+    if (d.streak < 6) continue;
+    const mu = pr ** d.streak * (1 + Math.max(0, r.perMove!.length - d.streak) * (1 - pr));
+    minP = Math.min(minP, 1 - Math.exp(-mu));
+  }
+  if (der.length) z.streak = zOfTail(Math.min(1, minP * der.length));
+  // Near-perfect games, against how often players near this rating have one.
+  const eligible = der.filter(x => x.r.analysed >= F.perfectMoves), perfectGames = eligible.filter(x => x.d.perfect).length;
+  if (eligible.length >= 3) z.perfect = zRate(perfectGames, eligible.length, base.perfect);
+  // Engine moves found within 1.5 s on hard positions: people rarely solve those at once; a relay from another device with
+  // pre-moves, or a script, does.
+  const hardTimed = der.reduce((s, x) => s + x.d.hardTimed, 0), instant = der.reduce((s, x) => s + x.d.instant, 0);
+  if (hardTimed >= 10) z.instant = zRate(instant, hardTimed, base.instant);
+  // Sudden improvement: the newest games against the account's own older ones (a borrowed or newly assisted account).
+  const recent = analysedRs(rs.slice(0, F.jumpRecent)), older = analysedRs(rs.slice(F.jumpRecent));
+  if (recent.n >= 100 && older.n >= 100) {
+    const p = (recent.k + older.k) / (recent.n + older.n), se = Math.sqrt(p * (1 - p) * (1 / recent.n + 1 / older.n) * F.designEffect);
+    z.jump = se > 0 ? (recent.k / recent.n - older.k / older.n) / se : null;
+  }
   // Moves after losing focus against the player's own other moves: a two-proportion z-score.
   const bn = sum(r => r.blurred), bk = sum(r => r.blurredMatches), on = n - bn, ok = k - bk;
   if (bn >= 5 && on >= 5) {
@@ -217,14 +288,21 @@ export function assess(reports: ReportRow[], base: Baseline): Assessment {
   if (z.cv !== null && z.cv >= 2) reasons.push(`Think times unusually even from move to move (z ${z.cv}).`);
   if (z.corr !== null && z.corr >= 2) reasons.push(`Think time does not follow how hard the position was (z ${z.corr}).`);
   if (z.blur !== null && z.blur >= 2) reasons.push(`Moves made after the page lost focus matched the engine more often than the player's other moves (z ${z.blur}).`);
+  if (z.streak !== null && z.streak >= 2) reasons.push(`A run of ${streak} engine first choices in a row in one game, unlikely at this level (z ${z.streak}).`);
+  if (z.perfect !== null && z.perfect >= 2) reasons.push(`${perfectGames} near-perfect game${perfectGames === 1 ? '' : 's'} (accuracy ${F.perfectAccuracy}+ over ${F.perfectMoves}+ moves); players near this rating have one in ${Math.round(1 / base.perfect)} (z ${z.perfect}).`);
+  if (z.instant !== null && z.instant >= 2) reasons.push(`${instant} hard positions answered with the engine’s move in under ${F.instantMs / 1000} s (z ${z.instant}).`);
+  if (z.jump !== null && z.jump >= 2) reasons.push(`Engine first choices rose sharply in the last ${F.jumpRecent} games compared with the account’s earlier games (z ${z.jump}).`);
   if (flags.automation) reasons.push(`The page reported browser automation on ${flags.automation} move${flags.automation === 1 ? '' : 's'}.`);
   if (flags.untrusted) reasons.push(`The page reported ${flags.untrusted} move${flags.untrusted === 1 ? '' : 's'} made by a script, not a person's click or key.`);
+  if (flags.tamper) reasons.push(`The page reported a modified page (patched browser functions, a userscript manager or a script the site did not serve) on ${flags.tamper} move${flags.tamper === 1 ? '' : 's'}.`);
   if (flags.engineTab) reasons.push(`The site's own engines were running in another tab during ${flags.engineTab} move${flags.engineTab === 1 ? '' : 's'}.`);
   if (base.defaults.length) reasons.push(`Baseline uses default values for: ${base.defaults.join(', ')} (not enough games on this site yet).`);
   const statistical = enough && ((z.match ?? 0) >= F.reviewMatchZ || (combined >= F.reviewCombined && Math.max(z.match ?? 0, z.hard ?? 0) >= F.supportingZ));
-  const review = statistical || flags.automation > 0 || flags.untrusted >= 3;
+  // A modified page alone is not enough (some ordinary extensions wrap functions); with supporting statistics it opens a case.
+  const tampered = (flags.tamper ?? 0) >= 3 && Math.max(z.match ?? 0, z.hard ?? 0) >= 2;
+  const review = statistical || flags.automation > 0 || flags.untrusted >= 3 || tampered;
   return { games: rs.length, analysed: n, matchRate: n ? k / n : null, expectedMatch: base.match, hardRate: hn ? hk / hn : null, expectedHard: base.hard,
-    acpl: n ? sum(r => r.cplSum) / n : null, z, combined, flags, reasons, review, baseline: base };
+    acpl: n ? sum(r => r.cplSum) / n : null, z, combined, flags, reasons, review, baseline: base, streak, perfectGames, instant };
 }
 
 /** Results against expectation, for context only: z of the score over the expected score of the games played. */

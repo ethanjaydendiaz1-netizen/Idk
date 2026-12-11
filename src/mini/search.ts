@@ -8,7 +8,7 @@ import { Board, castleZ, epZ, toNormal, TURN_Z, ZA, ZB, type Move } from './boar
 import { featureIndex, type Evaluator } from './model.ts';
 
 export const MATE = 30_000;
-const MATE_BOUND = MATE - 1000;
+export const MATE_BOUND = MATE - 1000;
 const MAX_PLY = 96;
 
 // Zobrist keys: one table, in board.ts, shared by the incremental hash and positionHash.
@@ -105,9 +105,9 @@ export class Searcher {
   }
 
   /** Generates and orders the moves at `ply` into that ply's buffer; returns how many. */
-  private ordered(ply: number, capturesOnly: boolean, ttMove: Move): number {
+  private ordered(ply: number, capturesOnly: boolean, ttMove: Move, inCheck?: boolean): number {
     const b = this.b, buf = this.buf, sc = this.score, at = ply * PER_PLY;
-    const n = b.generate(buf, at, capturesOnly) - at;
+    const n = b.generate(buf, at, capturesOnly, inCheck) - at;
     const k0 = this.killers[ply * 2]!, k1 = this.killers[ply * 2 + 1]!;
     for (let i = 0; i < n; i++) {
       const m = buf[at + i]!, from = m & 63, to = (m >> 6) & 63, promo = m >> 12;
@@ -147,7 +147,7 @@ export class Searcher {
       if (ply >= MAX_PLY) return stand;
     }
     if (ply >= PLIES - 1) return this.static();
-    const n = this.ordered(ply, !inCheck, -1);
+    const n = this.ordered(ply, !inCheck, -1, inCheck);
     if (inCheck && !n) return -MATE + ply;
     const at = ply * PER_PLY;
     for (let i = 0; i < n; i++) {
@@ -193,7 +193,7 @@ export class Searcher {
       }
     }
 
-    const n = this.ordered(ply, false, entry ? entry.move : -1);
+    const n = this.ordered(ply, false, entry ? entry.move : -1, inCheck);
     if (!n) return inCheck ? -MATE + ply : 0;
     const at = ply * PER_PLY;
 

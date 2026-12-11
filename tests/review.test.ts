@@ -1,0 +1,108 @@
+// Game review: the opening book is legal, exchanges are counted right, and moves get the class and explanation they should.
+import { describe, expect, it } from 'vitest';
+import { parseFen } from 'chessops/fen';
+import { Chess } from 'chessops/chess';
+import { parseSquare } from 'chessops/util';
+import { BOOK_LINES, bookDepth, sanLine } from '../src/shared/book.ts';
+import { reviewGame, see, terminalEval, type PositionEval } from '../src/shared/review.ts';
+
+const START = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1';
+const board = (fen: string) => Chess.fromSetup(parseFen(fen).unwrap()).unwrap().board;
+const ev = (cp: number, best: string | null, mate: number | null = null, extra: Partial<PositionEval> = {}): PositionEval => ({ cp, mate, best, ...extra });
+
+describe('opening book', () => {
+  it('has only legal lines, and names the longest line a game follows', () => {
+    for (const [name, san] of BOOK_LINES) expect(() => sanLine(san), name).not.toThrow();
+    expect(BOOK_LINES.length).toBeGreaterThan(200);
+    const closed = sanLine('e4 e5 Nf3 Nc6 Bb5 a6 Ba4 Nf6 O-O Be7 Re1 b5 Bb3 d6 c3 O-O h3 Na5 Bc2 c5 d4 Qc7 Nbd2');
+    expect(bookDepth(closed)).toEqual({ plies: 22, name: 'Ruy Lopez, Closed, Chigorin' });
+    expect(bookDepth(sanLine('e4 e5 Nf3 Nc6 Bb5 a6'))).toEqual({ plies: 6, name: 'Ruy Lopez' });
+    expect(bookDepth(sanLine('d4 Nf6 c4 e6 Nc3 Bb4 e3')).name).toBe('Nimzo-Indian Defence');
+    expect(bookDepth(sanLine('h4 e5'))).toEqual({ plies: 0, name: null });
+    // Another start position is never book.
+    expect(bookDepth(['e2e4'], 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w Qkq - 0 1').plies).toBe(0);
+  });
+});
+
+describe('static exchange', () => {
+  it('counts what a capture sequence wins, stopping when going on would lose', () => {
+    // A knight on e5 attacked by a pawn: the pawn wins it outright.
+    expect(see(board('4k3/8/3p4/4N3/8/8/8/4K3 b - - 0 1'), parseSquare('e5')!, 'black')).toBe(300);
+    // Defended by a pawn: pawn takes knight, pawn takes back: +300 −100.
+    expect(see(board('4k3/8/3p4/4N3/3P4/8/8/4K3 b - - 0 1'), parseSquare('e5')!, 'black')).toBe(200);
+    // A defended pawn attacked by a queen: taking would lose the queen, so nothing is won.
+    expect(see(board('4k3/8/8/3q4/8/8/3P4/4K3 b - - 0 1'), parseSquare('d2')!, 'black')).toBe(0);
+    // An X-ray: the rook behind the rook joins in, so the knight falls (R×N, R×R, R×R).
+    expect(see(board('3r3k/3r4/8/8/8/8/3N4/3R3K b - - 0 1'), parseSquare('d2')!, 'black')).toBe(300);
+    // With the white king also guarding, going on would cost a rook: nothing is won.
+    expect(see(board('3r3k/3r4/8/8/8/8/3N4/3RK3 b - - 0 1'), parseSquare('d2')!, 'black')).toBe(0);
+  });
+});
+
+describe('move classes', () => {
+  it('book, excellent, best, blunder into mate, and the mate itself', () => {
+    const moves = sanLine('e4 e5 Bc4 Nc6 Qh5 Nf6 Qxf7#');
+    const evals = [ev(30, 'e2e4'), ev(-30, 'e7e5'), ev(30, 'g1f3'), ev(-25, 'g8f6'), ev(30, 'd1h5'), ev(-40, 'g7g6'), ev(0, 'h5f7', 1)];
+    const p = Chess.fromSetup(parseFen(START).unwrap()).unwrap();
+    expect(terminalEval(p)).toBeNull();
+    evals.push({ cp: -10_000, mate: 0, best: null });
+    const r = reviewGame(START, moves, evals);
+    expect(r.moves.map(m => m.cls)).toEqual(['book', 'book', 'book', 'excellent', 'best', 'blunder', 'best']);
+    expect(r.opening).toBe("Bishop's Opening");
+    expect(r.moves[5]!.explain.join(' ')).toMatch(/Allows White to mate in 1/);
+    expect(r.moves[5]!.explain.join(' ')).toMatch(/g6 was better/);
+    expect(r.moves[6]!.explain).toEqual(expect.arrayContaining(['Takes the pawn on f7.', 'Checkmate.']));
+    expect(r.moves[6]!.san).toBe('Qxf7#');
+    expect(r.black.counts.blunder).toBe(1);
+    expect(r.white.counts.book).toBe(2);
+    expect(r.graph).toHaveLength(8);
+    expect(r.graph.at(-1)).toBe(1000);
+  });
+
+  it('a queen sacrifice that works is brilliant (Legal’s mate)', () => {
+    const moves = sanLine('e4 e5 Nf3 d6 Bc4 Bg4 Nc3 g6 Nxe5 Bxd1 Bxf7+ Ke7 Nd5#');
+    const evals: PositionEval[] = [ev(30, 'e2e4'), ev(-30, 'e7e5'), ev(30, 'g1f3'), ev(-30, 'b8c6'), ev(40, 'd2d4'), ev(-60, 'g8f6'), ev(80, 'h2h3'),
+      ev(-120, 'b8c6'), ev(300, 'f3e5'), ev(-200, 'g4e6'), ev(0, 'c4f7', 2), ev(0, 'e8e7', -1), ev(0, 'c3d5', 1), { cp: -10_000, mate: 0, best: null }];
+    const r = reviewGame(START, moves, evals);
+    const nxe5 = r.moves[8]!;
+    expect(nxe5.san).toBe('Nxe5');
+    expect(nxe5.cls).toBe('brilliant');
+    expect(nxe5.explain.join(' ')).toMatch(/Offers the (queen on d1|knight on e5)/);
+    expect(r.moves[9]!.cls).toBe('blunder'); // Bxd1 allows mate in 2
+    expect(r.moves[11]!.cls).toBe('forced'); // Ke7 is the only legal move
+    expect(r.white.counts.brilliant).toBe(1);
+  });
+
+  it('missing a mate is a miss; failing to punish a blunder is a miss; the only good move is great', () => {
+    // White has mate in 1 (Qxf7#) but plays Qe2: still better, but the mate is gone.
+    const moves = sanLine('e4 e5 Bc4 Nc6 Qh5 Nf6 Qe2');
+    const evals = [ev(30, 'e2e4'), ev(-30, 'e7e5'), ev(30, 'g1f3'), ev(-25, 'g8f6'), ev(30, 'd1h5'), ev(-40, 'g7g6'), ev(0, 'h5f7', 1), ev(-20, 'f8c5')];
+    const r = reviewGame(START, moves, evals);
+    expect(r.moves[6]!.cls).toBe('miss');
+    expect(r.moves[6]!.explain.join(' ')).toMatch(/Missed mate in 1 starting with Qxf7#/);
+
+    // Great: with two lines, the best move is far better than the next.
+    const g = reviewGame(START, sanLine('e4 e5 Nf3'), [ev(30, 'e2e4'), ev(-30, 'e7e5'), ev(40, 'g1f3', null, { second: { move: 'b1c3', cp: -300, mate: null } }), ev(-40, 'b8c6')], { twoLines: true });
+    expect(g.moves[2]!.cls).toBe('book'); // still book: theory comes first
+    const g2 = reviewGame(START, sanLine('a3 e5 Nf3'), [ev(0, 'e2e4'), ev(10, 'e7e5'), ev(40, 'g1f3', null, { second: { move: 'b1c3', cp: -300, mate: null } }), ev(-40, 'b8c6')], { twoLines: true });
+    expect(g2.moves[2]!.cls).toBe('great');
+    expect(g2.moves[2]!.explain.join(' ')).toMatch(/next best, .+, is much worse/);
+    // Without a second line there is no "great".
+    expect(reviewGame(START, sanLine('a3 e5 Nf3'), [ev(0, 'e2e4'), ev(10, 'e7e5'), ev(40, 'g1f3', null, { second: { move: 'b1c3', cp: -300, mate: null } }), ev(-40, 'b8c6')]).moves[2]!.cls).toBe('best');
+  });
+
+  it('thresholds: excellent, good, inaccuracy, mistake by winning chances given away', () => {
+    const cls = (after: number) => reviewGame(START, sanLine('a3'), [ev(0, 'e2e4'), ev(-after, null)]).moves[0]!.cls;
+    expect(cls(-10)).toBe('excellent'); // −0.1 pawns: about 1% of a game
+    expect(cls(-40)).toBe('good');
+    expect(cls(-90)).toBe('inaccuracy');
+    expect(cls(-200)).toBe('mistake');
+    expect(cls(-600)).toBe('blunder');
+  });
+
+  it('accuracy is 100 for a perfect side and lower for a blunder; it rejects a wrong number of evaluations', () => {
+    const r = reviewGame(START, sanLine('a3 e5'), [ev(0, 'a2a3'), ev(0, 'e7e5'), ev(0, 'g1f3')]);
+    expect(r.white.accuracy).toBe(100);
+    expect(() => reviewGame(START, sanLine('a3'), [ev(0, null)])).toThrow(/need 2/);
+  });
+});

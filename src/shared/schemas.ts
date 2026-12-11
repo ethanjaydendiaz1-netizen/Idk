@@ -368,7 +368,9 @@ export const playQuickInput = z.strictObject({
 export const moveSignalInput = z.strictObject({
   blurMs: z.number().int().min(0).max(86_400_000).optional(), blurs: z.number().int().min(0).max(10_000).optional(),
   foreign: z.number().int().min(0).max(10_000).optional(), untrusted: z.boolean().optional(), automation: z.boolean().optional(), engineTab: z.boolean().optional(),
+  tamper: z.number().int().min(0).max(20).optional(),
 });
+export const playReportInput = z.strictObject({ reason: z.string().trim().min(3).max(500) });
 export const playMoveInput = z.strictObject({ uci: z.string().regex(/^([a-h][1-8][a-h][1-8][qrbnk]?|[PNBRQ]@[a-h][1-8])$/, 'is not a move'), ply: z.number().int().min(0).max(1000), client: moveSignalInput.optional() });
 const uciMove = z.string().regex(/^([a-h][1-8][a-h][1-8][qrbnk]?|[PNBRQ]@[a-h][1-8])$/);
 const sideReportInput = z.strictObject({
@@ -376,7 +378,7 @@ const sideReportInput = z.strictObject({
   hard: z.number().int().min(0).max(1000), hardMatches: z.number().int().min(0).max(1000), cplSum: z.number().min(0).max(1e7),
   accuracy: z.number().min(0).max(100).nullable(), timeCv: z.number().min(0).max(100).nullable(), timeCorr: z.number().min(-1).max(1).nullable(),
   blurred: z.number().int().min(0).max(1000), blurredMatches: z.number().int().min(0).max(1000),
-  flags: z.strictObject({ untrusted: z.number().int().min(0), automation: z.number().int().min(0), engineTab: z.number().int().min(0), foreign: z.number().int().min(0), noClient: z.number().int().min(0) }),
+  flags: z.strictObject({ untrusted: z.number().int().min(0), automation: z.number().int().min(0), engineTab: z.number().int().min(0), foreign: z.number().int().min(0), noClient: z.number().int().min(0), tamper: z.number().int().min(0).optional() }),
   perMove: z.array(z.tuple([z.number().int().min(0).max(1000), uciMove, uciMove.nullable(), z.number().min(0).max(1e4), z.union([z.literal(0), z.literal(1)]), z.number().int().min(0).nullable()])).max(500),
 });
 /** The owner's analysis run: one report per player per game (administrator only). */

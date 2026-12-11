@@ -9,6 +9,7 @@ import { Rewards } from './rewards.tsx';
 import { Play } from './play.tsx';
 import { Reviewers } from './reviewers.tsx';
 import { FairPlayReview } from './fairplay-admin.tsx';
+import { GameReview } from './review.tsx';
 import { Contribute, ContributionBar } from './contribute.tsx';
 import { EngineDetail, Engines } from './engines.tsx';
 import { ExperimentDetail, Experiments, ExperimentTable, type Experiment } from './experiments.tsx';
@@ -111,6 +112,7 @@ function App() {
     : section === 'engines' ? (id ? <EngineDetail key={id} id={id} admin={session.admin} /> : <Engines admin={session.admin} />)
     : section === 'play' ? <Play key={id ?? ''} id={id} />
     : section === 'analyse' ? <Analyse admin={session.admin} />
+    : section === 'review' ? <GameReview key={id ?? 'local'} id={id ?? 'local'} />
     : section === 'contribute' ? <Contribute admin={session.admin} />
     : section === 'experiments' ? (id ? <ExperimentDetail key={id} id={id} admin={session.admin} /> : <Experiments admin={session.admin} />)
     : section === 'datasets' ? (id ? <DatasetDetail key={id} id={id} admin={session.admin} /> : <Datasets admin={session.admin} />)

@@ -312,3 +312,15 @@ Also: one shared exit hook for engine processes. A league keeps several engines 
 - Synthetic results (tests/fairplay.test.ts, simulated players only): honest 0/200 flagged; one-third engine use 20/20 flagged at 40 games; full engine use all flagged; automation reports flag at once; too few moves never opens a case. No real-player rates exist yet.
 - End to end (tests/fairplay-api.test.ts): a real 30-ply rated game, analysed by the real command with the student engine at 3000/300 nodes, opened a case; closing repaid 25 points and 1 rating change once (idempotent on repeat).
 - Limits: a web page cannot detect an engine on another device; page reports can be forged, so they only count against their sender. Firefox and Safari rendering of the new piece filters was not checked.
+
+## 2026-12-11: game review, anti-cheat round 6, faster labelling
+
+- Game review: every move is classed by expected-points loss (Lichess win% formula). The classes are best, excellent < 2%, good < 5%, inaccuracy < 10%, mistake < 20%, blunder. Brilliant, great, miss, book and forced have their own rules in `src/shared/review.ts`. Each move gets a plain-language explanation. These are this site's own rules, not chess.com's (theirs are not public). The review engine is the approved Stockfish build when there is one; otherwise it is the student engine, which counts material only and is weak (in a test game it called 2.Qh5 "best").
+- Anti-cheat: new streak, near-perfect, instant-on-hard and sudden-jump z-scores, page tamper signs, opponent reports, and a per-game inspector. Synthetic players only (tests/fairplay.test.ts):
+  - honest players: 0/200 flagged;
+  - engine on one move in three: 20/20 flagged;
+  - "second device" (engine on half the moves, no page flags): 20/20 flagged on statistics alone;
+  - engine on one move in five, over 50 games: 20/20 flagged.
+  There are still no real-player rates.
+- Browser check (Playwright): Playwright's own automation was reported on every move, as it should be. A seated player's report reached the queue. A 22-ply rated game was analysed and shown move by move in the inspector.
+- Training speed: label stage about 20% faster with identical outputs (see TRAINING.md). The match stage was within noise.

@@ -189,6 +189,9 @@ SHOP.push(
   { id: 'feature-premove', kind: 'feature', name: 'Premoves', price: 8000, category: 'Features', description: 'Make your next move while your opponent is still thinking; it is played the moment it is your turn, if it is still legal. Saves seconds in fast online games.' },
   { id: 'feature-openings', kind: 'feature', name: 'Opening explorer', price: 12000, category: 'Features', description: 'Every opening you have played in rated games, as White and as Black, with how often and how well: see where your repertoire leaks points.' },
   { id: 'feature-accuracy', kind: 'feature', name: 'Accuracy report', price: 20000, category: 'Features', description: 'For each of your analysed rated games: your accuracy, centipawn loss, and your inaccuracies, mistakes and blunders, with the worst moves listed. Games are analysed by the site’s engine after they end.' },
+  { id: 'feature-deep-review', kind: 'feature', name: 'Deep review', price: 25000, category: 'Features', description: 'Game review with ten times the search and three engine lines per position: finds more brilliant and great moves and catches subtler mistakes.' },
+  { id: 'feature-mistake-trainer', kind: 'feature', name: 'Mistake trainer', price: 30000, category: 'Features', description: 'Every mistake, blunder and miss from your reviewed games becomes a puzzle: find the move you missed, until you have mastered it.' },
+  { id: 'feature-coach', kind: 'feature', name: 'Coach', price: 40000, category: 'Features', description: 'A coach beside you in games against the computer: says after each move whether it was strong, an inaccuracy or a blunder and what was better, and gives a hint when you ask. Never in online games.' },
 );
 
 /** Categories of the items from before categories existed. */

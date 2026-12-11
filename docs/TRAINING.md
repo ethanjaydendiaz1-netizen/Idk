@@ -114,6 +114,20 @@ Training is a new trust boundary: data and checkpoints may one day come from oth
 
 `node dist/ucrn-train.mjs fairplay --server URL [--engine mini|catalog:<id>] [--deep nodes:200000|depth:N] [--shallow nodes:2000|depth:N] [--games 50] [--dry-run]` with `UCRN_ADMIN_SECRET` set. It signs in, fetches finished rated games that have no report, analyses them ten at a time and uploads the reports; lines starting `case open` on stderr name accounts that now need review. The last line on stdout is `{analysedGames, engine}`. See OWNER_GUIDE.md, "Fair play", for what is measured and how it is scored.
 
+## Speed of the student engine's search (round 6)
+
+Most moves no longer need a make-and-test legality check. Move generation finds pinned pieces once per position. It then tests only king moves, en passant, moves made while in check, and moves of pinned pieces. Every other move cannot expose the king. Quiescence generates captures directly instead of filtering a full move list. The search also passes its own check status down, so it is not computed twice.
+
+The output is unchanged. A comparison against the old generator, over 600 random games of up to 120 plies from three start positions, found the same full and captures-only move lists in the same order at every position. `tests/mini-board.test.ts` (perft and chessops order) also passes. The pipeline below was compared with identical seeds; games, positions, labels and dataset splits are identical except for row order, timings and the engine file's hash.
+
+| Stage (4 cores) | Before | After |
+|---|---|---|
+| `match` mini vs mini, 3000/6000 nodes, 40 pairs | 41.0 s, 31.9 s | 30.8 s, 33.6 s (within noise) |
+| `label` deep 20000 / shallow 2000 nodes, 9,733 positions | 71.5 s, 72.0 s | 55.1 s, 59.3 s (about 20% less) |
+| Search alone, 4 positions × 600k nodes (best of 3) | 3.04–3.10 s | 2.62–2.69 s (about 13% less) |
+
+The shared machine is noisy (±20% between runs), so these figures are two runs each, not a careful benchmark. The match stage plays short searches, and process start-up is a large part of its time there.
+
 ## Not built (honest list)
 
 - GPU training and GPU workers. The `train` stage is the interface a GPU backend would implement: read a manifest-checked dataset, write a validated checkpoint to the registry.

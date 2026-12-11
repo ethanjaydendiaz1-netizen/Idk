@@ -4,6 +4,11 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { fogView, gameEnd, legalMoves, play, sideToMove, startFen, VARIANTS, variantOf, type GameEnd, type VariantId } from '../shared/variants.ts';
 import { finishOf, rewardKey, useCosmetics } from './cosmetics.ts';
 import { holdRatedLock, MoveMonitor, useRatedLock } from './fairplay.ts';
+import { EvalBar, reviewLocal } from './review.tsx';
+import { startReviewEngine, type ReviewEngine } from './review-engine.ts';
+import { LOSS, toCp, type PositionEval } from '../shared/review.ts';
+import { winPercent } from '../shared/fairplay.ts';
+import { replay } from '../shared/uci.ts';
 import { expected, kFactor, stakesFor } from '../shared/rating.ts';
 import { PLAY_STAKES } from '../shared/rewards.ts';
 import { api, Field } from './lib.tsx';
@@ -67,6 +72,7 @@ function LocalGame({ setup, onExit }: { setup: LocalSetup; onExit: () => void })
   const [movers, setMovers] = useState<Partial<Record<Color, Mover>> | null>(null);
   const [flip, setFlip] = useState(false);
   const [has3d, on3d, set3d] = use3d();
+  const owned = useOwned();
   const fen = fens[fens.length - 1]!;
   const turn = sideToMove(fen);
   const fog = setup.variant === 'fog';
@@ -125,12 +131,55 @@ function LocalGame({ setup, onExit }: { setup: LocalSetup; onExit: () => void })
   const legal = human && turn === human && !end ? legalMoves(setup.variant, fen) : [];
   const shownMoves = fog && human && !end ? moves.map((m, i) => ((i % 2 === 0) === (human === 'white') ? m : null)) : moves;
 
+  // Evaluation bar and coach: only in games on this device against the computer or engine against engine, never in fog
+  // (it would show what the fog hides) and never online. The engine lock stops it if an online game starts in this browser.
+  const canEval = !fog && (setup.variant === 'standard' || setup.variant === 'chess960');
+  const coach = canEval && !!human && owned.includes('feature-coach');
+  const [barOn, setBarOn] = useState(() => localStorage.getItem('ucrn-evalbar') !== 'off');
+  const [evals, setEvals] = useState<Record<number, PositionEval>>({});
+  const [hint, setHint] = useState(false);
+  const evaluator = useRef<Promise<ReviewEngine> | null>(null);
+  // One evaluation at a time, in order, each kept: the coach needs the position before and after your move even when the
+  // computer has already replied. Leaving the game stops the engine.
+  const queue = useRef<Promise<unknown>>(Promise.resolve());
+  const gone = useRef(new AbortController());
+  useEffect(() => () => { gone.current.abort(); evaluator.current?.then(e => e.dispose(), () => {}); }, []);
+  useEffect(() => {
+    if (!canEval || !(barOn || coach)) return;
+    const ply = fens.length - 1, signal = gone.current.signal;
+    evaluator.current ??= startReviewEngine(false);
+    const engine = evaluator.current;
+    queue.current = queue.current.then(() => signal.aborted ? null : engine.then(e => e.evaluate(fen, signal)))
+      .then(v => { if (v && !signal.aborted) setEvals(x => ({ ...x, [ply]: v })); }, () => {});
+    setHint(false);
+  }, [fen, barOn, coach]);
+  const here = evals[fens.length - 1];
+  const whiteSign = turn === 'white' ? 1 : -1;
+  // Coach: how your last move compares with the engine's best, in the same terms as game review.
+  // Your latest move, even after the computer has replied.
+  const firstMover = sideToMove(fens[0]!);
+  const lastPly = human ? moves.length - 1 - ((moves.length - 1 + (firstMover === human ? 0 : 1)) % 2) : -1;
+  const coachNote = (() => {
+    if (!coach || lastPly < 0) return null;
+    const before = evals[lastPly], after = evals[lastPly + 1];
+    if (!before || !after) return null;
+    const loss = Math.max(0, winPercent(toCp(before)) - winPercent(-toCp(after))) / 100;
+    const best = before.best && before.best !== moves[lastPly] ? replay(fens[lastPly]!, [before.best]).plies[0]?.san : null;
+    const word = before.best === moves[lastPly] || loss < LOSS.excellent ? 'Strong move' : loss < LOSS.good ? 'Good move' : loss < LOSS.inaccuracy ? 'Inaccuracy' : loss < LOSS.mistake ? 'Mistake' : 'Blunder';
+    const played = replay(fens[lastPly]!, [moves[lastPly]!]).plies[0]?.san ?? moves[lastPly];
+    return `${played}: ${word.toLowerCase()}.${best && loss >= LOSS.good ? ` ${best} was better.` : ''}`;
+  })();
+  const hintSan = here?.best && turn === human ? replay(fen, [here.best]).plies[0]?.san : null;
+
   return (
     <div className="play-layout">
       <div>
         <div className="seat"><b>{names[other(orientation)]}</b>{thinking === other(orientation) && <span className="muted" role="status">thinking…</span>}</div>
+        <div className="board-with-bar">
+        {canEval && barOn && <EvalBar cp={here ? toCp(here) * whiteSign : 0} mate={here?.mate != null && here.mate !== 0 ? here.mate * whiteSign : null} flipped={orientation === 'black'} />}
         <AnyBoard three={on3d && setup.variant !== 'crazyhouse'} fen={shown.fen} orientation={orientation} legal={legal} onMove={uci => apply(uci)} lastMove={lastShown} visible={shown.visible}
           label={`${variantOf(setup.variant)!.name} board, ${turn} to move`} />
+        </div>
         <div className="seat"><b>{names[orientation]}</b>{thinking === orientation && <span className="muted" role="status">thinking…</span>}</div>
       </div>
       <aside>
@@ -140,8 +189,12 @@ function LocalGame({ setup, onExit }: { setup: LocalSetup; onExit: () => void })
         {!movers && !error && <p className="muted" role="status">Starting the engines…</p>}
         {end ? <p className="notice" role="status"><b>{end.result}</b> {resultText(end, names)}</p>
           : <p role="status">{turn === human ? 'Your move.' : `${names[turn]} to move.`}</p>}
+        {coach && <div className="coach" role="status"><b>Coach</b> {coachNote ?? (turn === human ? 'Your move.' : 'Watching.')}
+          {turn === human && !end && (hint ? <span> Hint: <b>{hintSan ?? '…'}</b></span> : <button onClick={() => setHint(true)}>Hint</button>)}</div>}
         <MoveList moves={shownMoves} />
         <p className="actions">
+          {canEval && <label className="check"><input type="checkbox" checked={barOn} onChange={e => { localStorage.setItem('ucrn-evalbar', e.target.checked ? 'on' : 'off'); setBarOn(e.target.checked); }} /> Evaluation bar</label>}
+          {end && canEval && moves.length > 1 && <button className="primary" onClick={() => reviewLocal({ startFen: fens[0]!, moves, white: names.white, black: names.black, result: end.result, you: human })}>Review this game</button>}
           {!end && human && moves.length > 0 && <button onClick={() => setEnd({ result: human === 'white' ? '0-1' : '1-0', reason: 'you resigned' })}>Resign</button>}
           <button onClick={() => setFlip(f => !f)}>Flip board</button>
           {has3d && <label className="check"><input type="checkbox" checked={on3d} onChange={e => set3d(e.target.checked)} /> 3D board</label>}
@@ -274,7 +327,7 @@ const keyBody = () => { const k = rewardKey(); return k ? { rewardKey: k } : {};
 
 /** This browser's rating, if it has a reward key. */
 /** The items this browser's reward key owns (for features such as premoves). */
-function useOwned(): string[] {
+export function useOwned(): string[] {
   const { key } = useCosmetics();
   const [o, setO] = useState<string[]>([]);
   useEffect(() => {
@@ -452,7 +505,8 @@ function OnlineGame({ id }: { id: string }) {
   // are off in every tab of this browser (src/web/fairplay.ts).
   useEffect(() => { if (!g?.you) return; const m = new MoveMonitor(() => boardRef.current); monitor.current = m; return () => { m.dispose(); monitor.current = null; }; }, [g?.you]);
   useEffect(() => { if (g?.you && g.status === 'active' && g.turn === g.you) monitor.current?.turnStarted(); }, [g?.ply, g?.turn, g?.status, g?.you]);
-  useEffect(() => { if (g?.you && g.rated && g.status === 'active') return holdRatedLock(id); }, [g?.you, g?.rated, g?.status]);
+  // Every online game you play, rated or not, switches the site's engines off in every tab of this browser until it ends.
+  useEffect(() => { if (g?.you && g.status === 'active') return holdRatedLock(id); }, [g?.you, g?.status]);
   const sendMove = (uci: string, ply: number) => act('move', { uci, ply, ...(monitor.current ? { client: monitor.current.report() } : {}) });
   // A premove is played as soon as it is your turn, if it is legal then; otherwise it is dropped.
   useEffect(() => {
@@ -528,6 +582,8 @@ function OnlineGame({ id }: { id: string }) {
               {g.drawOffer !== me && <button onClick={() => act('draw', { action: 'offer' })}>Offer a draw</button>}</>}
             <button onClick={() => setFlip(f => !f)}>Flip board</button>
             {over && <a className="button" href="#/play">New game</a>}
+            {over && g.moves.length > 1 && (g.variant === 'standard' || g.variant === 'chess960') && <a className="button primary" href={`#/review/${g.id}`}>Review this game</a>}
+            {over && g.you && <ReportOpponent id={g.id} />}
           </p>
           {!over && <Field label="Link to this game" wide><input readOnly value={link} onFocus={e => e.target.select()} /></Field>}
           {!me && g.status !== 'open' && <p className="muted">You are watching.</p>}
@@ -578,5 +634,27 @@ export function Play({ id }: { id?: string }) {
         </div>
       </>}
     </>
+  );
+}
+
+/** After a game, a player can ask for the opponent's play to be looked at. It opens a review; it is not a verdict. */
+function ReportOpponent({ id }: { id: string }) {
+  const [open, setOpen] = useState(false);
+  const [reason, setReason] = useState('');
+  const [state, setState] = useState<'idle' | 'busy' | 'done'>('idle');
+  const [error, setError] = useState('');
+  if (state === 'done') return <p className="notice" role="status">Thank you. The game will be analysed and a person will look at it. Reports are confidential.</p>;
+  if (!open) return <button onClick={() => setOpen(true)}>Report for fair play</button>;
+  return (
+    <form className="form narrow" onSubmit={async e => {
+      e.preventDefault(); setState('busy'); setError('');
+      try { await api(`/play/games/${id}/report`, { method: 'POST', body: JSON.stringify({ reason }), headers: auth(id) }); setState('done'); }
+      catch (x) { setError((x as Error).message); setState('idle'); }
+    }}>
+      <Field label="What seemed wrong?" hint="For example: perfect moves at a steady pace, or long absences before strong moves." wide>
+        <textarea required minLength={3} maxLength={500} value={reason} onChange={e => setReason(e.target.value)} /></Field>
+      {error && <p className="notice bad" role="alert">{error}</p>}
+      <p className="actions"><button className="primary" disabled={state === 'busy'}>Send report</button> <button type="button" onClick={() => setOpen(false)}>Cancel</button></p>
+    </form>
   );
 }

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { DEFAULT_EQUIPPED, EARNED_BADGES, priceAt, RANKS, SHOP, unlockText, type Equipped, type ShopItem } from '../shared/rewards.ts';
 import { pieceSetOf } from '../shared/piece-sets.ts';
+import { MistakeTrainer } from './review.tsx';
 import { createKey, finishOf, forgetKey, rewardKey, setEquipped, useCosmetics, useKey } from './cosmetics.ts';
 import { api, Board, Field, when } from './lib.tsx';
 
@@ -112,10 +113,12 @@ function Item({ item, me, onDone, side = 'both' }: { item: ShopItem; me: Me; onD
   );
 }
 
-const FEATURE_ICON: Record<string, string> = { 'feature-designer': '🎨', 'feature-history': '📈', 'feature-gm-bot': '♚', 'feature-premove': '⏩', 'feature-openings': '📖', 'feature-accuracy': '🎯' };
+const FEATURE_ICON: Record<string, string> = { 'feature-designer': '🎨', 'feature-history': '📈', 'feature-gm-bot': '♚', 'feature-premove': '⏩', 'feature-openings': '📖', 'feature-accuracy': '🎯', 'feature-deep-review': '🔬', 'feature-mistake-trainer': '🧩', 'feature-coach': '🧑‍🏫' };
 const FEATURE_WHERE: Record<string, string> = { 'feature-designer': 'Yours: pick colours under “Your rating and perks”.', 'feature-history': 'Yours: see it under “Your rating and perks”.',
   'feature-gm-bot': 'Yours: choose “Grandmaster” as the computer’s level on the Play page.', 'feature-premove': 'Yours: in an online game, move while your opponent thinks.',
-  'feature-openings': 'Yours: see it under “Your rating and perks”.', 'feature-accuracy': 'Yours: see it under “Your rating and perks”.' };
+  'feature-openings': 'Yours: see it under “Your rating and perks”.', 'feature-accuracy': 'Yours: see it under “Your rating and perks”.',
+  'feature-deep-review': 'Yours: tick “Deep review” when you review a game.', 'feature-mistake-trainer': 'Yours: see it under “Your rating and perks”.',
+  'feature-coach': 'Yours: it appears in games against the computer on the Play page.' };
 
 const keyed = <T,>(path: string) => api<T>(path, { method: 'POST', body: '{}', headers: { authorization: `Bearer ${rewardKey()}` } });
 
@@ -218,6 +221,7 @@ function RatingCard({ me, onDone }: { me: Me; onDone: (m: Me) => void }) {
       {me.owned.includes('feature-history') && <><h3>Rating history</h3><RatingHistory /></>}
       {me.owned.includes('feature-openings') && <><h3>Opening explorer</h3><OpeningExplorer /></>}
       {me.owned.includes('feature-accuracy') && <><h3>Accuracy report</h3><AccuracyReport /></>}
+      {me.owned.includes('feature-mistake-trainer') && <><h3>Mistake trainer</h3><MistakeTrainer /></>}
       {me.fairPlay === 'closed' && <p className="notice bad">This key was closed for fair play: it cannot play rated games, and what it won in rated games went back to its opponents.</p>}
     </section>
   );

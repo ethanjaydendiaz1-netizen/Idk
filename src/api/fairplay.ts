@@ -13,14 +13,15 @@ import { authAccount, state } from './rewards.ts';
 type Row = Record<string, any>;
 const parse = <T>(s: string | null | undefined, d: T): T => { try { return s ? JSON.parse(s) as T : d; } catch { return d; } };
 const toRow = (r: Row): ReportRow => ({ rating: r.rating, analysed: r.analysed, matches: r.matches, hard: r.hard, hardMatches: r.hard_matches, cplSum: r.cpl_sum,
-  timeCv: r.time_cv, timeCorr: r.time_corr, blurred: r.blurred, blurredMatches: r.blurred_matches, flags: parse(r.flags, {}) });
+  timeCv: r.time_cv, timeCorr: r.time_corr, blurred: r.blurred, blurredMatches: r.blurred_matches, flags: parse(r.flags, {}), accuracy: r.accuracy, perMove: parse(r.per_move, []) });
 
 /** Finished rated games that have no report yet, oldest first, with what the analysis needs. */
 export async function pending(_req: Request, env: Env, url: URL) {
   const limit = Math.min(100, Math.max(1, Number(url.searchParams.get('limit') ?? 20) || 20));
   const rows = (await env.DB.prepare(`SELECT id, variant, start_fen, moves, times, signals, white_account, black_account, white_rating, black_rating, result, reason, updated_at
     FROM play_games g WHERE rated=1 AND status='finished' AND white_account IS NOT NULL AND black_account IS NOT NULL
-      AND NOT EXISTS (SELECT 1 FROM fairplay_reports r WHERE r.game_id=g.id) ORDER BY updated_at LIMIT ?`).bind(limit).all<Row>()).results;
+      AND NOT EXISTS (SELECT 1 FROM fairplay_reports r WHERE r.game_id=g.id)
+    ORDER BY EXISTS (SELECT 1 FROM fairplay_flags f WHERE f.game_id=g.id) DESC, updated_at LIMIT ?`).bind(limit).all<Row>()).results;
   return json({ items: rows.map(g => ({ id: g.id, variant: g.variant, startFen: g.start_fen, moves: parse<string[]>(g.moves, []), times: parse<(number | null)[]>(g.times, []),
     signals: parse<unknown[]>(g.signals, []), result: g.result, reason: g.reason, white: { account: g.white_account, rating: g.white_rating }, black: { account: g.black_account, rating: g.black_rating } })) });
 }
@@ -74,8 +75,12 @@ export async function recompute(env: Env, id: string) {
   const acct = await env.DB.prepare('SELECT rating FROM reward_accounts WHERE id=?').bind(id).first<Row>();
   const a = assess(own, baseline(others, own[0]?.rating ?? acct?.rating ?? 1500));
   const ctx = await context(env, id);
-  const review = a.review || ctx.manipulation.length > 0;
-  const reasons = [...a.reasons, ...ctx.manipulation.map(m => `Possible rating manipulation: ${m}`)];
+  // Opponents' reports ask for a look; one report alone keeps the case on watch, reports from two different players open it.
+  const flagged = (await env.DB.prepare(`SELECT COUNT(*) n, COUNT(DISTINCT COALESCE(reporter_account, game_id || seat)) who FROM fairplay_flags WHERE reported_account=? AND at > ?`)
+    .bind(id, Date.now() - 90 * 86400_000).first<Row>()) ?? { n: 0, who: 0 };
+  const review = a.review || ctx.manipulation.length > 0 || flagged.who >= 2;
+  const reasons = [...a.reasons, ...ctx.manipulation.map(m => `Possible rating manipulation: ${m}`),
+    ...(flagged.n ? [`Reported by opponents in ${flagged.n} game${flagged.n === 1 ? '' : 's'} in 90 days (${flagged.who} different player${flagged.who === 1 ? '' : 's'}). A report asks for a look; it is not evidence.`] : [])];
   const prev = await env.DB.prepare('SELECT * FROM fairplay_cases WHERE account_id=?').bind(id).first<Row>();
   let status: string = review ? 'open' : 'watch';
   if (prev?.status === 'closed') status = 'closed';
@@ -91,12 +96,13 @@ export async function recompute(env: Env, id: string) {
 export async function queue(_req: Request, env: Env, url: URL) {
   const status = url.searchParams.get('status');
   const rows = (await env.DB.prepare(`SELECT c.account_id, c.status, c.score, c.reasons, c.updated_at, c.decided_at, a.public_name, a.rating, a.rated_games,
-      (SELECT COUNT(*) FROM fairplay_reports r WHERE r.account_id=c.account_id) reports
+      (SELECT COUNT(*) FROM fairplay_reports r WHERE r.account_id=c.account_id) reports,
+      (SELECT COUNT(*) FROM fairplay_flags f WHERE f.reported_account=c.account_id) flagged
     FROM fairplay_cases c JOIN reward_accounts a ON a.id=c.account_id WHERE (?1 IS NULL OR c.status=?1)
-    ORDER BY c.status='open' DESC, c.score DESC LIMIT 200`).bind(status).all<Row>()).results;
+    ORDER BY c.status='open' DESC, flagged > 0 DESC, c.score DESC LIMIT 200`).bind(status).all<Row>()).results;
   const pendingGames = (await env.DB.prepare(`SELECT COUNT(*) n FROM play_games g WHERE rated=1 AND status='finished' AND white_account IS NOT NULL AND black_account IS NOT NULL
     AND NOT EXISTS (SELECT 1 FROM fairplay_reports r WHERE r.game_id=g.id)`).first<Row>())?.n ?? 0;
-  return json({ pendingGames, items: rows.map(r => ({ account: r.account_id, name: r.public_name ?? null, rating: Math.round(r.rating), ratedGames: r.rated_games, reports: r.reports,
+  return json({ pendingGames, items: rows.map(r => ({ account: r.account_id, name: r.public_name ?? null, rating: Math.round(r.rating), ratedGames: r.rated_games, reports: r.reports, flagged: r.flagged,
     status: r.status, score: r.score, reasons: parse<string[]>(r.reasons, []), updatedAt: r.updated_at, decidedAt: r.decided_at })) });
 }
 
@@ -180,4 +186,43 @@ export async function accuracy(req: Request, env: Env) {
       inaccuracies: pm.filter(m => m[3] >= 50 && m[3] < 100).length, mistakes: pm.filter(m => m[3] >= 100 && m[3] < 300).length, blunders: pm.filter(m => m[3] >= 300).length,
       worst: pm.filter(m => m[3] >= 100).sort((x, y) => y[3] - x[3]).slice(0, 3).map(m => ({ ply: m[0], played: m[1], cpl: m[3] })), at: r.created_at };
   }) });
+}
+
+/**
+ * One game for a reviewer, move by move: server think time, the page's report, and (when analysed) the engine's choice, whether
+ * the position was hard and the centipawns lost. Moves where several signs meet are marked, with the reason.
+ */
+export async function gameDetail(_req: Request, env: Env, id: string) {
+  const g = await env.DB.prepare('SELECT * FROM play_games WHERE id=?').bind(id).first<Row>();
+  if (!g) throw new ApiError(404, 'not_found', 'There is no such game.');
+  const moves = parse<string[]>(g.moves, []), times = parse<(number | null)[]>(g.times, []), signals = parse<(Record<string, unknown> | null)[]>(g.signals, []);
+  const reps = (await env.DB.prepare('SELECT account_id, engine, accuracy, analysed, matches, hard, hard_matches, per_move FROM fairplay_reports WHERE game_id=?').bind(id).all<Row>()).results;
+  const per = new Map<number, [number, string, string | null, number, number, number | null]>();
+  for (const r of reps) for (const m of parse<[number, string, string | null, number, number, number | null][]>(r.per_move, [])) per.set(m[0], m);
+  const flags = (await env.DB.prepare('SELECT seat, reason, at FROM fairplay_flags WHERE game_id=?').bind(id).all<Row>()).results;
+  const startWhite = !g.start_fen || g.start_fen.split(' ')[1] !== 'b';
+  const rows = moves.map((uci, ply) => {
+    const pm = per.get(ply), sig = signals[ply] ?? null, ms = times[ply] ?? null;
+    const match = pm ? pm[1] === pm[2] : null, hard = pm ? !!pm[4] : null;
+    const why: string[] = [];
+    if (pm && match && hard) {
+      if (ms !== null && ms < FAIRPLAY.instantMs) why.push('hard position, engine move in under 1.5 s');
+      if (sig && Number(sig.blurMs ?? 0) >= 1000) why.push('hard position, engine move after leaving the page');
+    }
+    if (sig?.untrusted) why.push('move not made by a person’s click or key');
+    if (sig?.automation) why.push('browser automation');
+    if (Number(sig?.tamper ?? 0) > 0) why.push('modified page');
+    if (Number(sig?.foreign ?? 0) > 0) why.push('something drew on the board');
+    return { ply, side: (ply % 2 === 0) === startWhite ? 'white' : 'black', uci, ms, best: pm?.[2] ?? null, match, hard, cpl: pm?.[3] ?? null, signal: sig, suspicious: why };
+  });
+  // The longest run of engine moves per side, among analysed moves.
+  const run = { white: 0, black: 0 }, cur = { white: 0, black: 0 };
+  for (const r of rows) if (r.match !== null) { const s = r.side as 'white' | 'black'; cur[s] = r.match ? cur[s] + 1 : 0; run[s] = Math.max(run[s], cur[s]); }
+  return json({
+    id: g.id, variant: g.variant, rated: !!g.rated, result: g.result, reason: g.reason, startFen: g.start_fen,
+    white: { name: g.white_name, account: g.white_account, rating: g.white_rating }, black: { name: g.black_name, account: g.black_account, rating: g.black_rating },
+    sameNetwork: !!g.white_net && g.white_net === g.black_net, analysed: reps.length > 0, engine: reps[0]?.engine ?? null,
+    reports: reps.map(r => ({ account: r.account_id, accuracy: r.accuracy, analysed: r.analysed, matches: r.matches, hard: r.hard, hardMatches: r.hard_matches })),
+    longestRun: run, flags, moves: rows,
+  });
 }

@@ -123,4 +123,17 @@ Ranks, discounts and earned items are in `src/shared/rewards.ts` (`RANKS` and th
 
 **Reviewing.** Settings → Fair play review (signed in). Each case shows the z-scores, the reasons, per-game reports and page flags. **Clear** keeps the account and only reopens the case if the score grows clearly (+1.5). **Close** is a decision by a person, never automatic: the account loses rated play and leaves the rating list, and every opponent it beat in a rated game gets the points and rating back, once. Both are written to the audit log.
 
+**Round 6: more statistics, reports, a per-game inspector, and a stricter page.**
+
+- *Every online game now locks the site's engines*, rated or not. The evaluation bar and the coach exist only in games on this device against the computer, or computer against computer. They are never shown in online games or in fog of war.
+- *New statistics*, each a z-score against players near the same rating:
+  - the longest run of consecutive engine moves, judged against what that player's own match rate would produce by chance, with a correction for the number of games;
+  - near-perfect games (20 or more analysed moves at 97% accuracy or better);
+  - engine moves played in under 1.5 s on hard positions;
+  - a sudden jump: the last 10 games compared with older games, with at least 100 analysed moves on each side.
+- *Two tabs, or a second device with Stockfish.* Another tab in the same browser is blocked by the engine lock, and a page report shows it. **An engine on a phone, another computer or an external program is invisible to the page.** It can only be caught from the moves: the match rate, the hard-position match rate, streaks, near-perfect games and even think times. The synthetic test for that case is in `tests/fairplay.test.ts` ("second device"): no page flags at all, yet the case opens on the statistics alone.
+- *Userscripts and page modifications.* The page checks whether its own network, timer, event, storage and JSON functions are still the browser's built-in ones. It also checks for userscript-manager globals and for scripts the site did not serve, and reports the count with each move as `tamper` (0–20). Three or more such moves together with a match or hard-match z of 2 or more open a case. **A careful script can hide from all of these checks**, and the report comes from the page itself. That is why it only ever counts against the player who sent it, and why the moves remain the real evidence.
+- *Reports from opponents.* After a finished game, a seated player with a reward key can report the opponent once per game ("Report for fair play", at most 500 characters). One report keeps the case on watch with a reason. Reports from two different players within 90 days open the case. A report asks for a look; it is not evidence, and the queue shows it in a "Reported" column.
+- *Game inspector.* In Settings → Fair play → Review → Games, **Inspect** shows one game move by move: the move played, the engine's choice (✓ when they match), hard position, centipawn loss, server think time, time away from the tab, page flags, and why the move is marked. It also shows the longest engine run for each side, whether both players were on one network, and the opponent's report. "Marked moves only" filters the table.
+
 **Points security.** Every points change is written by the server in one transaction with a guard (balance checks, one payout per game, unique ledger refs). The page cannot award points; editing the page changes only what that browser shows.

@@ -79,6 +79,9 @@ export class Board {
   private readonly extra = new Int32Array(UNDO);
   private top = 0;
   private readonly tmp = new Int32Array(32);
+  /** pinMark[s] === pinStamp marks our piece on s as pinned to our king (or every piece, when in check); see `generate`. */
+  private readonly pinMark = new Int32Array(64);
+  private pinStamp = 0;
 
   static from(pos: Chess): Board {
     const b = new Board();
@@ -169,8 +172,27 @@ export class Board {
    * Legal moves in chessops' order into `out` from `n`, returning the new count. With `capturesOnly`, only captures of a piece,
    * en passant and promotions, and a promotion only to a queen (what the search's quiescence asks chessops' list for).
    */
-  generate(out: Int32Array, n: number, capturesOnly: boolean): number {
+  generate(out: Int32Array, n: number, capturesOnly: boolean, check?: boolean): number {
     const sq = this.sq, us = this.turn, them = us ^ 1, tmp = this.tmp;
+    // Legality without making each move: a move needs the full check (`safe`) only if it is a king move, en passant, made
+    // while in check, or made by a piece pinned to the king. Every other move cannot expose the king, so it is legal as
+    // generated. This filters exactly the moves `safe` would and keeps the order, so the output is unchanged.
+    const kingSq = this.king[us]!, inCheck = check ?? this.attacked(kingSq, them);
+    const stamp = ++this.pinStamp, mark = this.pinMark;
+    if (!inCheck) {
+      const rook = (them << 3) | (ROOK + 1), bishop = (them << 3) | (BISHOP + 1), queen = (them << 3) | (QUEEN + 1);
+      for (let d = 0; d < 8; d++) {
+        const ray = RAYS[d]![kingSq]!;
+        let own = -1;
+        for (let k = 0; k < ray.length; k++) {
+          const t = ray[k]!, p = sq[t]!;
+          if (!p) continue;
+          if (colourOf(p) === us) { if (own >= 0) break; own = t; continue; }
+          if (own >= 0 && (p === queen || p === (d < 4 ? rook : bishop))) mark[own] = stamp;
+          break;
+        }
+      }
+    }
     for (let from = 0; from < 64; from++) {
       const p = sq[from]!;
       if (!p || colourOf(p) !== us) continue;
@@ -186,21 +208,21 @@ export class Board {
             if (q && colourOf(q) === them) tmp[c++] = t;
             else if (t === this.ep && !q) tmp[c++] = t;
           }
-          if (!sq[step]) {
+          if (!sq[step] && (!capturesOnly || step >> 3 === 0 || step >> 3 === 7)) {
             tmp[c++] = step;
             const double = step + fwd;
             if ((us === 0 ? from < 16 : from >= 48) && !sq[double]) tmp[c++] = double;
           }
         }
       } else if (role === KNIGHT || role === KING) {
-        for (const t of (role === KNIGHT ? KNIGHT_TO : KING_TO)[from]!) { const q = sq[t]!; if (!q || colourOf(q) === them) tmp[c++] = t; }
+        for (const t of (role === KNIGHT ? KNIGHT_TO : KING_TO)[from]!) { const q = sq[t]!; if (q ? colourOf(q) === them : !capturesOnly) tmp[c++] = t; }
         if (role === KING && !capturesOnly) c = this.castles(from, tmp, c);
       } else {
         for (let d = role === BISHOP ? 4 : 0, end = role === ROOK ? 4 : 8; d < end; d++) {
           const ray = RAYS[d]![from]!;
           for (let k = 0; k < ray.length; k++) {
             const t = ray[k]!, q = sq[t]!;
-            if (!q) { tmp[c++] = t; continue; }
+            if (!q) { if (!capturesOnly) tmp[c++] = t; continue; }
             if (colourOf(q) === them) tmp[c++] = t;
             break;
           }
@@ -208,13 +230,14 @@ export class Board {
       }
       // Ascending destination squares, as chessops iterates them.
       for (let i = 1; i < c; i++) { const v = tmp[i]!; let j = i - 1; while (j >= 0 && tmp[j]! > v) { tmp[j + 1] = tmp[j]!; j--; } tmp[j + 1] = v; }
+      const check = inCheck || role === KING || mark[from] === stamp;
       for (let i = 0; i < c; i++) {
         const to = tmp[i]!, q = sq[to]!;
         if (q && colourOf(q) === us) { out[n++] = from | (to << 6); continue; } // castling, already checked
         const ep = role === PAWN && to === this.ep && !q;
         const promo = role === PAWN && (to >> 3 === 0 || to >> 3 === 7);
         if (capturesOnly && !q && !ep && !promo) continue;
-        if (!this.safe(from, to, ep ? to + (us === 0 ? -8 : 8) : to)) continue;
+        if ((check || ep) && !this.safe(from, to, ep ? to + (us === 0 ? -8 : 8) : to)) continue;
         if (promo) { if (capturesOnly) out[n++] = from | (to << 6) | (QUEEN << 12); else for (const r of PROMOTIONS) out[n++] = from | (to << 6) | (r << 12); }
         else out[n++] = from | (to << 6);
       }

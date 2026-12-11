@@ -15,7 +15,8 @@
 //
 // Fair play (src/api/fairplay.ts): every move records how long it took by the server's clock and what the player's page reported
 // about it; rated seats record a keyed hash of their network. An account closed for fair play cannot sit in a rated game.
-import { playCreateInput, playDrawInput, playJoinInput, playMoveInput, playQuickInput } from '../shared/schemas.ts';
+import { recompute as fpRecompute } from './fairplay.ts';
+import { playCreateInput, playDrawInput, playJoinInput, playMoveInput, playQuickInput, playReportInput } from '../shared/schemas.ts';
 import { expected, kFactor, MAX_MATCH_WINDOW, payout, PROVISIONAL_GAMES, RATING_FLOOR, stakesFor } from '../shared/rating.ts';
 import { itemById } from '../shared/rewards.ts';
 import { fogView, gameEnd, legalMoves, play, sideToMove, startFen, type VariantId } from '../shared/variants.ts';
@@ -400,4 +401,22 @@ export async function openings(req: Request, env: Env) {
   const list = (m: Map<string, { games: number; score: number }>) => [...m].map(([line, e]) => ({ line, plies: line.split(' ').length, games: e.games, score: Math.round(e.score / e.games * 1000) / 10 }))
     .sort((a, b) => a.line.localeCompare(b.line));
   return json({ games: rows.length, white: list(out.white), black: list(out.black) });
+}
+
+/**
+ * A player reports the opponent of a game that has ended. Stored once per seat; the reported account's case is opened for
+ * a person to look at (a report is a request for review, not evidence), and the game is analysed first in the next run.
+ */
+export async function report(req: Request, env: Env, id: string) {
+  const { g, seat } = await seated(req, env, id);
+  const { reason } = await readBody(req, playReportInput);
+  if (g.status !== 'finished' && g.status !== 'aborted') throw new ApiError(409, 'not_over', 'A game can be reported once it has ended.');
+  const opp = seat === 'white' ? g.black_account : g.white_account;
+  if (!opp) throw new ApiError(409, 'no_account', 'The other player played without a reward key, so there is no account to review.');
+  const mine = seat === 'white' ? g.white_account : g.black_account;
+  const done = await env.DB.prepare('INSERT OR IGNORE INTO fairplay_flags(game_id,seat,reporter_account,reported_account,reason,at) VALUES(?,?,?,?,?,?)')
+    .bind(id, seat, mine ?? null, opp, reason, Date.now()).run();
+  if (!done.meta.changes) throw new ApiError(409, 'already_reported', 'You have already reported this game.');
+  await fpRecompute(env, opp);
+  return json({ reported: true }, 201);
 }

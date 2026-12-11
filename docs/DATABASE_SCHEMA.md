@@ -474,6 +474,10 @@ UPDATE schema_meta SET version = 10;
 
 `play_games` gains `times` (server think time per ply, ms, JSON), `signals` (the page's report per ply or null, JSON), `white_net`/`black_net` (a keyed hash of each rated player's network, /64 for IPv6, never the address) and `white_look`/`black_look`. `reward_accounts.fair_play` is `ok` or `closed`. `reward_ledger` is rebuilt to allow the kinds `fair_play_clawback` and `fair_play_refund`. New tables: `fairplay_reports` (one per game and account: engine, analysed moves, engine matches, hard positions and matches, centipawn loss, accuracy, time variation and time/difficulty correlation, blurred moves, page-report flags, per-move details), `fairplay_cases` (one per account: watch/open/cleared/closed, score, reasons, evidence, decision and who made it) and `fairplay_adjustments` (guards that a closed account's opponent gets a lost rating back once). Schema version 13.
 
+## Migration 0014: fair-play reports (built; see `migrations/0014_fair_play_reports.sql`)
+
+New table `fairplay_flags(game_id, seat CHECK IN ('white','black'), reporter_account, reported_account, reason, at)` with primary key `(game_id, seat)`, so each seat can report once per game, and an index on `(reported_account, at)`. Schema version 14.
+
 ## Retention (proposed)
 
 Expired or stopped workers with no results: delete after 7 days. Rejected raw output: 30 days. Accepted results, games and analyses: kept. Review when the database passes 300 MB of the 500 MB free limit.

@@ -250,6 +250,20 @@ Points can also buy perks that are not looks.
   - **Rating history** (2,500): a chart of your rating and a list of your rated games, with the points won or lost in each.
   - **Board designer** (4,000): pick your own two square colours, on any board.
   - **Grandmaster computer** (6,000): an extra level on the Play page that searches ten times longer than the strongest free level.
+  - **Deep review** (25,000): game review searches ten times longer, with three lines when Stockfish is available.
+  - **Mistake trainer** (30,000): your reviewed mistakes come back as puzzles. Find the better move, or show the answer.
+  - **Coach** (40,000): in games against the computer on this device, a note on each of your moves (strong, good, inaccuracy, mistake or blunder, and the better move) and a Hint button. Never in online games.
+
+**Game review** (free). After a finished game, **Review this game** analyses every move in your browser and shows:
+
+- accuracy for each side;
+- counts of brilliant, great, best, excellent, good, book, forced, inaccuracy, mistake, miss and blunder moves;
+- the opening name and an evaluation graph;
+- for each move, a short explanation of what it does and what was better.
+
+The thresholds are this site's own rules, not chess.com's. With no approved Stockfish build on the server, the review uses the student engine, which counts material only and misjudges positions.
+
+The evaluation bar appears only in games against the computer or computer against computer, and never in fog of war. In online games the site's engines are locked in every tab of that browser.
 
 Drawn pieces are now lit as solids, with a bevel, a highlight and a soft contact shadow. This is done with SVG lighting filters in the page itself, so no files are downloaded. The free **Flat pieces** mod turns it off. Three **Sculpted materials** finishes add real surface texture:
 

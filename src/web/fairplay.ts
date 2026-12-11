@@ -57,6 +57,33 @@ export function useRatedLock(): string | null {
 /** Elements the board itself draws; anything else appearing inside it was put there by something other than this site. */
 const BOARD_TAGS = new Set(['DIV', 'SPAN', 'IMG', 'BUTTON', 'I', 'SMALL', 'B', 'CANVAS']);
 
+/**
+ * Signs that the page was changed from outside: browser functions the site relies on replaced by script (a userscript or
+ * extension wrapping them to read or drive the game), userscript-manager objects in the page, and scripts the site did not
+ * serve. Some ordinary extensions also wrap functions, so this is evidence for a reviewer, never a verdict on its own; and a
+ * determined person can hide all of it. Counted once per check: the number of distinct signs.
+ */
+export function tamperSigns(): string[] {
+  const out: string[] = [];
+  const nativeToString = Function.prototype.toString;
+  const isNative = (f: unknown) => { try { return typeof f === 'function' && /\{\s*\[native code\]\s*\}\s*$/.test(nativeToString.call(f)); } catch { return false; } };
+  const checks: [string, unknown][] = [
+    ['fetch', window.fetch], ['XMLHttpRequest.open', XMLHttpRequest.prototype.open], ['XMLHttpRequest.send', XMLHttpRequest.prototype.send],
+    ['WebSocket.send', WebSocket.prototype.send], ['addEventListener', EventTarget.prototype.addEventListener], ['dispatchEvent', EventTarget.prototype.dispatchEvent],
+    ['MutationObserver', window.MutationObserver], ['Function.toString', nativeToString], ['HTMLElement.click', HTMLElement.prototype.click],
+    ['setTimeout', window.setTimeout], ['requestAnimationFrame', window.requestAnimationFrame], ['Storage.setItem', Storage.prototype.setItem],
+    ['Storage.getItem', Storage.prototype.getItem], ['JSON.parse', JSON.parse], ['postMessage', window.postMessage],
+  ];
+  for (const [name, f] of checks) if (!isNative(f)) out.push(`patched ${name}`);
+  for (const k of ['GM_info', 'GM', 'unsafeWindow', 'GM_xmlhttpRequest', 'GM_addElement', '__tampermonkey', '__violentmonkey']) if (k in window) out.push(`userscript manager (${k})`);
+  for (const sc of document.querySelectorAll('script')) {
+    let ours = false;
+    try { ours = !!sc.src && new URL(sc.src, location.href).origin === location.origin && /\/(app|board3d)[\w.-]*\.js$/.test(new URL(sc.src, location.href).pathname); } catch { /* bad URL: not ours */ }
+    if (!ours) out.push(sc.src ? `script from ${(() => { try { return new URL(sc.src).host; } catch { return 'elsewhere'; } })()}` : 'inline script');
+  }
+  return out;
+}
+
 /** Watches one player's thinking time in an online game and produces the report sent with each move. */
 export class MoveMonitor {
   private thinkingSince = Date.now();
@@ -100,6 +127,7 @@ export class MoveMonitor {
       untrusted: this.lastInput !== null && !this.lastInput.trusted,
       automation: navigator.webdriver === true,
       engineTab: used >= this.thinkingSince - 1000,
+      tamper: Math.min(20, tamperSigns().length),
     };
   }
 

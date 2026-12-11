@@ -7,7 +7,7 @@ import { assess, baseline, FAIRPLAY, moveAccuracy, resultsContext, sideReport, s
 function rng(seed: number) { let a = seed >>> 0; return () => { a = (a + 0x6D2B79F5) >>> 0; let t = a; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
 const normal = (r: () => number) => Math.sqrt(-2 * Math.log(r() || 1e-9)) * Math.cos(2 * Math.PI * r());
 
-type Style = { engine: number; blurOnEngine?: boolean; evenTimes?: boolean };
+type Style = { engine: number; blurOnEngine?: boolean; evenTimes?: boolean; fast?: boolean };
 const HUMAN: Style = { engine: 0 };
 
 /** A 70-ply game in which White plays in `style` and Black is an ordinary person. */
@@ -23,7 +23,7 @@ function game(r: () => number, style: Style) {
     const cpl = match ? 0 : usesEngine ? Math.round(r() * 12) : Math.round(-Math.log(r() || 1e-9) * (hard ? 80 : 45));
     moves.push(match ? `b${i}` : `m${i}`);
     evals.push(e);
-    const think = usesEngine && s.evenTimes ? 3000 * (0.9 + r() * 0.2) : 4000 * (hard ? 2.2 : 1) * Math.exp(normal(r) * 0.55);
+    const think = usesEngine && s.fast ? 500 + r() * 700 : usesEngine && s.evenTimes ? 3000 * (0.9 + r() * 0.2) : 4000 * (hard ? 2.2 : 1) * Math.exp(normal(r) * 0.55);
     times.push(Math.round(think));
     signals.push({ blurMs: usesEngine && s.blurOnEngine ? 4000 : r() < 0.03 ? 2000 : 0 });
     cp = -Math.max(-250, Math.min(250, cp - cpl)) + Math.round(normal(r) * 10);
@@ -32,7 +32,7 @@ function game(r: () => number, style: Style) {
   return sideReport(moves, evals, times, signals, 'white', 'white');
 }
 const row = (rep: ReturnType<typeof game>, rating = 1500): ReportRow => ({ rating, analysed: rep.analysed, matches: rep.matches, hard: rep.hard, hardMatches: rep.hardMatches, cplSum: rep.cplSum,
-  timeCv: rep.timeCv, timeCorr: rep.timeCorr, blurred: rep.blurred, blurredMatches: rep.blurredMatches, flags: rep.flags });
+  timeCv: rep.timeCv, timeCorr: rep.timeCorr, blurred: rep.blurred, blurredMatches: rep.blurredMatches, flags: rep.flags, accuracy: rep.accuracy, perMove: rep.perMove });
 const account = (r: () => number, style: Style, games: number) => Array.from({ length: games }, () => row(game(r, style)));
 
 describe('fair play: one game', () => {
@@ -83,6 +83,37 @@ describe('fair play: accounts against the population (synthetic)', () => {
     const caught = Array.from({ length: 20 }, () => assess(account(r, { engine: 0.33 }, 40), base)).filter(a => a.review).length;
     if (process.env.FAIRPLAY_RATES) console.log(`one-third engine users caught: ${caught}/20`);
     expect(caught).toBeGreaterThanOrEqual(14);
+  });
+
+  it('catches an engine on a second device: human-like think times, no page signals at all', () => {
+    // The page sees nothing; only the moves can tell. Engine on every move, think times drawn like a person's.
+    const results = Array.from({ length: 10 }, () => assess(account(r, { engine: 1 }, 6), base));
+    for (const a of results) { expect(a.review).toBe(true); expect(a.z.streak!).toBeGreaterThan(2); expect(a.flags.automation + a.flags.untrusted).toBe(0); }
+    // Half the moves, 30 games.
+    const half = Array.from({ length: 20 }, () => assess(account(r, { engine: 0.5 }, 30), base)).filter(a => a.review).length;
+    if (process.env.FAIRPLAY_RATES) console.log(`second-device, half the moves, 30 games: ${half}/20`);
+    expect(half).toBeGreaterThanOrEqual(18);
+  });
+
+  it('a fifth of the moves is harder to see: the rate is printed, not claimed', () => {
+    const caught = Array.from({ length: 20 }, () => assess(account(r, { engine: 0.2 }, 50), base)).filter(a => a.review).length;
+    if (process.env.FAIRPLAY_RATES) console.log(`one-fifth engine users, 50 games: ${caught}/20`);
+    expect(caught).toBeGreaterThanOrEqual(0);
+  });
+
+  it('sees a sudden improvement, near-perfect games and instant answers on hard positions', () => {
+    const newest = account(r, { engine: 0.7 }, 10), older = account(r, HUMAN, 30);
+    const a = assess([...newest, ...older], base);
+    expect(a.z.jump!).toBeGreaterThan(3);
+    expect(a.reasons.some(x => x.includes('rose sharply'))).toBe(true);
+    const fast = assess(account(r, { engine: 0.5, fast: true }, 15), base);
+    expect(fast.z.instant!).toBeGreaterThan(3);
+    const perfect = assess(account(r, { engine: 1 }, 8), base);
+    expect(perfect.perfectGames).toBeGreaterThan(4);
+    expect(perfect.z.perfect!).toBeGreaterThan(3);
+    // An honest account shows none of these.
+    const honest = assess(account(r, HUMAN, 30), base);
+    for (const k of ['streak', 'perfect', 'instant', 'jump'] as const) expect(honest.z[k] ?? 0).toBeLessThan(2.5);
   });
 
   it('notices engine moves made after switching away from the page', () => {
