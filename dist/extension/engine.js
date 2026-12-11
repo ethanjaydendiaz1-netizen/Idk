@@ -417,7 +417,7 @@ export class Match {
         this.lastNearT[i] = w.time;
         const ts = this.dodgeT[i]; ts.push(w.time);
         while (ts.length && w.time - ts[0] > 2.5) ts.shift();
-        if (ts.length >= 10) { this.highlight(i, `dodge chain ×${ts.length}`, w, false, 3 + ts.length / 4); ts.length = 0; }
+        if (ts.length >= Math.max(12, Math.ceil(w.cfg.maxBullets * this.n * 0.08))) { this.highlight(i, `dodge chain ×${ts.length}`, w, false, 3 + ts.length / 4); ts.length = 0; }
       }
       this.near[i] = t.stats.nearMisses;
       const b = this.bots[i], h = this.meta[i] ? !!this.meta[i].hold : !!(b && b.hold);
