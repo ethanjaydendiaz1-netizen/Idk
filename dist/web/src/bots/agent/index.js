@@ -26,7 +26,7 @@ export const DEFAULT_PARAMS = Object.freeze({
   rcMaxCells: 6, mineSpacing: 2, wBlastDanger: 400,
   reactTicks: 0, maxTracks: 64, calmSkip: true, squeeze: true, deepBeam: 40, deepSeg: 5, longTicks: 150, longBeam: 10, longSeg: 10,
   wSpace: 60, spaceDist: 115, zoneMargin: 30, wZone: 4,
-  gapTiming: true, gapCount: 6, gapEvery: 6, wSched: 2.5, replanEvery: 2, clearTicks: 15, wBump: 40, weaponPatience: 4, maxIdle: 45,
+  gapTiming: true, gapCount: 6, gapEvery: 6, wSched: 2.5, replanEvery: 2, clearTicks: 15, wBump: 40, weaponPatience: 4, maxIdle: 30,
   wPress: 0.04, wClutter: 0.15, maxOwnNear: 3, maxClutter: 0.6,
   pressShots: true, pressAmmo: 0.6, pressMinDist: 200, pressMin: 0.6,
   foresee: 150, wHeat: 18, heatEvery: 3, heatRadius: 340, heatStep: 3, heatTau: 45,
@@ -227,7 +227,7 @@ export class Agent {
     const mvd = this.lastPos ? Math.hypot(me.x - this.lastPos.x, me.y - this.lastPos.y) : 1;
     this.lastPos = { x: me.x, y: me.y };
     this.idle = mvd < 0.2 ? (this.idle || 0) + 1 : 0;
-    if (this.idle > P.maxIdle && !this.timing && !(P.alwaysAmbush && this.idle < 3 * P.maxIdle) && !(this.aim && this.aim.score >= 0.3 && this.idle < 2 * P.maxIdle)) {
+    if (this.idle > P.maxIdle && !this.timing && !(P.alwaysAmbush && this.idle < 3 * P.maxIdle) && !(this.aim && this.aim.score >= 0.3 && this.idle < 1.5 * P.maxIdle)) {
       this.nudge = this.reposition(world, me, opp, goal, zone ? { x: zone.x, y: zone.y, r: zoneSafe } : null);
       this.idle = 0;
     }
@@ -298,8 +298,9 @@ export class Agent {
       if (this.aimHold !== undefined && this.aimHold !== null && Math.abs(angleWrap(aimHeading - this.aimHold)) < 0.1) aimHeading = this.aimHold;
       this.aimHold = aimHeading;
     } else this.aimHold = null;
-    const exposure = opp && oppAmmo > 0 && me.shieldT < 1 ? { x: opp.x, y: opp.y, w: this.tactics.wExposure ?? P.wExposureAttack } : null;
-    const holding = this.aim && this.aim.score >= 0.3;
+    const exposure = opp && oppAmmo > 0 && me.shieldT < 1 ? { x: opp.x, y: opp.y, w: (this.tactics.wExposure ?? P.wExposureAttack) * (this.nudge ? 0.5 : 1) } : null;
+    const holding = this.aim && this.aim.score >= 0.3 && !this.nudge;
+    if (this.nudge) wAim *= 0.2;
     const calm = !tracks.length && !world.mines.length && me.frozenT <= 0 && this.planner.last && this.planner.last.cost < C_COLL;
     this.planner.warmOk = this.planner.lastTick === world.tick - 1;
     const fresh = this.planner.lastTick === world.tick - 1 && this.planner.last && this.planner.last.cost < C_COLL;

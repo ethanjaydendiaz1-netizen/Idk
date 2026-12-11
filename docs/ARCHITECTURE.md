@@ -201,19 +201,18 @@ committed plan. This rules out contradictory commands.
   - Vulture: perfect timing from cover.
   - Ambusher: hidden spots.
 
-## Round 8 notes: keep moving
+## Round 8 notes: why bots stood still
 
-- **Why they stood still.** The planner charged `wMove` per moving tick, so once a bot reached its goal (standoff, perch, ambush spot) standing still was its cheapest plan. Over 8-tank, 2-minute runs, about 40% of ticks were near-stationary.
-- **Movement reward.** The planner now subtracts `moveBonus` per moving tick:
-  - The reward is `activity × (0.35 + 0.65 × min(1, idleTicks/25))`, so it grows the longer a bot stays still.
-  - It is multiplied by 3 (`activityFast`) in fast-fire modes.
-  - `wReverse` (40) penalises flipping drive direction, which stops back-and-forth rocking.
-  - The reposition nudge fires after 35 idle ticks, and aim-holding and ambushing can no longer block it forever.
-- **Results.**
+- **Reverted.** The movement reward, the reversal penalty and the barrel-line experiment are removed. Forcing movement doubled Flexer's death rate. Flexer is back to its Round 5 parameters, and the planner defaults are back to Round 5 values.
+- **Root cause.** After `maxIdle` ticks without moving, the bot picks a nearby spot to move to (the "nudge"). Two things stopped it moving there:
+  - The nudge was skipped entirely while the bot held a decent aim or was an ambusher.
+  - While holding aim, the planner cut the goal pull to 30% and charged for turning the barrel away. The nudge spot is a goal, so it lost to the aim cost and the bot stayed frozen with an active nudge.
+- **Fix.**
+  - The nudge fires after 30 idle ticks: 45 while aiming, 90 for ambushers.
+  - While it is active, the goal pull is not reduced, aim weight is ×0.2 and exposure cost is ×0.5.
+- **Results** (8 tanks, 2 × 2 min, counting ticks with no movement and no turning):
 
-  | Mode | Still ticks: before → after | Reversals per min: before → after |
+  | Mode | Frozen ticks: before → after | Stalls over 1 s: before → after |
   |---|---|---|
-  | Plain | 43% → 21% | 65 → 20 |
-  | Frenzy | 37% → 17% | not measured |
-
-  Untouchable still has a lower death rate than Insane for every personality (6 tanks, 8 seeds).
+  | Plain | 31% → 27% | 30 → 23 |
+  | Frenzy | 25% → 20% | 23 → 9 |
