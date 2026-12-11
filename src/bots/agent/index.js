@@ -239,6 +239,8 @@ export class Agent {
     const box = this.nearBox(world, me, opp);
     if (box && !this.hold) goal = box;
     const storm = this.stormCount(tracks, me);
+    if (P.dareChance && world.time >= (this.dareRoll || 0)) { this.dareRoll = world.time + 4; this.dare = this.rng.next() < P.dareChance ? world.time + 3 : 0; }
+    const daring = this.dare && world.time < this.dare;
     const need = Math.max(P.stormCount, Math.ceil(P.stormPerShell * cfg.maxBullets));
     let schedule = null;
     if (P.gapTiming && goal && storm >= Math.min(need, P.gapCount)) {
@@ -294,6 +296,12 @@ export class Agent {
       if (this.aimHold !== undefined && this.aimHold !== null && Math.abs(angleWrap(aimHeading - this.aimHold)) < 0.1) aimHeading = this.aimHold;
       this.aimHold = aimHeading;
     } else this.aimHold = null;
+    this.barrierA = null;
+    if (P.barrier && opp && spec.type === 'bullet' && !(this.aim && this.aim.score >= P.minAimScore) && ammo >= Math.ceil(cfg.maxBullets * P.barrierAmmo)) {
+      const lane = this.barrierLane(world, me);
+      if (lane !== null) { this.barrierA = lane; aimHeading = lane; wAim = P.wAim * 0.7; }
+    }
+    this.tactics.aimScore = this.aim ? this.aim.score : 0;
     const exposure = opp && oppAmmo > 0 && me.shieldT < 1 ? { x: opp.x, y: opp.y, w: (this.tactics.wExposure ?? P.wExposureAttack) * (this.nudge ? 0.5 : 1) } : null;
     const holding = this.aim && this.aim.score >= 0.3 && !this.nudge;
     if (this.nudge) wAim *= 0.2;
@@ -313,7 +321,7 @@ export class Agent {
       pocket: opp && (oppAmmo > 1 || P.pocketAlways) ? this.pocketCost(world) : null,
       danger: this.weaponDanger(world, opp),
       schedule, wSched: P.wSched,
-      heat: P.wHeat ? this.heat : null, wHeat: (P.flexOnlyImpossible ? (this.planner.last && this.planner.last.coll >= 0 ? P.flexRetreatHeat : P.wHeat) : P.wHeat < 0 && storm >= (P.flexRetreat || Infinity) ? P.flexRetreatHeat : P.wHeat < 0 && storm >= (P.flexMax || Infinity) ? P.flexCalm : P.wHeat) * (tracks.length > 12 && !P.flexOnlyImpossible ? 0.35 : 1) * (this.tactics.mode === 'hill' && P.wHeat > 0 ? 0.4 : 1),
+      heat: P.wHeat ? this.heat : null, wHeat: (daring ? P.wHeat : P.flexOnlyImpossible ? (this.planner.last && this.planner.last.coll >= 0 ? P.flexRetreatHeat : P.wHeat) : P.wHeat < 0 && storm >= (P.flexRetreat || Infinity) ? P.flexRetreatHeat : P.wHeat < 0 && storm >= (P.flexMax || Infinity) ? P.flexCalm : P.wHeat) * (tracks.length > 12 && !P.flexOnlyImpossible ? 0.35 : 1) * (this.tactics.mode === 'hill' && P.wHeat > 0 ? 0.4 : 1),
       zone: zone ? { x: zone.x, y: zone.y, r: zoneSafe, w: P.wZone, field: this.zoneGoal.goal.field } : null,
       crowd: P.wSpace && this.tactics.mode !== 'hill' ? world.tanks.filter((t) => t.alive && t.id !== this.id && Math.abs(t.x - me.x) < 300 && Math.abs(t.y - me.y) < 300) : null,
       hazards: world.mines.length ? world.mines.map((m) => ({ x: m.x, y: m.y, r: cfg.tankRadius + cfg.mineRadius + 3 })) : null,
@@ -323,6 +331,7 @@ export class Agent {
     const out = { drive: ctrl[0], turn: ctrl[1], fire: false };
 
     if (opp && world.canFire(me)) out.fire = this.decideFire(world, me, opp, spec, shotCtx, plan, ammo);
+    if (out.fire) this.tactics.lastShot = world.time;
     if (out.fire) { this.shotLog = (this.shotLog || []).filter((q) => world.time - q.t < 0.7); this.shotLog.push({ a: this.planner.path.as[1], t: world.time, at: opp.id }); }
     this.debug = { mode: this.hold ? 'hold' : this.timing ? 'timing' : this.tactics.mode, cost: plan.cost, coll: plan.coll, aim: this.aim, threats: tracks.length, pressure: this.tactics.pressure };
     return out;
@@ -647,8 +656,10 @@ export class Agent {
     const r = evaluateWeapon(fctx, x, y, a + (this.err || 0), spec, opp);
     if (r.veto) return false;
     if (this.spreadOn(world) && r.p < 0.5 && (this.shotLog || []).some((q) => world.time - q.t < 0.5 && Math.abs(angleWrap(q.a - a)) < 0.07)) return false;
-    const ownNear = this.ownNear(me);
-    if (ownNear >= P.maxOwnNear && r.p < 0.6) return false;
+    if (this.barrierA !== null && spec.type === 'bullet' && !r.risk && Math.abs(angleWrap(a - this.barrierA)) < 0.12 && world.time - (this.barrierT ?? -9) > P.barrierGap && this.ownNear(me) < P.barrierOwn) { this.barrierT = world.time; return true; }
+    const ownNear = this.ownNear(me), trapping = P.trapFire && this.tactics.mode === 'trap' && this.oppPocketed(world, opp);
+    if (ownNear >= (trapping ? P.trapOwn : P.maxOwnNear) && r.p < 0.6) return false;
+    if (trapping && spec.type === 'bullet' && ammo >= 2 && !r.risk && ((r.press || 0) >= P.pressMin || r.p >= P.fireThr[0] * P.trapFire)) return true;
     if ((r.clutter || 0) > P.maxClutter && r.p < 0.5) return false;
     if (spec.type === 'bullet' && r.p < (P.fireThr[2]) && this.pressureShot(world, me, opp, r, ammo, ownNear)) return true;
     if (opp.shieldT > r.tHit) return false;
@@ -665,9 +676,40 @@ export class Agent {
     thr *= 1 - 0.35 * this.tactics.pressure;
     if (Math.hypot(opp.x - me.x, opp.y - me.y) < 220 && segmentClear(me.x, me.y, opp.x, opp.y, world.walls, 2)) thr *= 0.8;
     if (P.strike) thr *= this.strikeWindow(world, me, opp) ? 0.6 : 1.25;
+    if (P.counter && this.underFire(world, me)) thr *= 0.55;
     if (spec.type !== 'bullet') thr *= urgency;
     thr = Math.min(0.95, thr * (P.fireMul || 1));
     return scoreShot(r) >= thr * 0.5 && r.p >= thr;
+  }
+
+  barrierLane(world, me) {
+    const m = world.maze, D = m.cellDist(), mc = m.cellOf(me.x, me.y), P = this.P, lanes = [];
+    for (const t of world.tanks) {
+      if (!t.alive || t.id === me.id || (world.teams && world.teams[t.id] === world.teams[me.id])) continue;
+      const tc = m.cellOf(t.x, t.y);
+      if (D[mc][tc] > P.barrier || D[mc][tc] < 1 || segmentClear(me.x, me.y, t.x, t.y, world.walls, 2.5)) continue;
+      const path = m.path(mc, tc);
+      for (let i = path.length - 2; i >= 1; i--) {
+        const c = m.center(path[i]);
+        if (segmentClear(me.x, me.y, c.x, c.y, world.walls, 3.5)) { lanes.push(Math.atan2(c.y - me.y, c.x - me.x)); break; }
+      }
+    }
+    if (!lanes.length) return null;
+    return lanes[Math.floor(world.time / 0.7) % lanes.length];
+  }
+
+  oppPocketed(world, opp) {
+    const m = world.maze;
+    return !!MazeInfo.of(m).pocketSize[m.cellOf(opp.x, opp.y)];
+  }
+
+  underFire(world, me) {
+    const r2 = (world.cfg.tankRadius + 35) ** 2;
+    for (const t of this.lastTracks || []) {
+      if (t.owner === this.id) continue;
+      for (let k = Math.max(1, t.lethalFrom); k <= Math.min(t.end, 10); k += 2) if ((t.xs[k] - me.x) ** 2 + (t.ys[k] - me.y) ** 2 < r2) { this.fireAtMe = world.time; break; }
+    }
+    return world.time - (this.fireAtMe ?? -99) < this.P.counter;
   }
 
   spreadOn(world) { return this.P.chaosFire || world.cfg.fireCooldown <= 0.06 && world.cfg.maxBullets >= 20; }
