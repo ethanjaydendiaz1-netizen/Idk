@@ -29,6 +29,7 @@ export const DEFAULT_CONFIG = Object.freeze({
 
   laserRange: 700,
   laserFreeze: 0.3,
+  laserCharge: 0.3,
   shotgunShots: 3,
   shotgunPellets: 20,
   shotgunSpread: 0.35,

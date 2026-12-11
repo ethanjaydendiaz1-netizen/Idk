@@ -51,7 +51,7 @@ export const STYLES = {
   },
   trapper: {
     trapBias: 1.2, trapMaxPocket: 7, attackBias: 0.2, standoff: 120, minStandoff: 80,
-    mineSpacing: 1, fireThr: [0.25, 0.35, 0.5],
+    mineSpacing: 1, fireThr: [0.25, 0.35, 0.5], trapFire: 0.5, trapOwn: 5,
   },
   ambusher: {
     alwaysAmbush: true, smartAmbush: true, ambushBias: 1.2, wAmbushAim: 60, attackBias: -0.4, pressureDelay: 20,
@@ -73,13 +73,13 @@ export const STYLES = {
   },
   vulture: {
     target: 'weak', attackBias: 0.2, ambushBias: 0.3, standoff: 170, wExposureAttack: 30,
-    fireThr: [0.28, 0.38, 0.52], pressureDelay: 12, strike: true,
+    fireThr: [0.28, 0.38, 0.52], pressureDelay: 12, strike: true, perch: 0.5,
   },
   flexer: {
-    wHeat: -75, comfort: 3, wClear: 0.1, safety: 0.5, stormHold: false, wMove: 0.02, wOpen: 5, wSpace: 30, spaceDist: 70,
+    wHeat: -75, comfort: 6, wClear: 0.3, safety: 1, stormHold: false, wMove: 0.02, wOpen: 5, wSpace: 30, spaceDist: 70,
     noLighten: true, horizon: 60, tail: 30, k1: [3, 8, 16, 28, 45], k2: [6, 14, 26], beam: 8, maxTracks: 120, emergencySamples: 300,
     longTicks: 200, longBeam: 16, deepBeam: 100, escapeTop: 8,
-    wExposureAttack: 6, attackBias: 0.4, retreatBias: -1, pressureDelay: 4, flexMax: 8, flexCalm: 0, flexRetreat: 12, flexRetreatHeat: 45,
+    wExposureAttack: 6, attackBias: 0.4, retreatBias: -1, pressureDelay: 4, flexMax: 8, flexCalm: 0, flexRetreat: 12, flexRetreatHeat: 45, dareChance: 0.25,
   },
   ghost: {
     wExposureAttack: 70, wExposureRetreat: 150, trickBonus: 0.25, wMove: 0.04, comfort: 13, wClear: 0.8,
@@ -88,7 +88,7 @@ export const STYLES = {
   defense: {
     attackBias: 0.3, retreatBias: 0.2, ambushBias: 0.4, strike: true,
     standoff: 180, retreatDist: 280, wExposureAttack: 35, wExposureRetreat: 100,
-    pressureDelay: 6, fireThr: [0.26, 0.36, 0.52],
+    pressureDelay: 6, fireThr: [0.26, 0.36, 0.52], counter: 1.5, perch: 0.2,
     comfort: 14, wClear: 0.9, wOpen: 40, maxOwnNear: 2,
     tail: 45, wEscape: 2500, escapeTop: 10, stormCount: 3, wHeat: 45, foresee: 180, longTicks: 200, longBeam: 14, deepBeam: 80,
     wPocket: 220, wDeadEnd: 120, pocketAlways: true, trapMaxPocket: 6, trapBias: 0.3,
@@ -235,6 +235,8 @@ export class Agent {
     const box = this.nearBox(world, me, opp);
     if (box && !this.hold) goal = box;
     const storm = this.stormCount(tracks, me);
+    if (P.dareChance && world.time >= (this.dareRoll || 0)) { this.dareRoll = world.time + 4; this.dare = this.rng.next() < P.dareChance ? world.time + 3 : 0; }
+    const daring = this.dare && world.time < this.dare;
     const need = Math.max(P.stormCount, Math.ceil(P.stormPerShell * cfg.maxBullets));
     let schedule = null;
     if (P.gapTiming && goal && storm >= Math.min(need, P.gapCount)) {
@@ -308,7 +310,7 @@ export class Agent {
       pocket: opp && (oppAmmo > 1 || P.pocketAlways) ? this.pocketCost(world) : null,
       danger: this.weaponDanger(world, opp),
       schedule, wSched: P.wSched,
-      heat: P.wHeat ? this.heat : null, wHeat: (P.wHeat < 0 && storm >= (P.flexRetreat || Infinity) ? P.flexRetreatHeat : P.wHeat < 0 && storm >= (P.flexMax || Infinity) ? P.flexCalm : P.wHeat) * (tracks.length > 12 ? 0.35 : 1) * (this.tactics.mode === 'hill' && P.wHeat > 0 ? 0.4 : 1),
+      heat: P.wHeat ? this.heat : null, wHeat: (daring ? P.wHeat : P.wHeat < 0 && storm >= (P.flexRetreat || Infinity) ? P.flexRetreatHeat : P.wHeat < 0 && storm >= (P.flexMax || Infinity) ? P.flexCalm : P.wHeat) * (tracks.length > 12 ? 0.35 : 1) * (this.tactics.mode === 'hill' && P.wHeat > 0 ? 0.4 : 1),
       zone: zone ? { x: zone.x, y: zone.y, r: zoneSafe, w: P.wZone, field: this.zoneGoal.goal.field } : null,
       crowd: P.wSpace && this.tactics.mode !== 'hill' ? world.tanks.filter((t) => t.alive && t.id !== this.id && Math.abs(t.x - me.x) < 300 && Math.abs(t.y - me.y) < 300) : null,
       hazards: world.mines.length ? world.mines.map((m) => ({ x: m.x, y: m.y, r: cfg.tankRadius + cfg.mineRadius + 3 })) : null,
@@ -642,13 +644,14 @@ export class Agent {
     const r = evaluateWeapon(fctx, x, y, a + (this.err || 0), spec, opp);
     if (r.veto) return false;
     if (this.spreadOn(world) && r.p < 0.5 && (this.shotLog || []).some((q) => world.time - q.t < 0.5 && Math.abs(angleWrap(q.a - a)) < 0.07)) return false;
-    const ownNear = this.ownNear(me);
-    if (ownNear >= P.maxOwnNear && r.p < 0.6) return false;
+    const ownNear = this.ownNear(me), trapping = P.trapFire && this.tactics.mode === 'trap' && this.oppPocketed(world, opp);
+    if (ownNear >= (trapping ? P.trapOwn : P.maxOwnNear) && r.p < 0.6) return false;
+    if (trapping && spec.type === 'bullet' && ammo >= 2 && !r.risk && ((r.press || 0) >= P.pressMin || r.p >= P.fireThr[0] * P.trapFire)) return true;
     if ((r.clutter || 0) > P.maxClutter && r.p < 0.5) return false;
     if (spec.type === 'bullet' && r.p < (P.fireThr[2]) && this.pressureShot(world, me, opp, r, ammo, ownNear)) return true;
     if (opp.shieldT > r.tHit) return false;
     let thr;
-    if (spec.type === 'laser') return r.p >= (urgency < 1 ? 0.75 : 1) && this.safeWhileFrozen(world, x, y);
+    if (spec.type === 'laser') return r.p >= (urgency < 1 ? 0.55 : 0.75) && this.safeWhileFrozen(world, x, y, Math.ceil((cfg.laserFreeze + (cfg.laserCharge || 0)) / cfg.dt) + 12);
     if (spec.type === 'shotgun') thr = P.shotgunThr;
     else if (spec.type === 'double') thr = P.doubleThr;
     else if (spec.type === 'gatling') thr = P.gatlingThr;
@@ -660,9 +663,25 @@ export class Agent {
     thr *= 1 - 0.35 * this.tactics.pressure;
     if (Math.hypot(opp.x - me.x, opp.y - me.y) < 220 && segmentClear(me.x, me.y, opp.x, opp.y, world.walls, 2)) thr *= 0.8;
     if (P.strike) thr *= this.strikeWindow(world, me, opp) ? 0.6 : 1.25;
+    if (P.counter && this.underFire(world, me)) thr *= 0.55;
     if (spec.type !== 'bullet') thr *= urgency;
     thr = Math.min(0.95, thr * (P.fireMul || 1));
     return scoreShot(r) >= thr * 0.5 && r.p >= thr;
+  }
+
+  oppPocketed(world, opp) {
+    const m = world.maze;
+    return !!MazeInfo.of(m).pocketSize[m.cellOf(opp.x, opp.y)];
+  }
+
+  // Remembers when an enemy shell last came close; stays true for P.counter seconds after.
+  underFire(world, me) {
+    const r2 = (world.cfg.tankRadius + 35) ** 2;
+    for (const t of this.lastTracks || []) {
+      if (t.owner === this.id) continue;
+      for (let k = Math.max(1, t.lethalFrom); k <= Math.min(t.end, 10); k += 2) if ((t.xs[k] - me.x) ** 2 + (t.ys[k] - me.y) ** 2 < r2) { this.fireAtMe = world.time; break; }
+    }
+    return world.time - (this.fireAtMe ?? -99) < this.P.counter;
   }
 
   spreadOn(world) { return this.P.chaosFire || world.cfg.fireCooldown <= 0.06 && world.cfg.maxBullets >= 20; }

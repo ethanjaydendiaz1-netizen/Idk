@@ -123,7 +123,9 @@ export class World {
     }
     this.events.push({ type: 'fire', tank: t.id, kind: w.type });
     switch (w.type) {
-      case 'laser': this.fireLaser(t); t.weapon = null; break;
+      case 'laser':
+        if (cfg.laserCharge > 0) { t.chargeT = cfg.laserCharge; t.frozenT = cfg.laserCharge; t.chargeKind = 'laser'; } else this.fireLaser(t);
+        t.weapon = null; break;
       case 'shotgun': {
         const n = cfg.shotgunPellets;
         for (let i = 0; i < n; i++) {
@@ -172,7 +174,7 @@ export class World {
         break;
       }
       case 'deathray':
-        t.chargeT = cfg.deathrayCharge; t.frozenT = cfg.deathrayCharge;
+        t.chargeT = cfg.deathrayCharge; t.frozenT = cfg.deathrayCharge; t.chargeKind = 'deathray';
         t.weapon = null;
         break;
       case 'rc':
@@ -291,7 +293,7 @@ export class World {
       }
       if (t.chargeT > 0) {
         t.chargeT = Math.max(0, t.chargeT - dt);
-        if (t.chargeT === 0) this.fireDeathRay(t);
+        if (t.chargeT === 0) { if (t.chargeKind === 'laser') this.fireLaser(t); else this.fireDeathRay(t); }
       }
       if (t.frozenT > 0 || t.rcId >= 0) { t.frozenT = Math.max(0, t.frozenT - dt); t.sp = 0; }
       else {

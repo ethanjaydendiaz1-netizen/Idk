@@ -6,7 +6,7 @@ const cv = $('cv'), ctx = cv.getContext('2d');
 const TEAM = ['#7fa2ff', '#ff9a6b'];
 const COLORS = ['#3d6df2', '#ff6a2b', '#d43c8f', '#e0a526', '#1fa3a3', '#a0663a', '#7a55d6', '#5f9e2f'];
 const PU = {
-  laser: ['L', 'Laser', 'instant beam that bounces; freezes you for a moment'],
+  laser: ['L', 'Laser', 'locks aim for 0.3 s (watch for the pink sight line), then a bouncing beam'],
   shotgun: ['S', 'Shotgun', '3 blasts of 20 short-range pellets'],
   double: ['D', 'Double barrel', '10 shots from two barrels'],
   homing: ['H', 'Homing missile', 'hunts the nearest tank after 2 s, maybe you'],
@@ -40,6 +40,7 @@ function setTab(tab) {
   document.body.classList.toggle('onlinetab', online);
   syncPlayers();
   renderStyles();
+  if (typeof syncDiff === 'function' && $('diffNote')) try { syncDiff(); } catch {}
   if (online) initOnline();
   if (prev && prev !== tab && S.running && !(S.online && S.online.role)) { S.running = false; send({ type: 'pause', paused: true }); }
   if (!S.running) {
@@ -131,7 +132,7 @@ function syncRules() {
 syncRules();
 $('rules').addEventListener('change', () => { save('rules', $('rules').value); syncRules(); });
 $('ais').addEventListener('change', () => save('ais', $('ais').value));
-function syncDiff() { $('diffNote').textContent = DIFF_NOTES[$('diff').value] || ''; }
+function syncDiff() { $('diffNote').textContent = S.watch && $('diff').value !== 'untouchable' ? 'Watch mode always runs the AIs at full skill. Pick Untouchable for maximum dodging.' : DIFF_NOTES[$('diff').value] || ''; }
 $('diff').addEventListener('change', () => { save('diff', $('diff').value); syncDiff(); });
 if (load('untouchable', '0') === '1' && !load('diffSet', '')) { $('diff').value = 'untouchable'; save('untouchable', '0'); }
 save('diffSet', '1');
@@ -161,8 +162,8 @@ $('slowmo').checked = load('slowmo', '0') === '1';
 $('slowmo').addEventListener('change', () => { save('slowmo', $('slowmo').checked ? '1' : '0'); send({ type: 'slowmo', on: $('slowmo').checked }); });
 const CUSTOM = [
   ['bulletSpeed', 'Shell speed', 80, 340, 5, 175, (v) => v],
-  ['maxBullets', 'Shells per tank', 1, 40, 1, 10, (v) => v],
-  ['fireCooldown', 'Cooldown between shots', 0.01, 0.5, 0.01, 0.04, (v) => v.toFixed(2) + ' s'],
+  ['maxBullets', 'Shells per tank', 1, 40, 1, 14, (v) => v],
+  ['fireCooldown', 'Cooldown between shots', 0.01, 0.5, 0.01, 0.03, (v) => v.toFixed(2) + ' s'],
   ['bulletLife', 'Shell life', 2, 20, 0.5, 7, (v) => v + ' s'],
   ['tankSpeed', 'Tank speed', 40, 170, 5, 80, (v) => v],
   ['tankTurnRate', 'Turn speed', 1.5, 8, 0.1, 3.6, (v) => v.toFixed(1)],
@@ -611,7 +612,7 @@ function drawFrame() {
     ctx.fillStyle = '#fff'; ctx.font = `700 ${(PU[type][0].length > 1 ? 9 : 11) * sc}px "Barlow Condensed", sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
     ctx.fillText(PU[type][0], X(x), Y(y) + sc * 0.5);
   }
-  for (const b of s.beams) line(b.pts, b.kind === 'deathray' ? 'rgba(229,48,74,.85)' : '#ff3d7f', (b.kind === 'deathray' ? 7 : 3) * sc / 2);
+  for (const b of s.beams) { if (b.kind === 'aim') line(b.pts, (Date.now() / 80 | 0) % 2 ? 'rgba(255,61,127,.95)' : 'rgba(255,61,127,.45)', 1.6 * sc / 2, [5 * sc / 2, 4 * sc / 2]); else line(b.pts, b.kind === 'deathray' ? 'rgba(229,48,74,.85)' : '#ff3d7f', (b.kind === 'deathray' ? 7 : 3) * sc / 2); }
   const R = m.R;
   const pv = S.replay ? rpv : S.prev, f = S.replay ? rf : pv && S.gap ? Math.min(1, (performance.now() - S.tSnap) / S.gap) : 1;
   if (s.hill) {

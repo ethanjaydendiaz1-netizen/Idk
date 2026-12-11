@@ -61,7 +61,7 @@ export function predictThreats(world, selfId, ticks, projectiles = world.project
   for (const t of world.tanks) {
     if (t.alive && t.chargeT > 0 && t.id !== selfId) {
       const k = Math.max(1, Math.round(t.chargeT / dt));
-      if (k <= ticks) tracks.push(rayTrack(world, t, k, ticks));
+      if (k <= ticks) { if (t.chargeKind === 'laser') laserTracks(world, t, k, ticks, tracks); else tracks.push(rayTrack(world, t, k, ticks)); }
     }
   }
   return tracks;
@@ -78,6 +78,15 @@ export function burst(world, tracks, x, y, k0, ticks, owner, n, speed, life) {
     for (let k = k0 + 1; k <= kEnd; k++) { advanceBouncing(q, dt, world.walls, 1.5, cfg.maxBouncesPerStep); xs[k] = q.x; ys[k] = q.y; }
     tracks.push({ xs, ys, end: kEnd, lethalFrom: k0 + 1, r: 2.5, grow: 0, owner, kind: 'shard', id: -1 });
   }
+}
+
+function laserTracks(world, t, k, ticks, tracks) {
+  const cfg = world.cfg, p = { x: t.x, y: t.y, vx: Math.cos(t.a), vy: Math.sin(t.a) };
+  advanceBouncing(p, cfg.laserRange, world.walls, 1, 64, (x0, y0, x1, y1) => {
+    const xs = new Float32Array(ticks + 1), ys = new Float32Array(ticks + 1);
+    xs[k - 1] = x0; ys[k - 1] = y0; xs[k] = x1; ys[k] = y1;
+    tracks.push({ xs, ys, end: k, lethalFrom: k, r: 3, grow: 0, owner: t.id, kind: 'deathray', id: -1 });
+  });
 }
 
 function rayTrack(world, t, k, ticks) {

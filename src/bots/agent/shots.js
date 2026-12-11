@@ -7,7 +7,7 @@ export function weaponSpec(cfg, weapon) {
     case 'double': return { type, speed: cfg.bulletSpeed, r: cfg.bulletRadius, life: cfg.doubleLife };
     case 'shotgun': return { type, speed: cfg.shotgunSpeed, r: 1.5, life: cfg.shotgunLife, pellets: cfg.shotgunPellets, spread: cfg.shotgunSpread };
     case 'homing': return { type, speed: cfg.homingSpeed, r: 4, life: cfg.homingLife };
-    case 'laser': return { type, speed: Infinity, r: 1, life: 0 };
+    case 'laser': return { type, speed: Infinity, r: 1, life: 0, delay: Math.ceil((cfg.laserCharge || 0) / cfg.dt) };
     case 'shield': return { type };
     case 'gatling': return { type, speed: cfg.gatlingSpeed, r: cfg.gatlingRadius, life: cfg.gatlingLife };
     case 'frag': return { type, speed: cfg.fragSpeed, r: cfg.fragRadius, life: cfg.fragLife, pad: 40 };
@@ -71,18 +71,22 @@ export function evaluateRay(ctx, x, y, angle, spec) {
   return { p, pAll, tHit, veto, risk, hitAt, bounces: bW > 0 ? bSum / bW : 0, clutter: near * dt, press: press * dt };
 }
 
-export function evaluateLaser(ctx, x, y, angle, target) {
+export function evaluateLaser(ctx, x, y, angle, target, delay = 0) {
   const { walls, cfg } = ctx;
   const R = cfg.tankRadius;
   const segs = traceProjectile(walls, x, y, angle, 1, 1, cfg.laserRange, cfg, 64);
   let p = 0, veto = false;
   for (const s of segs) {
     const selfHit = s[6] > 0 && segPointDist2(s[0], s[1], s[2], s[3], x, y) < (R + 1) ** 2;
-    const hit = segPointDist2(s[0], s[1], s[2], s[3], target.x, target.y) < (R - 1) ** 2;
-    if (hit) { p = 1; break; }
     if (selfHit) { veto = true; break; }
   }
-  return { p, tHit: 0, veto, risk: 0 };
+  const k = Math.min(delay, ctx.hypTicks || 0);
+  if (!veto) {
+    if (delay > 0 && ctx.hyps && ctx.hyps.length) {
+      for (const H of ctx.hyps) if (segs.some((s) => segPointDist2(s[0], s[1], s[2], s[3], H.xs[k], H.ys[k]) < (R - 1) ** 2)) p += H.w;
+    } else if (segs.some((s) => segPointDist2(s[0], s[1], s[2], s[3], target.x, target.y) < (R - 1) ** 2)) p = 1;
+  }
+  return { p, tHit: k * cfg.dt, veto, risk: 0 };
 }
 
 export function evaluateShotgun(ctx, x, y, angle, spec) {
@@ -119,7 +123,7 @@ export function scoreShot(r) {
 
 export function evaluateWeapon(ctx, x, y, angle, spec, opp) {
   switch (spec.type) {
-    case 'laser': return evaluateLaser(ctx, x, y, angle, opp);
+    case 'laser': return evaluateLaser(ctx, x, y, angle, opp, (spec.delay || 0) + (ctx.extraDelay || 0));
     case 'shotgun': return evaluateShotgun(ctx, x, y, angle, spec);
     case 'shield': case 'mine': case 'rc': return { p: 0, tHit: Infinity, veto: true, risk: 0 };
     case 'deathray': return evaluateDeathray(ctx, x, y, angle, spec.delay + (ctx.extraDelay || 0));

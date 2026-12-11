@@ -161,3 +161,24 @@ committed plan. This rules out contradictory commands.
 - Chaos: with any chaos modifier, AIs use `CHAOS_FIRE` (very low trigger, no own-shell cap). Frenzy and Swarm use the lowest cooldown (0.008 s).
 - Online (web/online.js): uses the page's `room` capability, presence only. Lobby presence holds name and queue state; the first queued peer (by peer label) hosts, opens a named room and runs the match; clients send inputs through presence and the host streams compact snapshots (about 1 KB) through presence at about 30 per second.
 - Recording: record mode can save every round and its top three highlights as separate videos, with a 3-2-1 countdown before each round, scoreboard and callouts drawn into the video, and an optional facecam. New highlight kinds: shell weaves, clutch wins, counterattacks.
+
+## Round 6 notes
+
+- **Watch mode runs at full skill.** Since Round 4, Watch mode used the selected difficulty (default Hard, with a 6-tick perception delay), which nearly doubled Flexer's deaths (3.54 vs 1.60 per minute over 12 seeds). Watch now always uses Insane, or Untouchable when that is chosen.
+- **Laser charge.** `laserCharge` (0.3 s): the tank freezes and shows a pink sight line before the beam fires. The threat model adds the beam path as static lanes during the charge, so agents step out of it. Measured over 6 seeds of laser-only rain: 92% of laser shots killed with instant fire, 19% with the charge.
+- **Default rules.** 14 shells, 0.03 s cooldown (was 10 / 0.04).
+- **Strict highlights.**
+  - Removed: bounce trick shots and final blows.
+  - Multi-kill: streak of 3 or more.
+  - Counterattack: within 0.8 s of a near miss, after 3 or more dodges.
+  - Weave: shell count scales with the shells in play.
+  - Dodge chain: at least max(12, 8% of total shell capacity) within 2.5 s.
+- **Flexer.**
+  - Dare dice: 25% every 4 s to chase the storm for 3 s.
+  - Safety 1, comfort 6, wClear 0.3. In-match deaths fell from 1.43 to 1.01 per minute (10 seeds, Insane). Storm survival unchanged.
+- **Untouchable.** Aggression caps (no attack bias, retreat bias 0.3, 150 px minimum standoff). It now has the lowest or tied-lowest death rate for every personality.
+- **Personalities.**
+  - Vulture and Defence move to perch spots: hidden from every enemy, with a peek cell onto the target and two or more exits.
+  - Ambusher spots avoid cells that other enemies can see.
+  - Defence counter-fires (threshold ×0.55) for 1.5 s after a shell passes near.
+  - Trapper floods a pocketed target: up to 5 own shells nearby, plus pressure shots into the pocket.

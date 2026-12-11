@@ -2,7 +2,7 @@ import { World } from '../src/sim/world.js';
 import { makeConfig } from '../src/sim/config.js';
 import { RULESETS } from '../src/sim/rulesets.js';
 import { hashSeed, Rng } from '../src/sim/rng.js';
-import { segmentClear } from '../src/sim/geometry.js';
+import { segmentClear, advanceBouncing } from '../src/sim/geometry.js';
 import { MAP_STYLES } from '../src/sim/maze.js';
 import { Agent, STYLES } from '../src/bots/agent/index.js';
 
@@ -14,7 +14,7 @@ export const DIFFICULTY = {
   untouchable: { label: 'Untouchable', delay: 0, p: {}, untouchable: true },
 };
 
-export const GAME = { bulletSpeed: 175, maxBullets: 10, fireCooldown: 0.04, bulletLife: 7 };
+export const GAME = { bulletSpeed: 175, maxBullets: 14, fireCooldown: 0.03, bulletLife: 7 };
 
 export const MODS = {
   frenzy: { maxBullets: 40, fireCooldown: 0.05 },
@@ -40,6 +40,7 @@ const UNTOUCHABLE = {
   longTicks: 240, foresee: 240, longBeam: 20, deepBeam: 150, escapeTop: 10, stormCount: 3,
   wHeat: 35, comfort: 12, wClear: 0.8, pressShots: false, maxOwnNear: 1, wExposureAttack: 70, standoff: 200,
   fireThr: [0.45, 0.6, 0.75], wSpace: 120, spaceDist: 170,
+  attackBias: 0, retreatBias: 0.3, minStandoff: 150, tooCloseCost: 6, armedAttack: 0.2, wGoal: 1, pressureDelay: 10, aimMaxT: 3,
 };
 export const MOD_NAMES = { frenzy: 'Bullet frenzy', fast: 'Very fast shells', momentum: 'Momentum', turbo: 'Turbo tanks', longlife: 'Long-life shells', big: 'Big shells', rain: 'Power-up rain', tiny: 'Tiny shells', slowmo: 'Heavy shells', swarm: 'Swarm' };
 export const CUSTOM_KEYS = ['bulletSpeed', 'maxBullets', 'fireCooldown', 'bulletLife', 'tankSpeed', 'tankTurnRate'];
@@ -67,7 +68,7 @@ export class Match {
     this.n = watch ? Math.max(2, Math.min(MAX_WATCH, tanks)) : Math.max(2, Math.min(MAX_TANKS, this.humans + Math.max(0, ais | 0)));
     this.map = map === 'random' || map === 'cycle' || MAP_STYLES.includes(map) ? map : 'classic';
     this.view = -1;
-    this.diff = DIFFICULTY[untouchable ? 'untouchable' : difficulty] || DIFFICULTY.hard;
+    this.diff = DIFFICULTY[untouchable ? 'untouchable' : watch && difficulty !== 'untouchable' ? 'insane' : difficulty] || DIFFICULTY.hard;
     untouchable = untouchable || !!this.diff.untouchable;
     this.flex = flex;
     this.styles = styles;
@@ -357,8 +358,8 @@ export class Match {
         if (Math.hypot(p.x - t.x, p.y - t.y) < R + 38) m.set(p.id, w.time);
       }
       for (const [id, tt] of m) if (w.time - tt > 4) m.delete(id);
-      const need = Math.max(20, Math.round(w.cfg.maxBullets * this.n * 0.2));
-      if (m.size >= need) { this.highlight(i, `weaved through ${m.size} shells`, w, false, 4 + Math.min(4, (m.size - need) / 4), 5.5); m.clear(); }
+      const need = Math.max(25, Math.round(w.cfg.maxBullets * this.n * 0.3));
+      if (m.size >= need) { this.highlight(i, `weaved through ${m.size} shells`, w, false, 5 + Math.min(4, (m.size - need) / 4), 5.5); m.clear(); }
     }
     const alive = w.tanks.filter((q) => q.alive);
     if (!this.teams && alive.length === 3 && !this.endBase) this.endBase = this.roundKills.slice();
@@ -399,12 +400,12 @@ export class Match {
             : e.bounces >= 3 ? 'TRICK SHOT' : rk === 3 ? 'ON FIRE' : v === this.leader() ? 'TOP DOG DOWN' : '';
           if (call) { this.note(`${this.name(by)}: ${call.toLowerCase()}`, by); this.fx.push({ type: 'call', text: call, who: by }); }
           const left = w.tanks.filter((t) => t.alive).length;
-          const hl = this.streak[by] >= 2 ? call.toLowerCase() : e.bounces >= 2 ? `${e.bounces}-bounce trick shot` : left <= 1 && this.n > 2 ? 'final blow' : '';
+          const hl = this.streak[by] >= 3 ? call.toLowerCase() : '';
           const ek = this.endBase ? this.roundKills[by] - this.endBase[by] : 0;
           const cl = w.over && !this.teams && ek >= 2 ? 2 : w.over && this.teams && this.clutch[by] >= 2 ? this.clutch[by] : 0;
           if (cl) this.highlight(by, `clutch 1v${cl}`, w, false, 6 + cl, 7);
-          else if (hl) this.highlight(by, hl, w, false, this.streak[by] >= 2 ? 3 + this.streak[by] : e.bounces >= 2 ? 3 + e.bounces : 3);
-          else if (w.time - this.lastNearT[by] < 1.2) this.highlight(by, 'counterattack', w, false, 4);
+          else if (hl) this.highlight(by, hl, w, false, 4 + this.streak[by]);
+          else if (w.time - this.lastNearT[by] < 0.8 && this.dodgeT[by].length >= 3) this.highlight(by, 'counterattack', w, false, 5);
         }
       } else if (e.type === 'pickup') this.note(`${this.name(e.tank)} picked up ${label(e.kind)}`, e.tank);
       else if (e.type === 'mineTrigger') this.note('A booby trap was triggered', -1);
@@ -415,8 +416,8 @@ export class Match {
         this.noteOnce('near' + i, `${this.name(i)} dodged by a hair`, i);
         this.lastNearT[i] = w.time;
         const ts = this.dodgeT[i]; ts.push(w.time);
-        while (ts.length && w.time - ts[0] > 2) ts.shift();
-        if (ts.length >= 7) { this.highlight(i, `dodge chain ×${ts.length}`, w, ts.length < 10, ts.length / 2); ts.length = 0; }
+        while (ts.length && w.time - ts[0] > 2.5) ts.shift();
+        if (ts.length >= Math.max(12, Math.ceil(w.cfg.maxBullets * this.n * 0.08))) { this.highlight(i, `dodge chain ×${ts.length}`, w, false, 3 + ts.length / 4); ts.length = 0; }
       }
       this.near[i] = t.stats.nearMisses;
       const b = this.bots[i], h = this.meta[i] ? !!this.meta[i].hold : !!(b && b.hold);
@@ -434,10 +435,14 @@ export class Match {
       lives: this.mode === 'lives' ? this.lives.slice() : null,
       zone: w.zone ? { x: Math.round(w.zone.x), y: Math.round(w.zone.y), r: Math.round(w.zone.r) } : null,
       styles: w.tanks.map((_, i) => (i < this.humans ? '' : this.styles[i] || 'balanced')),
-      tanks: w.tanks.map((t) => [r1(t.x), r1(t.y), Math.round(t.a * 1000) / 1000, t.alive ? 1 : 0, t.shieldT > 0 ? 1 : 0, t.weapon ? t.weapon.type : '', t.chargeT > 0 ? 1 : 0, t.rcId >= 0 ? 1 : 0, t.weapon && t.weapon.shots > 1 ? t.weapon.shots : 0]),
+      tanks: w.tanks.map((t) => [r1(t.x), r1(t.y), Math.round(t.a * 1000) / 1000, t.alive ? 1 : 0, t.shieldT > 0 ? 1 : 0, t.weapon ? t.weapon.type : '', t.chargeT > 0 && t.chargeKind !== 'laser' ? 1 : 0, t.rcId >= 0 ? 1 : 0, t.weapon && t.weapon.shots > 1 ? t.weapon.shots : 0]),
       p: w.projectiles.map((p) => [r1(p.x), r1(p.y), KIND[p.kind] ?? 0, p.owner]),
       u: w.powerups.map((b) => [b.x, b.y, b.type]),
-      beams: w.beams.map((b) => ({ pts: b.pts, kind: b.kind || 'laser' })),
+      beams: w.beams.map((b) => ({ pts: b.pts, kind: b.kind || 'laser' })).concat(w.tanks.filter((t) => t.alive && t.chargeT > 0 && t.chargeKind === 'laser').map((t) => {
+        const p = { x: t.x, y: t.y, vx: Math.cos(t.a), vy: Math.sin(t.a) }, pts = [[r1(t.x), r1(t.y)]];
+        advanceBouncing(p, cfg.laserRange, w.walls, 1, 64, (x0, y0, x1, y1) => pts.push([r1(x1), r1(y1)]));
+        return { pts, kind: 'aim' };
+      })),
       mines: w.mines.filter((m) => this.watch || m.owner < this.humans || m.trig >= 0 || w.time - m.t0 < cfg.mineArm).map((m) => [r1(m.x), r1(m.y), m.trig >= 0 ? 1 : 0]),
       feed: this.feed.slice(-8),
       chaos: this.activeMods.map((k) => MOD_NAMES[k] || k), q: this.quality || 0, mode: this.mode,
