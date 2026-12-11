@@ -2,7 +2,7 @@ import { Rng } from '../../sim/rng.js';
 import { segmentClear, angleWrap } from '../../sim/geometry.js';
 import { IDLE, traceProjectile, turnToward } from '../common.js';
 import { NavGrid } from './navgrid.js';
-import { predictThreats, filterNear } from './threats.js';
+import { predictThreats, filterNear, muzzleTracks } from './threats.js';
 import { OpponentModel, CONTROLS } from './opponent.js';
 import { weaponSpec, evaluateWeapon, evaluateRay, scoreShot } from './shots.js';
 import { Planner, C_COLL } from './planner.js';
@@ -79,8 +79,8 @@ export const STYLES = {
   flexer: {
     wHeat: -75, comfort: 6, wClear: 0.3, safety: 1, stormHold: false, wMove: 0.02, wOpen: 5, wSpace: 30, spaceDist: 70,
     noLighten: true, horizon: 60, tail: 30, k1: [3, 8, 16, 28, 45], k2: [6, 14, 26], beam: 8, maxTracks: 120, emergencySamples: 300,
-    longTicks: 200, longBeam: 16, deepBeam: 100, escapeTop: 12, emergencySamples: 450, beam: 10,
-    wExposureAttack: 6, attackBias: 0.4, retreatBias: -1, pressureDelay: 4, flexMax: 8, flexCalm: 0, flexRetreat: 12, flexRetreatHeat: 45, dareChance: 0.25,
+    longTicks: 200, longBeam: 16, deepBeam: 100, escapeTop: 12, emergencySamples: 450, beam: 10, activity: 0, muzzle: 350, muzzleRange: 260, muzzleTicks: 40,
+    wExposureAttack: 6, attackBias: 0.4, retreatBias: -1, pressureDelay: 4, flexMax: 8, flexCalm: 0, flexRetreat: 12, flexRetreatHeat: 45, dareChance: 0,
   },
   ghost: {
     wExposureAttack: 70, wExposureRetreat: 150, trickBonus: 0.25, wMove: 0.04, comfort: 13, wClear: 0.8,
@@ -205,6 +205,7 @@ export class Agent {
       tracks = tracks.sort((a, b) => md.get(a) - md.get(b)).slice(0, P.maxTracks);
     }
     this.lastTracks = tracks;
+    const ptracks = P.muzzle ? tracks.concat(muzzleTracks(world, this.id, P.muzzleRange, P.muzzleTicks, P.muzzle)) : tracks;
 
     const duel = world.tanks.length === 2;
     if (world.events.some((e) => e.type === 'kill' || (duel && e.type === 'fire')) || world.tick === 0) this.tactics.noteAction(world.time);
@@ -306,10 +307,10 @@ export class Agent {
     const fresh = this.planner.lastTick === world.tick - 1 && this.planner.last && this.planner.last.cost < C_COLL;
     const skip = fresh && me.frozenT <= 0 && !this.hold && (
       (calm && P.calmSkip && (world.tick + this.id) % 2 === 1)
-      || (P.replanEvery > 1 && (this.sinceReplan || 0) < P.replanEvery - 1 && this.pathClear(tracks)));
+      || (P.replanEvery > 1 && (this.sinceReplan || 0) < P.replanEvery - 1 && this.pathClear(ptracks)));
     this.sinceReplan = skip ? (this.sinceReplan || 0) + 1 : 0;
     const plan = skip ? this.planner.follow() : this.planner.plan({
-      me, tracks, walls: localWalls, nav: this.nav, rng: this.rng,
+      me, tracks: ptracks, walls: localWalls, nav: this.nav, rng: this.rng,
       goal, wGoal: holding ? P.wGoal * 0.3 : P.wGoal,
       aim: aimHeading, wAim, exposure,
       wMoveScale: holding && this.idle < P.activityRamp ? 3 : 1,

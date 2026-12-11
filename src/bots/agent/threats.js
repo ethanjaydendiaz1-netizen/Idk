@@ -111,3 +111,25 @@ export function filterNear(tracks, x, y, radius) {
   }
   return out;
 }
+
+// Shells an enemy could fire right now: one along its barrel and one each side (it turns while
+// firing). Returned as soft tracks: the planner pays a large cost to stand in them but does not
+// treat them as certain death, so it steps out of barrel lines without panicking.
+export function muzzleTracks(world, selfId, range, ticks, weight, spread = 0.18) {
+  const cfg = world.cfg, me = world.tanks[selfId], out = [];
+  for (const t of world.tanks) {
+    if (!t.alive || t.id === selfId || (world.teams && world.teams[t.id] === world.teams[selfId])) continue;
+    if (t.weapon || world.liveBullets(t.id) >= cfg.maxBullets) continue;
+    if (Math.hypot(t.x - me.x, t.y - me.y) > range) continue;
+    for (const da of [0, -spread, spread]) {
+      const a = t.a + da, r = cfg.bulletRadius;
+      const q = { x: t.x, y: t.y, vx: Math.cos(a) * cfg.bulletSpeed, vy: Math.sin(a) * cfg.bulletSpeed, r };
+      advanceBouncing(q, (cfg.tankRadius + r + 1) / cfg.bulletSpeed, world.walls, r, cfg.maxBouncesPerStep);
+      const xs = new Float32Array(ticks + 1), ys = new Float32Array(ticks + 1);
+      xs[0] = q.x; ys[0] = q.y;
+      for (let k = 1; k <= ticks; k++) { advanceBouncing(q, cfg.dt, world.walls, r, cfg.maxBouncesPerStep); xs[k] = q.x; ys[k] = q.y; }
+      out.push({ xs, ys, end: ticks, lethalFrom: 1, r, grow: 0, owner: t.id, kind: 'muzzle', id: -1, soft: da === 0 ? weight : weight * 0.5 });
+    }
+  }
+  return out;
+}
