@@ -370,7 +370,7 @@ export class Planner {
     }
     if (ctx.pocket) c += ctx.pocket(s.x, s.y);
     if (ctx.danger) c += ctx.danger(s.x, s.y);
-    if (ctx.heat) { const h = ctx.heat[ctx.nav.node(s.x, s.y)]; c += ctx.wHeat * (ctx.wHeat < 0 ? Math.min(h, 2.5) : h); }
+    if (ctx.heat) { const h = ctx.heat[ctx.nav.node(s.x, s.y)]; c += ctx.wHeat * (ctx.wHeat < 0 ? Math.min(h, P.heatCap ?? 2.5) : h); }
     if (ctx.zone) { const z = ctx.zone, d = Math.hypot(s.x - z.x, s.y - z.y) - z.r; if (d > 0) c += 1500 + z.w * 8 * ctx.nav.at(z.field, s.x, s.y); }
     if (ctx.crowd) {
       const D = P.spaceDist;
