@@ -34,7 +34,8 @@
       <div class="roundstats" id="roundStats" hidden></div>
       <div class="recfeed" id="recFeed" aria-hidden="true"></div>
       <div class="replaytag" id="replayTag" hidden></div>
-      <button type="button" class="recexit" id="recExit">Exit record mode (Esc)</button>
+      <button type="button" class="recexit" id="recExit">Exit full screen (Esc)</button>
+      <button type="button" class="fsbtn" id="fsBtn" aria-label="Full screen (F)" title="Full screen (F)">⛶</button>
       <div class="cover" id="cover">
         <div>
           <h2 id="coverTitle">Ready when you are</h2>
@@ -178,8 +179,7 @@
         <button id="pause" type="button" aria-pressed="false">Pause</button>
       </div>
       <button id="record" class="recbtn" type="button">Record mode: full screen, built for capture</button>
-      <label class="check"><input type="checkbox" id="autorec">Save every round and its best highlights as separate videos (3-2-1 countdown before each round)</label>
-      <label class="check"><input type="checkbox" id="facecam">Facecam in the corner (asks for camera access)</label>
+      <label class="check"><input type="checkbox" id="autorec">Auto-record: 3-2-1 countdown, record the round, stop, then save every highlight of that round as its own short video</label>
     </div>
     <div class="card" id="recCard" hidden>
       <h2>Recordings</h2>
@@ -188,7 +188,7 @@
     </div>
     <div class="card hl">
       <h2>Highlights</h2>
-      <p class="note" id="hlEmpty">Trick shots, multi-kills, dodge chains and final blows are clipped here automatically. H replays the latest.</p>
+      <p class="note" id="hlEmpty">Only rare moments are clipped here: weaving through a storm, long dodge chains, triple kills, counterattacks and clutches. H replays the latest.</p>
       <ol class="hllist" id="hlList"></ol>
     </div>
     <div class="card">

@@ -13,8 +13,8 @@ import { GapPlanner } from './gaps.js';
 export const DEFAULT_PARAMS = Object.freeze({
   horizon: 60, tail: 30, k1: [3, 8, 16, 28, 45], k1Calm: [3, 12, 30],
   comfort: 10, wClear: 0.6, safety: 0.5, wTail: 3000, wMove: 0.15, wSwitch: 3,
-  wOpen: 15, emergencySamples: 250, wEscape: 700, escapeTop: 6,
-  refineAbove: 2000, beam: 8, k2: [6, 14, 26],
+  wOpen: 15, emergencySamples: 320, wEscape: 700, escapeTop: 6,
+  refineAbove: 2000, beam: 10, k2: [6, 14, 26],
   tacticsEvery: 12, standoff: 130, retreatDist: 260, hysteresis: 1.2, powerupGain: 1.6,
   pressureDelay: 4, pressureRamp: 20, trapMaxPocket: 4, wPocket: 40, wAmbushAim: 30,
   wGoal: 1.0, wExposureAttack: 20, wExposureRetreat: 70, wExposurePowerup: 35,
@@ -47,10 +47,10 @@ export const STYLES = {
   sniper: {
     standoff: 260, minStandoff: 200, tooCloseCost: 2, attackBias: 0.3, retreatBias: 0.2,
     wExposureAttack: 30, fireThr: [0.5, 0.6, 0.72], minAimScore: 0.25, aimMaxT: 4.5, hypTicks: 240, wAim: 90, pressureDelay: 14,
-    aimEvery: 1, keepAim: true, anticipate: 30,
+    aimEvery: 1, keepAim: true, anticipate: 30, coverRetreat: 1, tacticsEvery: 6, wExposureRetreat: 140,
   },
   trapper: {
-    trapBias: 1.2, trapMaxPocket: 7, attackBias: 0.2, standoff: 120, minStandoff: 80,
+    trapBias: 1.7, trapMaxPocket: 9, attackBias: 0.4, standoff: 85, minStandoff: 55, tooCloseCost: 0.4, pressMinDist: 110, pressAmmo: 0.35, pressMin: 0.5,
     mineSpacing: 1, fireThr: [0.25, 0.35, 0.5], trapFire: 0.5, trapOwn: 5,
   },
   ambusher: {
@@ -78,7 +78,7 @@ export const STYLES = {
   flexer: {
     wHeat: -75, comfort: 6, wClear: 0.3, safety: 1, stormHold: false, wMove: 0.02, wOpen: 5, wSpace: 30, spaceDist: 70,
     noLighten: true, horizon: 60, tail: 30, k1: [3, 8, 16, 28, 45], k2: [6, 14, 26], beam: 8, maxTracks: 120, emergencySamples: 300,
-    longTicks: 200, longBeam: 16, deepBeam: 100, escapeTop: 8,
+    longTicks: 200, longBeam: 16, deepBeam: 100, escapeTop: 12, emergencySamples: 450, beam: 10,
     wExposureAttack: 6, attackBias: 0.4, retreatBias: -1, pressureDelay: 4, flexMax: 8, flexCalm: 0, flexRetreat: 12, flexRetreatHeat: 45, dareChance: 0.25,
   },
   ghost: {
@@ -88,7 +88,7 @@ export const STYLES = {
   defense: {
     attackBias: 0.3, retreatBias: 0.2, ambushBias: 0.4, strike: true,
     standoff: 180, retreatDist: 280, wExposureAttack: 35, wExposureRetreat: 100,
-    pressureDelay: 6, fireThr: [0.26, 0.36, 0.52], counter: 1.5, perch: 0.2,
+    pressureDelay: 6, fireThr: [0.26, 0.36, 0.52], counter: 1.5, perch: 0.2, barrier: 6, barrierOwn: 6, barrierGap: 0.3, barrierAmmo: 0.35,
     comfort: 14, wClear: 0.9, wOpen: 40, maxOwnNear: 2,
     tail: 45, wEscape: 2500, escapeTop: 10, stormCount: 3, wHeat: 45, foresee: 180, longTicks: 200, longBeam: 14, deepBeam: 80,
     wPocket: 220, wDeadEnd: 120, pocketAlways: true, trapMaxPocket: 6, trapBias: 0.3,
@@ -287,6 +287,12 @@ export class Agent {
     let aimHeading = null, wAim = 0;
     if (opp && this.aim && this.aim.score >= P.minAimScore) { aimHeading = this.aim.ang - (this.err || 0); wAim = P.wAim * (0.5 + this.aim.score); }
     else if (opp) { aimHeading = this.preAim(world, me, opp); wAim = this.tactics.ambush ? P.wAmbushAim : P.wPreAim; }
+    this.barrierA = null;
+    if (P.barrier && opp && spec.type === 'bullet' && !(this.aim && this.aim.score >= P.minAimScore) && ammo >= Math.ceil(cfg.maxBullets * P.barrierAmmo)) {
+      const lane = this.barrierLane(world, me);
+      if (lane !== null) { this.barrierA = lane; aimHeading = lane; wAim = P.wAim * 0.7; }
+    }
+    this.tactics.aimScore = this.aim ? this.aim.score : 0;
 
     if (aimHeading !== null) {
       if (this.aimHold !== undefined && this.aimHold !== null && Math.abs(angleWrap(aimHeading - this.aimHold)) < 0.1) aimHeading = this.aimHold;
@@ -320,6 +326,7 @@ export class Agent {
     const out = { drive: ctrl[0], turn: ctrl[1], fire: false };
 
     if (opp && world.canFire(me)) out.fire = this.decideFire(world, me, opp, spec, shotCtx, plan, ammo);
+    if (out.fire) this.tactics.lastShot = world.time;
     if (out.fire) { this.shotLog = (this.shotLog || []).filter((q) => world.time - q.t < 0.7); this.shotLog.push({ a: this.planner.path.as[1], t: world.time, at: opp.id }); }
     this.debug = { mode: this.hold ? 'hold' : this.timing ? 'timing' : this.tactics.mode, cost: plan.cost, coll: plan.coll, aim: this.aim, threats: tracks.length, pressure: this.tactics.pressure };
     return out;
@@ -644,6 +651,7 @@ export class Agent {
     const r = evaluateWeapon(fctx, x, y, a + (this.err || 0), spec, opp);
     if (r.veto) return false;
     if (this.spreadOn(world) && r.p < 0.5 && (this.shotLog || []).some((q) => world.time - q.t < 0.5 && Math.abs(angleWrap(q.a - a)) < 0.07)) return false;
+    if (this.barrierA !== null && spec.type === 'bullet' && !r.risk && Math.abs(angleWrap(a - this.barrierA)) < 0.12 && world.time - (this.barrierT ?? -9) > P.barrierGap && this.ownNear(me) < P.barrierOwn) { this.barrierT = world.time; return true; }
     const ownNear = this.ownNear(me), trapping = P.trapFire && this.tactics.mode === 'trap' && this.oppPocketed(world, opp);
     if (ownNear >= (trapping ? P.trapOwn : P.maxOwnNear) && r.p < 0.6) return false;
     if (trapping && spec.type === 'bullet' && ammo >= 2 && !r.risk && ((r.press || 0) >= P.pressMin || r.p >= P.fireThr[0] * P.trapFire)) return true;
@@ -667,6 +675,23 @@ export class Agent {
     if (spec.type !== 'bullet') thr *= urgency;
     thr = Math.min(0.95, thr * (P.fireMul || 1));
     return scoreShot(r) >= thr * 0.5 && r.p >= thr;
+  }
+
+  // Defence speciality: a rotating wall of shells down every corridor an enemy could come through.
+  barrierLane(world, me) {
+    const m = world.maze, D = m.cellDist(), mc = m.cellOf(me.x, me.y), P = this.P, lanes = [];
+    for (const t of world.tanks) {
+      if (!t.alive || t.id === me.id || (world.teams && world.teams[t.id] === world.teams[me.id])) continue;
+      const tc = m.cellOf(t.x, t.y);
+      if (D[mc][tc] > P.barrier || D[mc][tc] < 1 || segmentClear(me.x, me.y, t.x, t.y, world.walls, 2.5)) continue;
+      const path = m.path(mc, tc);
+      for (let i = path.length - 2; i >= 1; i--) {
+        const c = m.center(path[i]);
+        if (segmentClear(me.x, me.y, c.x, c.y, world.walls, 3.5)) { lanes.push(Math.atan2(c.y - me.y, c.x - me.x)); break; }
+      }
+    }
+    if (!lanes.length) return null;
+    return lanes[Math.floor(world.time / 0.7) % lanes.length];
   }
 
   oppPocketed(world, opp) {

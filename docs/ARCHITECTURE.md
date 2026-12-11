@@ -182,3 +182,21 @@ committed plan. This rules out contradictory commands.
   - Ambusher spots avoid cells that other enemies can see.
   - Defence counter-fires (threshold ×0.55) for 1.5 s after a shell passes near.
   - Trapper floods a pocketed target: up to 5 own shells nearby, plus pressure shots into the pocket.
+
+## Round 7 notes
+
+- **Recording.**
+  - Facecam removed.
+  - Auto-record: 3-2-1 countdown, record the round, stop. Then every highlight of that round, in order, is replayed and saved as its own short file (up to 8 per round).
+- **Full screen and mobile.**
+  - A ⛶ button (or F) fills the screen without recording. Touch devices get an overlaid d-pad and fire button.
+  - On small screens the kill feed overlay is hidden, the scoreboard and callouts are compact, and the exit control is a small ✕.
+  - "Dodged by a hair" lines never appear on the overlay.
+- **Dodging.** Defaults now use planner beam 10 and 320 emergency samples. Flexer uses 450 samples and the top 12 escapes. Storm survival at 14 shells (50 runs): default 35 → 37, Flexer 35 → 37. Most remaining failures are doomed from the first tick.
+- **Specialities.**
+  - Flexer: perfect dodging.
+  - Sniper: perfect retreat. After a shot, or when an enemy is close, it moves to a covered cell 2–9 cells from the target.
+  - Defence: shell barrier. It aims down the corridor toward each enemy within 6 cells and fires a rotating wall of shells (one every 0.3 s, up to 6 of its own nearby). It also counter-fires.
+  - Trapper: works closer (standoff 85) and floods pockets.
+  - Vulture: perfect timing from cover.
+  - Ambusher: hidden spots.

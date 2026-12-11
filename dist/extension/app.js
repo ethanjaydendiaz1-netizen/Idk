@@ -54,16 +54,16 @@ function setTab(tab) {
 const MODES = {
   balanced: ['Balanced', 'adapts to you: ambushes chasers, pushes campers, and takes sharp shots'],
   attack: ['All-out attack', 'non-stop pressure from just outside ramming range; fires on thin chances'],
-  defense: ['Full defence', 'impenetrable: plans deepest, never over-commits shells, waits out every storm'],
-  sniper: ['Sniper', 'perfect aim and anticipation: re-aims every frame and leads where you are going'],
-  trapper: ['Trapper', 'corners tanks in dead ends and covers the exit; lays mines'],
+  defense: ['Full defence', 'shell barrier: keeps a rotating wall of shells down every corridor you could come through, fires back the moment it is shot at'],
+  sniper: ['Sniper', 'perfect aim and perfect retreat: leads where you are going, then slips back into cover after every shot'],
+  trapper: ['Trapper', 'moves in close, corners tanks in dead ends and floods the pocket with shells'],
   ambusher: ['Ambusher', 'perfect positioning: picks a hidden spot that sees your route, pre-aimed'],
   collector: ['Collector', 'ranks power-ups by strength and safety, skips risky boxes, then attacks while armed'],
   trickster: ['Trickster', 'hunts multi-bounce trick shots and flashy close dodges'],
   hunter: ['Hunter', 'goes after the leader and remembers where you hid for 14 s'],
-  vulture: ['Vulture', 'perfect timing: strikes when you are out of shells, turned away or busy'],
+  vulture: ['Vulture', 'perfect timing: waits in cover near the fight and strikes when you are out of shells, turned away or busy'],
   ghost: ['Ghost', 'never stays in a line of fire; bank shots from cover'],
-  flexer: ['Flexer', 'dives into crossfire and weaves through it; backs out of a truly huge storm'],
+  flexer: ['Flexer', 'perfect dodging: dives into crossfire and weaves through it; backs out of a truly huge storm'],
 };
 const DIFF_NOTES = {
   rookie: 'Slow to react, aims loosely. Good for learning.',
@@ -193,34 +193,24 @@ async function setRecord(on) {
     S.studio = $('autorec').checked && typeof MediaRecorder !== 'undefined' && !!cv.captureStream;
     document.body.classList.toggle('studio', S.studio);
     S.stRound = null;
-    if ($('facecam').checked) await openCam();
     if (!S.running) start();
-    const el = document.documentElement;
-    if (el.requestFullscreen && !document.fullscreenElement) el.requestFullscreen().catch(() => {});
-  } else {
-    if (document.fullscreenElement && document.exitFullscreen) document.exitFullscreen().catch(() => {});
-    stopStudio();
-  }
+  } else stopStudio();
+  setFull(on);
+}
+// Full-screen view without recording: the canvas fills the screen (works on phones too).
+function setFull(on) {
+  document.body.classList.toggle('immersive', on);
+  if (!on && S.rec) { document.body.classList.remove('rec'); S.rec = false; stopStudio(); }
+  const el = document.documentElement;
+  if (on && el.requestFullscreen && !document.fullscreenElement) el.requestFullscreen({ navigationUI: 'hide' }).catch(() => {});
+  if (!on && document.fullscreenElement && document.exitFullscreen) document.exitFullscreen().catch(() => {});
+  $('recExit').textContent = S.rec ? 'Exit record mode (Esc)' : 'Exit full screen (Esc)';
   requestAnimationFrame(fit);
 }
-async function openCam() {
-  if (S.cam) return;
-  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) { callout('NO CAMERA', 'this browser cannot share a camera here', '#e5304a'); return; }
-  try {
-    const stream = await navigator.mediaDevices.getUserMedia({ video: { width: { ideal: 480 }, height: { ideal: 360 } }, audio: false });
-    const v = document.createElement('video');
-    v.muted = true; v.playsInline = true; v.srcObject = stream; await v.play().catch(() => {});
-    S.cam = v;
-  } catch (err) {
-    callout('CAMERA BLOCKED', 'recording continues without the facecam', '#e5304a');
-  }
-}
-function closeCam() { if (S.cam) { for (const t of S.cam.srcObject.getTracks()) t.stop(); S.cam = null; } }
 function stopStudio() {
   S.studio = false; S.count = null; document.body.classList.remove('studio');
   if (S.roundRec) { finishRecorder(S.roundRec, `round-${S.stRound}.webm`); S.roundRec = null; }
   if (S.studioHold) { S.studioHold = false; if (S.running && !S.paused) send({ type: 'pause', paused: false }); }
-  closeCam();
 }
 const MIME = () => (typeof MediaRecorder !== 'undefined' && MediaRecorder.isTypeSupported('video/webm;codecs=vp9') ? 'video/webm;codecs=vp9' : 'video/webm');
 function newRecorder() {
@@ -269,21 +259,28 @@ async function roundOver(round) {
   S.studioHold = true; send({ type: 'pause', paused: true });
   await finishRecorder(r, `round-${round}.webm`);
   await wait(1700);
-  const all = S.clips.filter((c) => c.round === round).sort((a, b) => b.score - a.score), kind = (c) => c.label.replace(/[0-9×]+/g, '').trim();
-  const clips = [];
-  for (const c of all) if (clips.length < 3 && !clips.some((x) => kind(x) === kind(c))) clips.push(c);
-  for (const c of all) if (clips.length < 3 && !clips.includes(c)) clips.push(c);
+  // Every highlight of the round, in the order it happened, each recorded to its own short file.
+  const clips = S.clips.filter((c) => c.round === round).sort((a, b) => a.at - b.at).slice(0, 8);
+  if (!clips.length) callout('NO HIGHLIGHTS', `round ${round} saved`, '#ffd36b');
   for (const [k, c] of clips.entries()) {
     if (!S.studio) break;
+    callout(`HIGHLIGHT ${k + 1} OF ${clips.length}`, `${c.name}: ${c.label}`, COLORS[c.who] || '#ffd36b');
+    await wait(1200);
+    if (!S.studio) break;
     await playClip(c, true, `round-${round}-highlight-${k + 1}-${c.label.replace(/[^a-z0-9]+/gi, '-')}.webm`);
-    await wait(300);
+    await wait(400);
   }
   S.ending = false;
   if (S.studio) { S.studioHold = false; if (!S.paused) send({ type: 'pause', paused: false }); }
 }
 $('record').addEventListener('click', () => setRecord(true));
-$('recExit').addEventListener('click', () => setRecord(false));
-document.addEventListener('fullscreenchange', () => { if (!document.fullscreenElement && S.rec) setRecord(false); });
+$('recExit').addEventListener('click', () => (S.rec ? setRecord(false) : setFull(false)));
+$('fsBtn').addEventListener('click', () => setFull(!document.body.classList.contains('immersive')));
+let wasFs = false;
+document.addEventListener('fullscreenchange', () => {
+  if (document.fullscreenElement) wasFs = true;
+  else if (wasFs) { wasFs = false; if (S.rec) setRecord(false); else setFull(false); }
+});
 $('fig').addEventListener('pointermove', () => {
   document.body.classList.remove('hidecursor'); clearTimeout(cursorTimer);
   cursorTimer = setTimeout(() => S.rec && document.body.classList.add('hidecursor'), 1500);
@@ -413,6 +410,8 @@ const anyKeys = () => S.seatKeys.some((k) => k.size);
 document.addEventListener('keydown', (e) => {
   if (e.target.tagName === 'SELECT' || e.target.tagName === 'INPUT') return;
   if (e.code === 'Escape' && S.rec) { setRecord(false); return; }
+  if (e.code === 'Escape' && document.body.classList.contains('immersive')) { setFull(false); return; }
+  if (e.code === 'KeyF' && !anyKeys()) { setFull(!document.body.classList.contains('immersive')); return; }
   if (e.code === 'KeyR' && !anyKeys() && (S.watch || !S.running)) { setRecord(!S.rec); return; }
   if (e.code === 'KeyH' && (S.watch || !S.running || S.paused)) { if (S.replay) endReplay(); else playClip(S.clips[0]); return; }
   if (e.code === 'KeyP' || e.code === 'Escape') { if (S.running && !(S.online && S.online.role)) setPause(!S.paused); return; }
@@ -487,8 +486,8 @@ S.clips = [];
 function saveClip(f, at) {
   const frames = (S.buf || []).filter((b) => b.t >= at - (f.span || 4.5) * 1000 && b.maze === (S.buf[S.buf.length - 1] || {}).maze);
   if (frames.length < 20) return;
-  S.clips.unshift({ id: Date.now() + Math.random(), label: f.label, name: f.name, who: f.who, frames, maze: frames[0].maze, round: f.round, score: f.score || 1 });
-  if (S.clips.length > 12) S.clips.pop();
+  S.clips.unshift({ id: Date.now() + Math.random(), at, label: f.label, name: f.name, who: f.who, frames, maze: frames[0].maze, round: f.round, score: f.score || 1 });
+  if (S.clips.length > 24) S.clips.pop();
   renderClips();
 }
 function renderClips() {
@@ -522,7 +521,7 @@ function renderOverlay(s) {
   lastOverlay = key;
   $('recScore').innerHTML = s.scores.map((v, i) => `<li class="${s.tanks[i][3] ? '' : 'dead'}"><i style="background:${COLORS[i]}${s.teams ? ';outline:2px solid ' + TEAM[s.teams[i]] : ''}"></i>${esc(s.names[i])}${s.hill ? `<small>${Math.floor(s.hill.times[i])}/${s.hill.goal}s</small>` : ''}${s.lives ? `<small>${'♥'.repeat(Math.max(0, s.lives[i]))}</small>` : ''}<b>${v}</b></li>`).join('');
   const now = Date.now();
-  $('recFeed').innerHTML = s.feed.filter((f) => now - f.t < 6000).slice(-5).reverse().map((f) => `<p style="color:${f.who >= 0 ? COLORS[f.who] : '#eef0f3'}">${esc(f.text)}</p>`).join('');
+  $('recFeed').innerHTML = s.feed.filter((f) => now - f.t < 4000 && !/by a hair/.test(f.text)).slice(-5).reverse().map((f) => `<p style="color:${f.who >= 0 ? COLORS[f.who] : '#eef0f3'}">${esc(f.text)}</p>`).join('');
   const chaos = (s.chaos || []).join(' + ');
   $('chaosLine').hidden = !chaos;
   $('chaosLine').innerHTML = chaos ? `<b>Chaos</b>${esc(chaos)}` : '';
@@ -703,12 +702,6 @@ function drawFrame() {
 }
 function drawOverlay() {
   const W = cv.width, H = cv.height;
-  if (S.cam && S.rec && S.cam.videoWidth) {
-    const h = Math.round(H * 0.18), w = Math.round(h * S.cam.videoWidth / S.cam.videoHeight), m = Math.round(H * 0.025);
-    ctx.save(); ctx.beginPath(); ctx.roundRect(W - w - m, H - h - m, w, h, h * 0.08); ctx.clip();
-    ctx.translate(W - m, H - h - m); ctx.scale(-1, 1); ctx.drawImage(S.cam, 0, 0, w, h); ctx.restore();
-    ctx.strokeStyle = '#ff6a2b'; ctx.lineWidth = Math.max(2, H * 0.004); ctx.beginPath(); ctx.roundRect(W - w - m, H - h - m, w, h, h * 0.08); ctx.stroke();
-  }
   if (S.count) {
     const el = (performance.now() - S.count.t0) / 1000, n = 3 - Math.floor(el), u = el % 1;
     ctx.fillStyle = 'rgba(16,18,22,.45)'; ctx.fillRect(0, 0, W, H);
@@ -851,4 +844,4 @@ $('queueBtn').addEventListener('click', () => {
 });
 $('leaveBtn').addEventListener('click', () => endOnline('You left the match.'));
 window.addEventListener('pagehide', () => { if (S.online) S.online.leave(); });
-for (const id of ['autorec', 'facecam']) { $(id).checked = load(id, id === 'autorec' ? '1' : '0') === '1'; $(id).addEventListener('change', () => save(id, $(id).checked ? '1' : '0')); }
+for (const id of ['autorec']) { $(id).checked = load(id, id === 'autorec' ? '1' : '0') === '1'; $(id).addEventListener('change', () => save(id, $(id).checked ? '1' : '0')); }
