@@ -15,7 +15,7 @@ export const DEFAULT_PARAMS = Object.freeze({
   comfort: 10, wClear: 0.6, safety: 0.5, wTail: 3000, wMove: 0.15, wSwitch: 3,
   wOpen: 15, emergencySamples: 250, wEscape: 700, escapeTop: 6,
   refineAbove: 2000, beam: 8, k2: [6, 14, 26],
-  tacticsEvery: 12, standoff: 130, retreatDist: 260, hysteresis: 1.2, powerupGain: 1.6,
+  tacticsEvery: 12, minStandoff: 85, tooCloseCost: 1.5, standoff: 130, retreatDist: 260, hysteresis: 1.2, powerupGain: 1.6,
   pressureDelay: 4, pressureRamp: 20, trapMaxPocket: 4, wPocket: 40, wAmbushAim: 30,
   wGoal: 1.0, wExposureAttack: 20, wExposureRetreat: 70, wExposurePowerup: 35,
   aimEvery: 3, aimMaxT: 3.0, hypTicks: 180, wAim: 60, wPreAim: 10,
@@ -30,7 +30,7 @@ export const DEFAULT_PARAMS = Object.freeze({
   wPress: 0.04, wClutter: 0.15, maxOwnNear: 3, maxClutter: 0.6,
   pressShots: true, pressAmmo: 0.6, pressMinDist: 200, pressMin: 0.6,
   foresee: 150, wHeat: 18, heatEvery: 3, heatRadius: 340, heatStep: 3, heatTau: 45,
-  stormHold: true, stormCount: 5, stormPerShell: 0.8, stormRadius: 160, stormTicks: 90, holdRadius: 150, holdEvery: 10, holdMax: 180, holdCooldown: 120,
+  stormHold: false, stormCount: 5, stormPerShell: 0.8, stormRadius: 160, stormTicks: 90, holdRadius: 150, holdEvery: 10, holdMax: 180, holdCooldown: 120,
 });
 
 export const STYLES = {
@@ -86,7 +86,7 @@ export const STYLES = {
     wHeat: 30, standoff: 190, fireThr: [0.3, 0.42, 0.6], minAimScore: 0.14, pressShots: false,
   },
   defense: {
-    attackBias: 0.3, retreatBias: 0.2, ambushBias: 0.4, strike: true,
+    attackBias: 0.3, retreatBias: 0.2, ambushBias: 0.4, strike: true, stormHold: true,
     standoff: 180, retreatDist: 280, wExposureAttack: 35, wExposureRetreat: 100,
     pressureDelay: 6, fireThr: [0.26, 0.36, 0.52],
     comfort: 14, wClear: 0.9, wOpen: 40, maxOwnNear: 2,

@@ -228,3 +228,28 @@ committed plan. This rules out contradictory commands.
   - Flexer storm survival at K=16: 35/50 (unchanged).
   - Flexer at Insane: 0.95 deaths/min (8 seeds).
   - Stalls over 1 s with all 8 personalities: 10 in 2 × 2 min, down from 30.
+
+## Round 10 notes
+
+- **Flexer.** Unchanged. A "dive harder into fire" variant (wHeat −120, heat cap 5, bigger search) died more in 16-seed tests:
+
+  | Mode | Current | Variant |
+  |---|---|---|
+  | Plain | 1.25 deaths/min | 1.44 deaths/min |
+  | Frenzy | 0.77 deaths/min | 1.28 deaths/min |
+
+  It also did not spend more time in thick fire. The heat cap is now a planner parameter (default 2.5).
+- **Unrestricted bots.**
+  - Storm-hold (waiting in place for a storm to pass) is now off by default. Only Full Defence keeps it, as its trait.
+  - Every bot keeps at least 85 px from its target (`minStandoff`, `tooCloseCost` 1.5) unless its personality sets its own distance.
+  - Deaths per minute over six bots, Insane: plain 7.0 vs 8.5 with storm-hold; Frenzy 11.2 vs 10.1 (within noise).
+- **Rookie** idle limit is 45 ticks (was 90), so the stand-still fix applies there too.
+- **Chaos roulette.**
+  - Runs every round, including round 1.
+  - Never picks Power-up rain.
+  - Always includes Bullet frenzy or Swarm. That mode is applied last, so its shell count is not overridden.
+- **Mazes.**
+  - New types: braid (no dead ends), spiral (rings), quarters (four mazes joined by doors), corridors (long lanes), islands (scattered walls).
+  - New procedural generator: random algorithm (recursive backtracker, binary tree, recursive division, sparse, Prim's), random loop density, optional dead-end removal, rooms, ring and mirror.
+  - "Truly random maze every round" uses the procedural generator. "Random map type every round" keeps the old behaviour.
+  - Every type was connected on 200 seeds.

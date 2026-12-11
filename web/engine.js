@@ -31,7 +31,7 @@ export const MODS = {
 const SIZES = { 2: [8, 6], 3: [9, 6], 4: [10, 7], 5: [11, 7], 6: [12, 8], 7: [13, 8], 8: [14, 9] };
 export const MAX_WATCH = 8;
 export const MAX_TANKS = 8;
-export const MAP_NAMES = { classic: 'Classic maze', labyrinth: 'Labyrinth', open: 'Open maze', rooms: 'Rooms', arena: 'Arena', mirror: 'Mirror', fortress: 'Fortress' };
+export const MAP_NAMES = { classic: 'Classic maze', labyrinth: 'Labyrinth', open: 'Open maze', rooms: 'Rooms', arena: 'Arena', mirror: 'Mirror', fortress: 'Fortress', braid: 'Braid', spiral: 'Spiral', quarters: 'Quarters', corridors: 'Corridors', islands: 'Islands', procedural: 'Random maze' };
 export const GAME_MODES = ['classic', 'koth', 'fog', 'teams', 'zone', 'lives'];
 const LIVES = 3;
 const FOG = { near: 110, sight: 420, shells: 260 };
@@ -66,7 +66,7 @@ export class Match {
     this.watch = watch;
     this.humans = watch ? 0 : Math.max(1, Math.min(MAX_TANKS, humans | 0 || 1));
     this.n = watch ? Math.max(2, Math.min(MAX_WATCH, tanks)) : Math.max(2, Math.min(MAX_TANKS, this.humans + Math.max(0, ais | 0)));
-    this.map = map === 'random' || map === 'cycle' || MAP_STYLES.includes(map) ? map : 'classic';
+    this.map = map === 'random' || map === 'mix' || map === 'cycle' || MAP_STYLES.includes(map) ? map : 'classic';
     this.view = -1;
     this.diff = DIFFICULTY[untouchable ? 'untouchable' : watch && difficulty !== 'untouchable' ? 'insane' : difficulty] || DIFFICULTY.hard;
     untouchable = untouchable || !!this.diff.untouchable;
@@ -105,16 +105,18 @@ export class Match {
 
   newRound() {
     this.round++;
-    if (this.roulette && this.round > 1) {
+    if (this.roulette) {
+      // Chaos every round, never a power-up mode, always at least one shell-storm mode.
       const rng = hashSeed(this.seed, this.round, 77);
-      const keys = Object.keys(MODS), pick = [];
-      const count = 1 + (rng % 3 === 0 ? 1 : 0) + (rng % 7 === 0 ? 1 : 0);
+      const storms = ['frenzy', 'swarm'], keys = Object.keys(MODS).filter((k) => !MODS[k].powerups && !storms.includes(k));
+      const pick = [storms[rng % storms.length]];
+      const count = 1 + (rng % 2 === 0 ? 1 : 0) + (rng % 5 === 0 ? 1 : 0);
       for (let j = 0; pick.length < count && j < 20; j++) {
         const k = keys[hashSeed(rng, j) % keys.length];
         if (!pick.includes(k)) pick.push(k);
       }
       this.activeMods = pick;
-      this.cfg = this.buildCfg([...new Set([...this.userMods, ...pick])]);
+      this.cfg = this.buildCfg([...new Set([...this.userMods, ...pick.slice(1), pick[0]])]);
       this.note('Chaos roulette: ' + pick.map((k) => MOD_NAMES[k]).join(' + '), -1);
       this.fx.push({ type: 'chaos', text: pick.map((k) => MOD_NAMES[k]).join(' + ') });
     }
@@ -122,7 +124,7 @@ export class Match {
     this.roundSeed = hashSeed(this.seed, this.round);
     this.quietT = 0; this.otPhase = 0; this.cfgVersion = (this.cfgVersion || 0) + 1;
     const styles = MAP_STYLES;
-    this.mapStyle = this.map === 'random' ? styles[hashSeed(this.seed, this.round, 5) % styles.length] : this.map === 'cycle' ? styles[(this.round - 1) % styles.length] : this.map;
+    this.mapStyle = this.map === 'random' ? 'procedural' : this.map === 'mix' ? styles[hashSeed(this.seed, this.round, 5) % styles.length] : this.map === 'cycle' ? styles[(this.round - 1) % styles.length] : this.map;
     const cfg = this.mapStyle === 'classic' ? this.cfg : makeConfig({ ...this.cfg, mapStyle: this.mapStyle });
     this.world = new World({ cfg, seed: this.roundSeed, cols, rows, nTanks: this.n });
     if (this.mode === 'fog') this.world.fog = FOG;
