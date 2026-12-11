@@ -266,3 +266,17 @@ committed plan. This rules out contradictory commands.
 - **Not kept:** Flexer's storm limits (flexMax, flexRetreat, dare) and its stronger heat pull. The original wHeat −26, comfort 5 and safety 0.9 are back.
 - **Shared defaults.** Planner and defaults stay at their latest values, storm-hold on.
 - **Flexer (Insane, 12 seeds):** 1.05 deaths/min plain, 0.47 in Frenzy. Storm survival at K=16: 36/50.
+
+### Round 12: personality tournament
+
+Every recorded version of each personality (taken from the git history of `STYLES`) played 8-tank Insane free-for-alls against the others, seats rotated each match. Round 1 ran 5 one-minute matches; the top versions then played a 12-match final; the winners then played the current version again on 14 new seeds. Each version is scored on its own field (attack/trapper/hunter/vulture/ambusher: kills per minute; defense: deaths per minute; sniper: accuracy; collector: pickups per minute; balanced: kill/death ratio) and on deaths.
+
+Noise warning: the current Flexer and version f0348e3 have identical configs but scored 16/8 and 9/12 kills/deaths in the same final. Only differences that held across all rounds were applied.
+
+- Changed: sniper back to its original config (no per-frame re-aim / anticipation); best accuracy in all three rounds (0.038, 0.026, 0.013 vs 0.006, 0.013, 0.012), slightly more deaths (24 vs 21).
+- Changed: hunter without search memory; more kills in all three rounds (combined 31 vs 18 kills, similar deaths).
+- Changed: vulture without strike timing; more kills (20 vs 15) and better kill/death (0.71 vs 0.60).
+- Kept: attack (final 24/15 vs best old 14/15), ambusher, trapper, collector (identical config to the best old one), balanced (clear winner).
+- Kept: defense. Version 55ad249 won the final (9/6 vs 6/9) but died almost twice as often on fresh seeds (12 vs 7), so it was not adopted.
+- Flexer: current version won overall (46 kills / 38 deaths across plain, frenzy, rain, swarm vs 33/41, 33/39, 29/49). Scripted storms (16 and 24 shells, hallway of 14) did not separate any versions (15/20, 13–14/20, 20/20 for all); the two-attacker hallway test gave 6–10/20 survivals, current version 10/20 (tied best).
+- Bug found by the tournament: the smart-ambush spot search crashed (missing parameter reference); fixed.

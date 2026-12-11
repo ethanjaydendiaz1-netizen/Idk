@@ -47,7 +47,6 @@ export const STYLES = {
   sniper: {
     standoff: 260, minStandoff: 200, tooCloseCost: 2, attackBias: 0.3, retreatBias: 0.2,
     wExposureAttack: 30, fireThr: [0.45, 0.55, 0.7], minAimScore: 0.2, aimMaxT: 4, hypTicks: 240, wAim: 90, pressureDelay: 14,
-    aimEvery: 1, keepAim: true, anticipate: 30, aimMaxT: 4.5,
   },
   trapper: {
     trapBias: 1.2, trapMaxPocket: 7, attackBias: 0.2, standoff: 120, minStandoff: 80,
@@ -71,12 +70,10 @@ export const STYLES = {
   hunter: {
     target: 'leader', attackBias: 0.6, retreatBias: -0.5, standoff: 140, minStandoff: 100, tooCloseCost: 1.5,
     pressureDelay: 3, pressureRamp: 10, fireThr: [0.22, 0.32, 0.5], wHeat: 12,
-    searchMemory: 14,
   },
   vulture: {
     target: 'weak', attackBias: 0.2, ambushBias: 0.3, standoff: 170, wExposureAttack: 30,
     fireThr: [0.3, 0.4, 0.55], pressureDelay: 12,
-    strike: true,
   },
   flexer: {
     wHeat: -26, comfort: 5, wClear: 0.15, safety: 0.9, stormHold: false, wMove: 0.02, wOpen: 5,
