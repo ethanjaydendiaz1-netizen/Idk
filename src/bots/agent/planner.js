@@ -31,6 +31,35 @@ export class Planner {
     this.pc = CONTROLS.map(() => new Float64Array(n));  // cumulative cost
     this.pk = CONTROLS.map(() => new Int32Array(1));     // collision tick (or -1)
     this.pm = CONTROLS.map(() => new Int32Array(n));     // cumulative moving ticks
+    // per-tick lists of the tracks the tank could possibly touch (culling)
+    this.active = Array.from({ length: this.H2 + 1 }, () => []);
+  }
+
+  // For each future tick keep only the tracks that come within reach of where
+  // the tank could be by then (plus comfort margin). Most bullets in a busy
+  // free-for-all are far away at any given tick; this removes them from the
+  // inner loop of every candidate plan.
+  cull(me, tracks) {
+    const cfg = this.cfg, P = this.P, R = cfg.tankRadius;
+    const v = Math.max(cfg.tankSpeed, cfg.tankReverseSpeed) * cfg.dt;
+    for (let k = 1; k <= this.H2; k++) {
+      const list = this.active[k];
+      list.length = 0;
+      const reach = v * Math.min(k, this.H) + R + P.safety + P.comfort + 2;
+      for (let i = 0; i < tracks.length; i++) {
+        const t = tracks[i];
+        if (k > t.end || k < t.lethalFrom) continue;
+        const x0 = t.xs[k - 1], y0 = t.ys[k - 1], x1 = t.xs[k], y1 = t.ys[k];
+        const lim = reach + t.r + t.grow * k + Math.abs(x1 - x0) + Math.abs(y1 - y0);
+        const dx = x1 - me.x, dy = y1 - me.y;
+        if (dx * dx + dy * dy <= lim * lim) list.push(t);
+      }
+    }
+  }
+
+  // tickCost over the culled per-tick lists (used inside plan()).
+  costAt(x, y, k) {
+    return this.tickCost(x, y, k, this.active[k]);
   }
 
   // Cost of being at (x,y) after k ticks. Returns -1 cost on collision.
@@ -78,6 +107,7 @@ export class Planner {
     const K1 = tracks.length || (this.hazards && this.hazards.length) ? this.K1 : this.P.k1Calm;
     let maxK1 = 0;
     for (const k of this.K1) if (k > maxK1) maxK1 = k;
+    this.cull(me, tracks);
 
     // 1. First-segment prefixes.
     for (let i = 0; i < CONTROLS.length; i++) {
@@ -90,7 +120,7 @@ export class Planner {
         px[k] = s.x; py[k] = s.y; pa[k] = s.a;
         pm[k] = pm[k - 1] + (CONTROLS[i][0] !== 0 && k > frozen ? 1 : 0);
         if (this.pk[i][0] >= 0) { pc[k] = pc[k - 1]; continue; }
-        const c = this.tickCost(s.x, s.y, k, tracks);
+        const c = this.costAt(s.x, s.y, k);
         if (c < 0) { this.pk[i][0] = k; pc[k] = pc[k - 1]; } else pc[k] = pc[k - 1] + c;
       }
     }
@@ -163,7 +193,7 @@ export class Planner {
         if (k > frozen) this.step(s, ctrl, walls);
         if (ctrl[0] !== 0 && k > frozen) moving++;
         if (this.isCheckpoint[k]) { const t = this.trace[k]; t.x = s.x; t.y = s.y; t.a = s.a; }
-        const c = this.tickCost(s.x, s.y, k, tracks);
+        const c = this.costAt(s.x, s.y, k);
         if (c < 0) { coll = k; break; }
         cost += c;
       }
@@ -174,7 +204,7 @@ export class Planner {
     }
     // Stationary tail: is the end state in the path of something arriving soon after?
     for (let k = H + 1; k <= this.H2; k++) {
-      const c = this.tickCost(s.x, s.y, k, tracks);
+      const c = this.costAt(s.x, s.y, k);
       if (c < 0) { cost += P.wTail * (1 + (this.H2 - k) / (this.H2 - H)); break; }
       cost += c * 0.5;
     }
@@ -226,14 +256,28 @@ export class Planner {
     const s = { x: ctx.me.x, y: ctx.me.y, a: ctx.me.a };
     const frozen = ctx.frozenTicks || 0;
     this.cx[0] = s.x; this.cy[0] = s.y; this.ca[0] = s.a;
+    if (!this.seq) this.seq = new Int8Array(this.H + 1);
     for (let k = 1; k <= this.H; k++) {
-      let ctrl;
-      if (k <= best.k1) ctrl = CONTROLS[best.i1];
-      else if (best.tail) ctrl = k <= best.tail[1] ? CONTROLS[best.tail[0]] : CONTROLS[best.tail[2]];
-      else ctrl = CONTROLS[best.i2];
+      let ci;
+      if (k <= best.k1) ci = best.i1;
+      else if (best.tail) ci = k <= best.tail[1] ? best.tail[0] : best.tail[2];
+      else ci = best.i2;
+      this.seq[k] = ci;
+      const ctrl = CONTROLS[ci];
       if (k > frozen) this.step(s, ctrl, ctx.walls);
       this.cx[k] = s.x; this.cy[k] = s.y; this.ca[k] = s.a;
     }
     this.path = { xs: this.cx, ys: this.cy, as: this.ca, n: this.H };
+    this.last = best;
+  }
+
+  // Calm ticks (nothing to dodge): keep executing the plan chosen one tick ago
+  // instead of re-planning. Shifts the stored trajectory by one tick.
+  follow() {
+    const H = this.H;
+    this.cx.copyWithin(0, 1); this.cy.copyWithin(0, 1); this.ca.copyWithin(0, 1); this.seq.copyWithin(1, 2);
+    const i = this.seq[1];
+    this.prev = { i1: i, k1: 1, i2: this.seq[Math.min(2, H)] };
+    return { cost: this.last.cost, coll: -1, i1: i, k1: 1, i2: i };
   }
 }
