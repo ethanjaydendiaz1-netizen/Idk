@@ -26,7 +26,8 @@ export const DEFAULT_PARAMS = Object.freeze({
   rcMaxCells: 6, mineSpacing: 2, wBlastDanger: 400,
   reactTicks: 0, maxTracks: 64, calmSkip: true, squeeze: true, deepBeam: 40, deepSeg: 5, longTicks: 150, longBeam: 10, longSeg: 10,
   wSpace: 60, spaceDist: 115, zoneMargin: 30, wZone: 4,
-  gapTiming: true, gapCount: 6, gapEvery: 6, wSched: 2.5, replanEvery: 2, clearTicks: 15, wBump: 40, weaponPatience: 4, maxIdle: 45,
+  gapTiming: true, gapCount: 6, gapEvery: 6, wSched: 2.5, replanEvery: 2, clearTicks: 15, wBump: 40, weaponPatience: 4, maxIdle: 35,
+  activity: 2.5, activityBase: 0.35, activityRamp: 25, activityFast: 3, wReverse: 40,
   wPress: 0.04, wClutter: 0.15, maxOwnNear: 3, maxClutter: 0.6,
   pressShots: true, pressAmmo: 0.6, pressMinDist: 200, pressMin: 0.6,
   foresee: 150, wHeat: 18, heatEvery: 3, heatRadius: 340, heatStep: 3, heatTau: 45,
@@ -227,7 +228,7 @@ export class Agent {
     const mvd = this.lastPos ? Math.hypot(me.x - this.lastPos.x, me.y - this.lastPos.y) : 1;
     this.lastPos = { x: me.x, y: me.y };
     this.idle = mvd < 0.2 ? (this.idle || 0) + 1 : 0;
-    if (this.idle > P.maxIdle && !P.alwaysAmbush && !(this.aim && this.aim.score >= 0.3) && !this.timing) {
+    if (this.idle > P.maxIdle && !this.timing && !(P.alwaysAmbush && this.idle < 3 * P.maxIdle) && !(this.aim && this.aim.score >= 0.3 && this.idle < 2 * P.maxIdle)) {
       this.nudge = this.reposition(world, me, opp, goal, zone ? { x: zone.x, y: zone.y, r: zoneSafe } : null);
       this.idle = 0;
     }
@@ -311,7 +312,9 @@ export class Agent {
       me, tracks, walls: localWalls, nav: this.nav, rng: this.rng,
       goal, wGoal: holding ? P.wGoal * 0.3 : P.wGoal,
       aim: aimHeading, wAim, exposure,
-      wMoveScale: holding ? 3 : 1,
+      wMoveScale: holding && this.idle < P.activityRamp ? 3 : 1,
+      revPen: P.wReverse, lastDrive: me.lastDrive || 0,
+      moveBonus: P.activity * (P.activityBase + (1 - P.activityBase) * Math.min(1, this.idle / P.activityRamp)) * (cfg.fireCooldown <= 0.06 && cfg.maxBullets >= 20 ? P.activityFast : 1),
       frozenTicks: Math.ceil(me.frozenT / dt),
       pocket: opp && (oppAmmo > 1 || P.pocketAlways) ? this.pocketCost(world) : null,
       danger: this.weaponDanger(world, opp),

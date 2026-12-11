@@ -200,3 +200,20 @@ committed plan. This rules out contradictory commands.
   - Trapper: works closer (standoff 85) and floods pockets.
   - Vulture: perfect timing from cover.
   - Ambusher: hidden spots.
+
+## Round 8 notes: keep moving
+
+- **Why they stood still.** The planner charged `wMove` per moving tick, so once a bot reached its goal (standoff, perch, ambush spot) standing still was its cheapest plan. Over 8-tank, 2-minute runs, about 40% of ticks were near-stationary.
+- **Movement reward.** The planner now subtracts `moveBonus` per moving tick:
+  - The reward is `activity × (0.35 + 0.65 × min(1, idleTicks/25))`, so it grows the longer a bot stays still.
+  - It is multiplied by 3 (`activityFast`) in fast-fire modes.
+  - `wReverse` (40) penalises flipping drive direction, which stops back-and-forth rocking.
+  - The reposition nudge fires after 35 idle ticks, and aim-holding and ambushing can no longer block it forever.
+- **Results.**
+
+  | Mode | Still ticks: before → after | Reversals per min: before → after |
+  |---|---|---|
+  | Plain | 43% → 21% | 65 → 20 |
+  | Frenzy | 37% → 17% | not measured |
+
+  Untouchable still has a lower death rate than Insane for every personality (6 tanks, 8 seeds).

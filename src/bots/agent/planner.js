@@ -265,8 +265,10 @@ export class Planner {
       else cost += this.cw[c] * this.endCost(ctx, this.trace[kc], kc);
     }
     cost += this.cw[this.cw.length - 1] * this.endCost(ctx, s, H);
-    cost += P.wMove * ctx.wMoveScale * moving;
+    cost += (P.wMove * ctx.wMoveScale - (ctx.moveBonus || 0)) * moving;
     if (this.prev && i1 !== (this.prev.k1 > 1 ? this.prev.i1 : this.prev.i2)) cost += P.wSwitch;
+    if (ctx.revPen && CONTROLS[i1][0] * ctx.lastDrive < 0) cost += ctx.revPen;
+    if (ctx.revPen && CONTROLS[i2][0] * CONTROLS[i1][0] < 0 && k1 < H) cost += 0.5 * ctx.revPen;
     return { cost, i1, k1, i2, coll: -1, x: s.x, y: s.y, a: s.a, v: s.v };
   }
 
