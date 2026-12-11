@@ -19,6 +19,7 @@
       <div class="hud" id="hud"></div>
       <ol class="recscore" id="recScore" aria-hidden="true"></ol>
       <div class="chaostag" id="chaosTag" aria-hidden="true"></div>
+      <div class="maptag" id="mapTag" aria-hidden="true"></div>
       <div class="callout" id="callout" aria-live="polite"></div>
       <div class="roundstats" id="roundStats" hidden></div>
       <div class="recfeed" id="recFeed" aria-hidden="true"></div>
@@ -41,6 +42,7 @@
       </div>
       <button type="button" class="firebtn" data-k="fire">Fire</button>
     </div>
+    <p class="chaosline" id="chaosLine" hidden></p>
     <div class="feed" id="feed" aria-live="polite"></div>
   </section>
   <aside>
@@ -59,13 +61,37 @@
             <option value="classic">Last tank standing</option>
             <option value="koth">King of the hill</option>
             <option value="fog">Fog of war</option>
+            <option value="teams">Teams (2 sides, no friendly fire)</option>
+            <option value="zone">Shrinking zone</option>
+            <option value="lives">Three lives each</option>
           </select>
+        </label>
+      </div>
+      <div class="row">
+        <label class="field">Map
+          <select id="map">
+            <option value="classic">Classic maze</option>
+            <option value="labyrinth">Labyrinth (long hallways)</option>
+            <option value="open">Open maze</option>
+            <option value="rooms">Rooms</option>
+            <option value="arena">Arena (pillars)</option>
+            <option value="mirror">Mirror (symmetric)</option>
+            <option value="fortress">Fortress (ring road)</option>
+            <option value="random">Random every round</option>
+            <option value="cycle">Every map in turn</option>
+          </select>
+        </label>
+        <label class="field" id="viewField" hidden>Spectate
+          <select id="view"><option value="-1">Everyone (no fog)</option></select>
         </label>
       </div>
       <p class="note" id="rulesNote"></p>
       <div class="row">
-        <label class="field" id="aisField">Opponents
-          <select id="ais"><option value="1">1</option><option value="2">2</option><option value="3">3</option></select>
+        <label class="field" id="humansField">Players
+          <select id="humans"><option value="1">1</option><option value="2">2</option><option value="3">3</option><option value="4">4</option><option value="5">5</option><option value="6">6</option><option value="7">7</option><option value="8">8</option></select>
+        </label>
+        <label class="field" id="aisField">Computer tanks
+          <select id="ais"><option value="0">0</option><option value="1">1</option><option value="2">2</option><option value="3">3</option><option value="4">4</option><option value="5">5</option><option value="6">6</option><option value="7">7</option></select>
         </label>
         <label class="field" id="tanksField" hidden>Tanks
           <select id="tanks"><option value="2">2</option><option value="3">3</option><option value="4" selected>4</option><option value="5">5</option><option value="6">6</option><option value="7">7</option><option value="8">8</option></select>
@@ -79,6 +105,7 @@
           </select>
         </label>
       </div>
+      <p class="note" id="controlsNote" hidden></p>
       <div class="styles" id="styles" aria-label="Fighting style of each computer tank"></div>
       <label class="field" id="speedField" hidden>Speed
         <select id="speed"><option value="0.5">0.5× slow motion</option><option value="1" selected>1×</option><option value="2">2×</option><option value="4">4×</option></select>

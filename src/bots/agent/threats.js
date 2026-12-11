@@ -37,7 +37,9 @@ export function predictThreats(world, selfId, ticks, projectiles = world.project
   const cfg = world.cfg, dt = cfg.dt;
   const me = world.tanks[selfId];
   const tracks = [];
+  const teams = world.teams;
   for (const p of projectiles) {
+    if (teams && p.owner >= 0 && p.owner !== selfId && teams[p.owner] === teams[selfId]) continue; // friendly shells pass through
     const ro = rollout(world, p, ticks);
     const xs = ro.xs, ys = ro.ys, end = Math.min(ro.end, ticks);
     let lethalFrom = 0;

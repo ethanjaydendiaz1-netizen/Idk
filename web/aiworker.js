@@ -13,6 +13,7 @@ onmessage = (e) => {
   const m = e.data;
   if (m.type === 'round') {
     world = new World({ cfg: m.cfg, seed: m.seed, cols: m.cols, rows: m.rows, nTanks: m.n, spawn: false });
+    if (m.teams) world.teams = m.teams;
     bots = m.bots.map((b) => new Agent(b.i, b.params, b.seed));
     cfgVersion = -1;
     return;
@@ -23,7 +24,7 @@ onmessage = (e) => {
   world.tick = st.tick; world.time = st.time; world.events = st.events;
   for (let i = 0; i < st.tanks.length; i++) Object.assign(world.tanks[i], st.tanks[i]);
   world.projectiles = st.projectiles; world.powerups = st.powerups; world.mines = st.mines; world.beams = st.beams;
-  world.hill = st.hill; world.fog = st.fog;
+  world.hill = st.hill; world.fog = st.fog; world.zone = st.zone; world.reserve = st.reserve;
   const acts = [];
   for (const b of bots) {
     if (b.setQuality) b.setQuality(m.q);

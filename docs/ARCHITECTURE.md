@@ -106,6 +106,26 @@ candidate timings, three segments) and, failing that, picks the plan that
 maximises the time until impact (best chance of the projectile expiring or
 the next replan finding an out).
 
+Added later, after measuring where storm deaths come from:
+
+- **Long look-ahead with weaving.** From the end of the best few plans, a
+  small beam search (control blocks of 10 ticks, merged by position, heading
+  and speed) checks that some way through still exists for the shells
+  predicted up to 2.5 s ahead (4 s for "Untouchable"). It can wait, turn and
+  weave, unlike the earlier check, which only tried driving straight and so
+  rejected real gaps between shells. A fast path tries holding each single
+  control first. Plans whose every continuation dies are penalised by how
+  soon.
+- **Commitment.** The chosen plan plus the continuation that survives after
+  it are kept as one control sequence and offered again, shifted by a tick,
+  as a candidate on the next tick, so an escape found once is not lost.
+- **Deep search.** When every plan collides, a beam search over control
+  sequences that change every 5 ticks runs on the exact hitbox.
+- **Upper bound.** A brute-force search with perfect knowledge of the storm
+  (bench-side, not in the agent) shows that about 4%, 17% and 25% of the 6-,
+  10- and 16-shell storms cannot be survived by any driving, because every
+  shell is aimed at the tank from the start.
+
 ### F. Arbiter
 One command per tick: drive and turn come from the first action of the best
 plan; fire comes from the shot planner, and only if the current heading is

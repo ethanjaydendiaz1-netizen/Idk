@@ -11,7 +11,7 @@ export class World {
   constructor({ cfg = DEFAULT_CONFIG, seed = 1, cols = 8, rows = 6, nTanks = 2, maze = null, spawn = true } = {}) {
     this.cfg = cfg;
     this.rng = new Rng(seed);
-    this.maze = maze || Maze.generate(this.rng, { cols, rows, cellSize: cfg.cellSize, wallHalf: cfg.wallHalf, extraOpenings: cfg.extraOpenings });
+    this.maze = maze || Maze.generate(this.rng, { cols, rows, cellSize: cfg.cellSize, wallHalf: cfg.wallHalf, extraOpenings: cfg.extraOpenings, style: cfg.mapStyle });
     this.walls = this.maze.walls;
     this.time = 0; this.tick = 0;
     this.tanks = []; this.projectiles = []; this.powerups = []; this.beams = []; this.mines = []; this.pending = [];
@@ -270,6 +270,8 @@ export class World {
     if (!victim.alive) return;
     victim.alive = false;
     victim.stats.deaths++;
+    // a tank with lives left respawns (set by the host): keep the round open
+    if (this.lives && this.lives[victim.id] > 1) this.reserve = (this.reserve || 0) + 1;
     victim.stats.killedBy = killerId;
     if (killerId === victim.id) victim.stats.selfKills++;
     else if (killerId >= 0) this.tanks[killerId].stats.kills++;
@@ -346,11 +348,16 @@ export class World {
     this.time += dt; this.tick++;
     this.beams = this.beams.filter((b) => this.time - b.t < 0.25);
     const alive = this.tanks.filter((t) => t.alive);
-    if (this.graceT < 0 && alive.length <= 1) this.graceT = this.time;
-    if (this.graceT >= 0 && (this.time - this.graceT >= cfg.postDeathGrace || alive.length === 0)) {
+    // sides still in the round: teams count once; tanks waiting to respawn
+    // (reserve) keep the round open
+    const sides = this.teams ? new Set(alive.map((t) => this.teams[t.id])).size : alive.length;
+    const left = sides + (this.reserve || 0);
+    if (this.graceT < 0 && left <= 1) this.graceT = this.time;
+    if (this.graceT >= 0 && left > 1) this.graceT = -1;
+    if (this.graceT >= 0 && (this.time - this.graceT >= cfg.postDeathGrace || alive.length === 0) && !(this.reserve > 0 && alive.length === 0)) {
       this.over = true;
-      this.winner = alive.length === 1 ? alive[0].id : null;
-      this.endReason = alive.length === 1 ? 'kill' : 'mutual';
+      this.winner = sides === 1 ? alive[0].id : null;
+      this.endReason = sides === 1 ? 'kill' : 'mutual';
     } else if (this.time >= cfg.roundTimeLimit) {
       this.over = true; this.winner = null; this.endReason = 'timeout';
     }
@@ -375,6 +382,8 @@ export class World {
         if (s > 0) bouncesSoFar++;
         for (const t of this.tanks) {
           if (!t.alive) continue;
+          // team games: no friendly fire (shells pass through teammates)
+          if (this.teams && p.owner >= 0 && t.id !== p.owner && this.teams[t.id] === this.teams[p.owner]) continue;
           const armed = p.armed || bouncesSoFar > 0 || t.id !== p.owner;
           const rr = R + p.r;
           const d2 = segPointDist2(x0, y0, x1, y1, t.x, t.y, q);

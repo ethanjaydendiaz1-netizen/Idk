@@ -7,6 +7,7 @@ import { makeConfig } from './src/sim/config.js';
 import { RULESETS } from './src/sim/rulesets.js';
 import { hashSeed, Rng } from './src/sim/rng.js';
 import { segmentClear } from './src/sim/geometry.js';
+import { MAP_STYLES } from './src/sim/maze.js';
 import { LegacyBot } from './src/bots/baselines.js';
 import { Agent, STYLES } from './src/bots/agent/index.js';
 
@@ -37,11 +38,16 @@ export const MODS = {
 };
 const SIZES = { 2: [8, 6], 3: [9, 6], 4: [10, 7], 5: [11, 7], 6: [12, 8], 7: [13, 8], 8: [14, 9] };
 export const MAX_WATCH = 8;
+export const MAX_TANKS = 8;
+export const MAP_NAMES = { classic: 'Classic maze', labyrinth: 'Labyrinth', open: 'Open maze', rooms: 'Rooms', arena: 'Arena', mirror: 'Mirror', fortress: 'Fortress' };
+export const GAME_MODES = ['classic', 'koth', 'fog', 'teams', 'zone', 'lives'];
+const LIVES = 3;
 // fog of war: tanks seen within `near` or in line of sight up to `sight`; shells within `shells`
 const FOG = { near: 110, sight: 420, shells: 260 };
-// "Untouchable" (for fun): every AI plans with the full search, a wider
-// safety margin and the long view, whatever the frame budget says.
-const UNTOUCHABLE = { safety: 2, comfort: 16, wClear: 1.1, maxTracks: 200, emergencySamples: 500, beam: 10, wHeat: 35, escapeTicks: 15, stormCount: 3, reactTicks: 0, wExposureAttack: 45, fireThr: [0.35, 0.5, 0.65], noLighten: true };
+// "Untouchable" (for fun): every AI plans with the full search and a 4 s
+// weaving look-ahead, whatever the frame budget says. (Wider safety margins
+// were tested and survived storms less: they close real gaps.)
+const UNTOUCHABLE = { maxTracks: 200, emergencySamples: 500, beam: 10, reactTicks: 0, noLighten: true, longTicks: 240, foresee: 240, longBeam: 20, deepBeam: 150, escapeTop: 10, stormCount: 3, wExposureAttack: 45, fireThr: [0.35, 0.5, 0.65], wSpace: 90, spaceDist: 140 };
 export const MOD_NAMES = { frenzy: 'Bullet frenzy', fast: 'Very fast shells', momentum: 'Momentum', turbo: 'Turbo tanks', longlife: 'Long-life shells', big: 'Big shells', rain: 'Power-up rain', tiny: 'Tiny shells', slowmo: 'Heavy shells', swarm: 'Swarm' };
 // Rules the page's custom sliders may set.
 export const CUSTOM_KEYS = ['bulletSpeed', 'maxBullets', 'fireCooldown', 'bulletLife', 'tankSpeed', 'tankTurnRate'];
@@ -49,21 +55,27 @@ const KIND = { bullet: 0, double: 0, pellet: 1, missile: 2, gatling: 3, frag: 4,
 const BANNER_TICKS = 150;
 // With 5–6 computer tanks the frame budget is shared: each plans a little
 // less far ahead and samples fewer manoeuvres.
-export const STYLE_NAMES = { balanced: 'Balanced', attack: 'Attack', defense: 'Defense', sniper: 'Sniper', trapper: 'Trapper', ambusher: 'Ambusher', collector: 'Collector', trickster: 'Trickster', hunter: 'Hunter', vulture: 'Vulture', ghost: 'Ghost' };
-const LIGHT = { horizon: 45, tail: 24, escapeTop: 4, k1: [3, 10, 22, 36], k1Calm: [4, 16], hypTicks: 120, aimEvery: 5, emergencySamples: 120, beam: 4, k2: [8, 20] };
+export const STYLE_NAMES = { balanced: 'Balanced', attack: 'Attack', defense: 'Defense', sniper: 'Sniper', trapper: 'Trapper', ambusher: 'Ambusher', collector: 'Collector', trickster: 'Trickster', hunter: 'Hunter', vulture: 'Vulture', ghost: 'Ghost', flexer: 'Flexer' };
+const LIGHT = { longTicks: 120, longBeam: 8, deepBeam: 30, horizon: 45, tail: 24, escapeTop: 4, k1: [3, 10, 22, 36], k1Calm: [4, 16], hypTicks: 120, aimEvery: 5, emergencySamples: 120, beam: 4, k2: [8, 20] };
 
 export class Match {
   // watch: every tank is a computer tank (AI vs AI free-for-all, 2–8 tanks)
-  constructor({ rules = 'modern', ais = 1, difficulty = 'hard', flex = false, seed = Date.now() % 1e9, watch = false, tanks = 4, styles = [], mods = [], roulette = false, custom = {}, mode = 'classic', untouchable = false, lowEnd = false } = {}) {
+  // humans: local players sharing the screen (seats 0..humans-1)
+  constructor({ rules = 'modern', ais = 1, humans = 1, difficulty = 'hard', flex = false, seed = Date.now() % 1e9, watch = false, tanks = 4, styles = [], mods = [], roulette = false, custom = {}, mode = 'classic', untouchable = false, lowEnd = false, map = 'classic' } = {}) {
     const R = RULESETS[rules] || RULESETS.modern;
     this.rules = rules;
     this.watch = watch;
-    this.n = watch ? Math.max(2, Math.min(MAX_WATCH, tanks)) : Math.max(2, Math.min(R.maxTanks, 1 + ais));
+    this.humans = watch ? 0 : Math.max(1, Math.min(MAX_TANKS, humans | 0 || 1));
+    this.n = watch ? Math.max(2, Math.min(MAX_WATCH, tanks)) : Math.max(2, Math.min(MAX_TANKS, this.humans + Math.max(0, ais | 0)));
+    this.map = map === 'random' || map === 'cycle' || MAP_STYLES.includes(map) ? map : 'classic';
+    this.view = -1; // spectating: -1 everyone, else that tank's view (fog of war)
     this.diff = DIFFICULTY[difficulty] || DIFFICULTY.hard;
     this.flex = flex;
     this.styles = styles; // per tank: balanced | attack | defense
     this.R = R;
-    this.mode = ['classic', 'koth', 'fog'].includes(mode) ? mode : 'classic';
+    this.mode = GAME_MODES.includes(mode) ? mode : 'classic';
+    if (this.mode === 'teams') this.teams = Array.from({ length: this.n }, (_, i) => i % 2);
+    this.lives = new Array(this.n).fill(LIVES);
     this.untouchable = untouchable;
     this.lowEnd = lowEnd;
     if (lowEnd) this.quality = 2;
@@ -109,8 +121,16 @@ export class Match {
     const [cols, rows] = SIZES[this.n];
     this.roundSeed = hashSeed(this.seed, this.round);
     this.quietT = 0; this.otPhase = 0; this.cfgVersion = (this.cfgVersion || 0) + 1;
-    this.world = new World({ cfg: this.cfg, seed: this.roundSeed, cols, rows, nTanks: this.n });
+    // the map for this round
+    const styles = MAP_STYLES;
+    this.mapStyle = this.map === 'random' ? styles[hashSeed(this.seed, this.round, 5) % styles.length] : this.map === 'cycle' ? styles[(this.round - 1) % styles.length] : this.map;
+    const cfg = this.mapStyle === 'classic' ? this.cfg : makeConfig({ ...this.cfg, mapStyle: this.mapStyle });
+    this.world = new World({ cfg, seed: this.roundSeed, cols, rows, nTanks: this.n });
     if (this.mode === 'fog') this.world.fog = FOG;
+    if (this.teams) this.world.teams = this.teams;
+    this.lives.fill(LIVES);
+    if (this.mode === 'lives') this.world.lives = this.lives; this.respawnAt = new Array(this.n).fill(-1);
+    if (this.mode === 'zone') { const m = this.world.maze; this.world.zone = { x: m.width / 2, y: m.height / 2, r: Math.hypot(m.width, m.height) / 2 + 20, r0: Math.hypot(m.width, m.height) / 2 + 20 }; this.outside = new Array(this.n).fill(0); }
     this.dodgeT = Array.from({ length: this.n }, () => []); this.lastHl = new Array(this.n).fill(-99); this.lastAnyHl = -99;
     this.streak = new Array(this.n).fill(0); this.lastKillT = new Array(this.n).fill(-9); this.roundKills = new Array(this.n).fill(0);
     this.meta = new Array(this.n).fill(null);
@@ -118,7 +138,7 @@ export class Match {
     this.botSpecs = [];
     this.bots = [];
     for (let i = 0; i < this.n; i++) {
-      if (i === 0 && !this.watch) { this.bots.push(null); continue; }
+      if (i < this.humans) { this.bots.push(null); continue; }
       const s = hashSeed(this.seed, this.round, i);
       const st = this.styles[i] || 'balanced';
       const params = { reactTicks: this.diff.delay, ...(this.n >= 4 || this.lowEnd ? LIGHT : {}), ...(STYLES[st] || {}), ...(this.flex ? STYLES.flex : {}), ...(this.untouchable ? UNTOUCHABLE : {}) };
@@ -154,20 +174,21 @@ export class Match {
     const w = this.world;
     return {
       tick: w.tick, time: w.time, events: w.events, cfgVersion: this.cfgVersion, cfg: w.cfg,
-      tanks: w.tanks, hill: w.hill || null, fog: w.fog || null,
+      tanks: w.tanks, hill: w.hill || null, fog: w.fog || null, zone: w.zone || null, reserve: w.reserve || 0,
       projectiles: w.projectiles, powerups: w.powerups, mines: w.mines, beams: w.beams,
     };
   }
 
   // remote: actions computed by helper workers ({i: act}), or null to think here.
   // remoteMs: their wall time, used for the adaptive quality.
+  // input: the human's controls, or an array of them (one per local player)
   step(input, remote = null, remoteMs = 0) {
     const w = this.world;
     if (this.banner) { if (--this.bannerT <= 0) this.newRound(); return; }
-    const acts = [];
+    const acts = [], inputs = Array.isArray(input) ? input : [input];
     const t0 = performance.now();
     for (let i = 0; i < this.n; i++) {
-      if (i === 0 && !this.watch) { acts.push(input || {}); continue; }
+      if (i < this.humans) { acts.push(inputs[i] || {}); continue; }
       if (!w.tanks[i].alive) { acts.push({}); continue; }
       const a = (remote && remote[i]) || (remote && this.diff.brain !== 'legacy' ? {} : this.bots[i].act(w)) || {};
       const q = this.queues[i];
@@ -182,12 +203,80 @@ export class Match {
     this.events(w);
     this.overtime(w);
     this.hillStep(w);
+    this.zoneStep(w);
+    this.livesStep(w);
     if (w.over) {
       const win = w.winner;
-      if (win !== null && win !== undefined) this.scores[win]++;
-      this.banner = win === null || win === undefined ? (w.endReason === 'timeout' ? 'Time up: draw' : 'Everyone down: draw') : w.endReason === 'hill' ? `${this.name(win)} is king of the hill` : win === 0 && !this.watch ? 'You win the round' : `${this.name(win)} wins the round`;
+      if (win !== null && win !== undefined) {
+        if (this.teams) { for (let i = 0; i < this.n; i++) if (this.teams[i] === this.teams[win]) this.scores[i]++; }
+        else this.scores[win]++;
+      }
+      this.banner = win === null || win === undefined ? (w.endReason === 'timeout' ? 'Time up: draw' : 'Everyone down: draw')
+        : this.teams ? `${this.teamName(this.teams[win])} wins the round`
+          : w.endReason === 'hill' ? `${this.name(win)} is king of the hill` : win === 0 && this.humans === 1 ? 'You win the round' : `${this.name(win)} wins the round`;
       this.bannerT = BANNER_TICKS;
     }
+  }
+
+  teamName(t) { return t === 0 ? 'Blue team' : 'Orange team'; }
+
+  // Shrinking zone (battle royale): after 8 s the safe circle closes in to
+  // about one cell over 50 s; a tank outside it for 2 s is destroyed.
+  zoneStep(w) {
+    const z = w.zone;
+    if (!z) return;
+    const u = Math.max(0, Math.min(1, (w.time - 8) / 50));
+    z.r = z.r0 + (w.maze.cell * 1.1 - z.r0) * u;
+    for (const t of w.tanks) {
+      if (!t.alive) { this.outside[t.id] = 0; continue; }
+      if (Math.hypot(t.x - z.x, t.y - z.y) > z.r) {
+        this.outside[t.id] += w.cfg.dt;
+        if (this.outside[t.id] >= 2) {
+          w.kill(t, -1, 'zone');
+          this.note(`${this.name(t.id)} was caught outside the zone`, t.id);
+          this.fx.push({ type: 'kill', x: t.x, y: t.y, killer: -1, victim: t.id, bounces: 0 });
+        }
+      } else this.outside[t.id] = 0;
+    }
+    if (u > 0 && !this.zoneNoted) { this.zoneNoted = true; this.fx.push({ type: 'call', text: 'THE ZONE CLOSES', sub: 'stay inside the circle', who: -1 }); }
+  }
+
+  // Three lives each: a destroyed tank comes back 1.5 s later at the safest
+  // spot (out of every line of fire, away from shells) with a short shield.
+  livesStep(w) {
+    if (this.mode !== 'lives') return;
+    for (const e of w.events) if (e.type === 'kill') {
+      const v = e.victim;
+      if (this.lives[v] > 0) this.lives[v]--;
+      if (this.lives[v] > 0) this.respawnAt[v] = w.time + 1.5;
+    }
+    let reserve = 0;
+    for (let i = 0; i < this.n; i++) {
+      if (this.respawnAt[i] < 0) continue;
+      if (w.time >= this.respawnAt[i]) { this.respawn(w, i); this.respawnAt[i] = -1; } else reserve++;
+    }
+    w.reserve = reserve;
+  }
+
+  respawn(w, i) {
+    const m = w.maze, t = w.tanks[i];
+    let best = null, bs = -Infinity;
+    for (let c = 0; c < m.nCells; c++) {
+      const p = m.center(c);
+      let sc = 0;
+      for (const o of w.tanks) {
+        if (!o.alive || o.id === i) continue;
+        const d = Math.hypot(o.x - p.x, o.y - p.y);
+        sc += Math.min(d, 400) / 100;
+        if (d < 600 && segmentClear(o.x, o.y, p.x, p.y, w.walls, 2)) sc -= 6;
+      }
+      for (const q of w.projectiles) if (Math.hypot(q.x - p.x, q.y - p.y) < 120) sc -= 3;
+      if (w.zone && Math.hypot(p.x - w.zone.x, p.y - w.zone.y) > w.zone.r - 30) sc -= 50;
+      if (sc > bs) { bs = sc; best = p; }
+    }
+    Object.assign(t, { alive: true, x: best.x, y: best.y, a: Math.atan2(m.height / 2 - best.y, m.width / 2 - best.x), sp: 0, vx: 0, vy: 0, weapon: null, cooldown: 0, shieldT: 1.5, frozenT: 0, chargeT: 0, rcId: -1 });
+    w.graceT = -1;
+    this.note(`${this.name(i)} is back (${this.lives[i]} ${this.lives[i] === 1 ? 'life' : 'lives'} left)`, i);
   }
 
   // Keep the AIs inside the frame budget: average thinking time per tick
@@ -295,8 +384,10 @@ export class Match {
 
   name(i) {
     if (this.watch) return `Tank ${i + 1}`;
-    if (i > 0 && this.styles[i] && this.styles[i] !== 'balanced') return (this.n > 2 ? `AI ${i}` : 'AI') + ` (${STYLE_NAMES[this.styles[i]]})`;
-    return i === 0 ? 'You' : this.n > 2 ? `AI ${i}` : 'AI';
+    if (i < this.humans) return this.humans === 1 ? 'You' : `P${i + 1}`;
+    const k = i - this.humans + 1, base = this.n - this.humans > 1 ? `AI ${k}` : 'AI';
+    if (this.styles[i] && this.styles[i] !== 'balanced') return base + ` (${STYLE_NAMES[this.styles[i]]})`;
+    return base;
   }
 
   // Turn simulator events into the highlight feed.
@@ -324,7 +415,7 @@ export class Match {
       } else if (e.type === 'pickup') this.note(`${this.name(e.tank)} picked up ${label(e.kind)}`, e.tank);
       else if (e.type === 'mineTrigger') this.note('A booby trap was triggered', -1);
     }
-    for (let i = this.watch ? 0 : 1; i < this.n; i++) {
+    for (let i = this.humans; i < this.n; i++) {
       const t = w.tanks[i];
       if (t.alive && w.time > 0.5 && t.stats.nearMisses > this.near[i]) {
         this.noteOnce('near' + i, `${this.name(i)} dodged by a hair`, i);
@@ -347,24 +438,30 @@ export class Match {
     const s = {
       round: this.round, time: r1(w.time), scores: this.scores, n: this.n, banner: this.banner, watch: this.watch,
       names: w.tanks.map((_, i) => this.name(i)),
-      styles: w.tanks.map((_, i) => (i === 0 && !this.watch ? '' : this.styles[i] || 'balanced')),
+      humans: this.humans, map: MAP_NAMES[this.mapStyle] || this.mapStyle, teams: this.teams || null,
+      lives: this.mode === 'lives' ? this.lives.slice() : null,
+      zone: w.zone ? { x: Math.round(w.zone.x), y: Math.round(w.zone.y), r: Math.round(w.zone.r) } : null,
+      styles: w.tanks.map((_, i) => (i < this.humans ? '' : this.styles[i] || 'balanced')),
       tanks: w.tanks.map((t) => [r1(t.x), r1(t.y), Math.round(t.a * 1000) / 1000, t.alive ? 1 : 0, t.shieldT > 0 ? 1 : 0, t.weapon ? t.weapon.type : '', t.chargeT > 0 ? 1 : 0, t.rcId >= 0 ? 1 : 0, t.weapon && t.weapon.shots > 1 ? t.weapon.shots : 0]),
       p: w.projectiles.map((p) => [r1(p.x), r1(p.y), KIND[p.kind] ?? 0, p.owner]),
       u: w.powerups.map((b) => [b.x, b.y, b.type]),
       beams: w.beams.map((b) => ({ pts: b.pts, kind: b.kind || 'laser' })),
-      mines: w.mines.filter((m) => this.watch || m.owner === 0 || m.trig >= 0 || w.time - m.t0 < cfg.mineArm).map((m) => [r1(m.x), r1(m.y), m.trig >= 0 ? 1 : 0]),
+      mines: w.mines.filter((m) => this.watch || m.owner < this.humans || m.trig >= 0 || w.time - m.t0 < cfg.mineArm).map((m) => [r1(m.x), r1(m.y), m.trig >= 0 ? 1 : 0]),
       feed: this.feed.slice(-8),
       chaos: this.activeMods.map((k) => MOD_NAMES[k] || k), q: this.quality || 0, mode: this.mode,
       hill: w.hill ? { x: w.hill.x, y: w.hill.y, r: w.hill.r, owner: w.hill.owner, times: w.hill.times.map((v) => Math.round(v * 10) / 10), goal: w.hill.goal } : null,
       fx: this.fx.splice(0),
     };
-    // fog of war for the player: enemies out of sight and far shells are hidden
-    if (this.mode === 'fog' && !this.watch) {
-      const me = w.tanks[0];
+    // fog of war: what one tank can see (the player's, or the spectated
+    // tank's); enemies out of sight and far shells are hidden
+    const viewer = this.humans === 1 ? 0 : this.view;
+    s.view = this.view;
+    if (this.mode === 'fog' && viewer >= 0 && viewer < this.n) {
+      const me = w.tanks[viewer];
       const sees = (x, y, d) => Math.hypot(x - me.x, y - me.y) < d;
       if (me.alive) s.fog = { x: r1(me.x), y: r1(me.y), r: FOG.near, shells: FOG.shells };
-      s.tanks = s.tanks.map((t, i) => (i === 0 || !me.alive || !t[3] || sees(t[0], t[1], FOG.near) || (sees(t[0], t[1], FOG.sight) && segmentClear(me.x, me.y, t[0], t[1], w.walls, 1)) ? t : [t[0], t[1], t[2], 1, 0, '', 0, 0, 0, 1]));
-      s.p = s.p.filter((p) => !me.alive || p[3] === 0 || sees(p[0], p[1], FOG.shells));
+      s.tanks = s.tanks.map((t, i) => (i === viewer || !me.alive || !t[3] || sees(t[0], t[1], FOG.near) || (sees(t[0], t[1], FOG.sight) && segmentClear(me.x, me.y, t[0], t[1], w.walls, 1)) ? t : [t[0], t[1], t[2], 1, 0, '', 0, 0, 0, 1]));
+      s.p = s.p.filter((p) => !me.alive || p[3] === viewer || sees(p[0], p[1], FOG.shells));
     }
     if (!this.mazeSent) { s.maze = { w: w.maze.width, h: w.maze.height, walls: w.walls.map((q) => [q.x0, q.y0, q.x1, q.y1]), R: cfg.tankRadius }; this.mazeSent = true; }
     if (withThoughts) s.dbg = this.bots.map((b, i) => (!w.tanks[i].alive ? null : this.meta[i] && this.meta[i].dbg ? this.meta[i].dbg : b && b.debugFrame ? b.debugFrame() : null));

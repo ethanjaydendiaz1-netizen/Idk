@@ -34,7 +34,8 @@ export class Planner {
     this.pk = CONTROLS.map(() => new Int32Array(1));     // collision tick (or -1)
     this.pm = CONTROLS.map(() => new Int32Array(n));     // cumulative moving ticks
     // per-tick lists of the tracks the tank could possibly touch (culling)
-    this.active = Array.from({ length: this.H2 + 1 }, () => []);
+    this.HL = Math.max(this.H2, params.longTicks || 0);
+    this.active = Array.from({ length: this.HL + 1 }, () => []);
   }
 
   // For each future tick keep only the tracks that come within reach of where
@@ -44,10 +45,11 @@ export class Planner {
   cull(me, tracks) {
     const cfg = this.cfg, P = this.P, R = cfg.tankRadius;
     const v = Math.max(cfg.tankSpeed, cfg.tankReverseSpeed) * cfg.dt;
-    for (let k = 1; k <= this.H2; k++) {
+    this.cullEnd = this.H2;
+    for (let k = 1; k <= this.HL; k++) {
       const list = this.active[k];
       list.length = 0;
-      const reach = v * Math.min(k, this.H) + R + P.safety + P.comfort + 2;
+      const reach = v * k + R + P.safety + P.comfort + 2;
       for (let i = 0; i < tracks.length; i++) {
         const t = tracks[i];
         if (k > t.end || k < t.lethalFrom) continue;
@@ -56,6 +58,7 @@ export class Planner {
         const dx = x1 - me.x, dy = y1 - me.y;
         if (dx * dx + dy * dy <= lim * lim) list.push(t);
       }
+      if (list.length && k > this.cullEnd) this.cullEnd = k;
     }
   }
 
@@ -104,6 +107,7 @@ export class Planner {
     const frozen = ctx.frozenTicks || 0;
     this.nav = ctx.nav;
     this.walls = walls;
+    if (!this.squeezing) { if (!this.expCache) this.expCache = new Map(); else this.expCache.clear(); }
     // hazards we already stand in are ignored (every plan would "collide")
     this.hazards = ctx.hazards ? ctx.hazards.filter((h) => (me.x - h.x) ** 2 + (me.y - h.y) ** 2 >= h.r * h.r) : null;
     // Nothing to dodge → a coarser set of timings is enough.
@@ -144,6 +148,18 @@ export class Planner {
     }
     if (this.prev && this.prev.k1 > 1) consider(this.prev.i1, this.prev.k1 - 1, this.prev.i2);
     else if (this.prev) consider(this.prev.i2, this.K1[0], this.prev.i2);
+    // Warm start: the whole control sequence chosen one tick ago, shifted by
+    // a tick. An escape found by the deep search (any number of control
+    // changes) stays on the table instead of having to be found again.
+    if (this.warmOk && this.seq && !this.squeezing) {
+      const src = this.longSeq || this.seq, n = src.length - 1;
+      const sq = new Int8Array(H + 1);
+      for (let k = 1; k <= H; k++) sq[k] = src[Math.min(k + 1, n)];
+      const r = this.evaluateSeq(ctx, sq, maxK1);
+      if (this.longSeq) { const cont = new Int8Array(this.HL + 1); for (let k = H + 1; k <= this.HL; k++) cont[k] = src[Math.min(k + 1, n)]; r.cont = cont; }
+      pool.push(r);
+      if (r.cost < best.cost) best = r;
+    }
 
     // 3. Danger → beam refinement: extend the best few two-step plans with a
     // third step (a2 held for k2, then a3). This expresses manoeuvres such as
@@ -169,28 +185,61 @@ export class Planner {
       }
     }
 
-    // 3b. Think ahead: a plan is only as good as the options it leaves. From
-    // the end state of the best few plans, try every control for the tail
-    // window; plans whose end leaves few (or no) ways to survive what is
-    // still coming are penalised. This keeps the tank out of spots where
-    // ricochets close in from several sides (getting cornered by bullets).
-    if (P.wEscape && best.cost < C_COLL && this.tailBusy()) {
+    // 3b. Think ahead: a plan is only as good as the options it leaves.
+    // From the end state of the best few plans, a small beam search (which
+    // can weave, wait and turn, not only drive straight) checks that some
+    // way through still exists for the shells predicted after the horizon.
+    // Plans that lead into a spot every continuation dies in are penalised
+    // by how soon that death comes.
+    if (P.longTicks && best.cost < C_COLL && this.cullEnd > H) {
       if (best.cost < P.refineAbove) pool.sort((a, b) => a.cost - b.cost);
       const cands = [];
       for (const r of pool) { if (r.coll < 0) cands.push(r); if (cands.length >= P.escapeTop) break; }
       if (!cands.includes(best)) cands.push(best);
+      cands.sort((a, b) => a.cost - b.cost);
       let nb = null;
+      const span = this.cullEnd - H;
       for (const r of cands) {
-        const c = r.cost + this.escapeCost(r);
-        if (!nb || c < nb.cost) nb = { ...r, cost: c };
+        let d = 0, cont = null;
+        // the continuation committed to last tick, if it still works
+        if (r.cont) { d = this.rollout(r, r.cont, H, this.cullEnd); if (d >= this.cullEnd) cont = r.cont; }
+        // fast path: holding one control is often enough
+        if (!cont) for (let i = 0; i < CONTROLS.length && !cont; i++) {
+          const dd = this.rolloutConst(r, i, H, this.cullEnd);
+          if (dd > d) d = dd;
+          if (dd >= this.cullEnd) { cont = this.constSeq(i); }
+        }
+        if (!cont) {
+          const b = this.beamSearch({ x: r.x, y: r.y, a: r.a, v: r.v }, H, this.cullEnd, P.longBeam, P.longSeg, this.HL);
+          if (b.depth > d) { d = b.depth; cont = b.nodes.length ? b.nodes[0].sq : null; }
+        }
+        const miss = 1 - (d - H) / span;
+        const c = r.cost + (miss > 0 ? P.wEscape * (1 + 30 * miss * miss) : 0);
+        if (!nb || c < nb.cost) nb = { ...r, cost: c, longOk: miss <= 0, longDepth: d, cont };
+        // the penalty only adds cost: the first safe plan (cheapest first)
+        // beats every later candidate
+        if (miss <= 0) break;
       }
       best = nb;
+      // Every candidate dooms us later: search the whole long window.
+      if (!best.longOk && P.deepBeam > 0) {
+        const d = this.deepSearch(ctx, maxK1, this.cullEnd);
+        if (d && d.longDepth > (best.longDepth || 0) && d.cost < C_COLL) best = d;
+      }
     }
 
     // 4. Emergency: no collision-free candidate → wider random search.
     if (best.cost >= C_COLL && ctx.rng) {
       const extra = this.emergency(ctx, best);
       if (extra && extra.cost < best.cost) best = extra;
+    }
+
+    // 4b. Deep search: still no way out → beam search over control
+    // sequences that may change every few ticks (weaving between shells).
+    // (with squeezing on, this runs once, on the exact hitbox)
+    if (best.cost >= C_COLL && P.deepBeam > 0 && (this.squeezing || !P.squeeze || !(P.safety > 0))) {
+      const d = this.deepSearch(ctx, maxK1, Math.max(H, this.cullEnd));
+      if (d && d.cost < best.cost) best = d;
     }
 
     // 5. Squeeze: nothing survives with the safety margin → plan again on
@@ -253,29 +302,94 @@ export class Planner {
     return { cost, i1, k1, i2, coll: -1, x: s.x, y: s.y, a: s.a, v: s.v };
   }
 
-  // Anything predicted to be lethal after the horizon?
-  tailBusy() {
-    const end = Math.min(this.H2, this.H + (this.P.escapeTicks || this.H2));
-    for (let k = this.H + 1; k <= end; k++) if (this.active[k].length) return true;
-    return false;
+  // Evaluate an arbitrary control sequence sq[1..H].
+  evaluateSeq(ctx, sq, maxK1) {
+    const i1 = sq[1];
+    let k1 = 1;
+    while (k1 < maxK1 && k1 < this.H && sq[k1 + 1] === i1) k1++;
+    const r = this.evaluate(ctx, i1, k1, sq[Math.min(k1 + 1, this.H)], (k) => CONTROLS[sq[k]]);
+    r.sq = sq;
+    return r;
   }
 
-  // Penalty for how few continuations survive from a plan's end state.
-  escapeCost(r) {
-    const P = this.P;
-    let fails = 0;
-    // a short look past the plan only: further out, waiting and weaving
-    // through gaps (which straight continuations cannot express) matter
-    const end = Math.min(this.H2, this.H + (P.escapeTicks || this.H2));
-    for (let i = 0; i < CONTROLS.length; i++) {
-      const s = { x: r.x, y: r.y, a: r.a, v: r.v };
-      for (let k = this.H + 1; k <= end; k++) {
-        this.step(s, CONTROLS[i], this.walls);
-        if (this.costAt(s.x, s.y, k) < 0) { fails++; break; }
-      }
+  // Follow controls seq[kFrom+1..kTo] from state s0; deepest safe tick.
+  rollout(s0, seq, kFrom, kTo) {
+    const s = { x: s0.x, y: s0.y, a: s0.a, v: s0.v };
+    for (let k = kFrom + 1; k <= kTo; k++) {
+      this.step(s, CONTROLS[seq[k]], this.walls);
+      if (this.costAt(s.x, s.y, k) < 0) return k - 1;
     }
-    if (fails === CONTROLS.length) return P.wEscape * 3;
-    return P.wEscape * (fails / CONTROLS.length) ** 2;
+    return kTo;
+  }
+
+  rolloutConst(s0, i, kFrom, kTo) {
+    const s = { x: s0.x, y: s0.y, a: s0.a, v: s0.v }, c = CONTROLS[i];
+    for (let k = kFrom + 1; k <= kTo; k++) {
+      this.step(s, c, this.walls);
+      if (this.costAt(s.x, s.y, k) < 0) return k - 1;
+    }
+    return kTo;
+  }
+
+  constSeq(i) {
+    if (!this.constSeqs) this.constSeqs = CONTROLS.map((_, j) => new Int8Array(this.HL + 1).fill(j));
+    return this.constSeqs[i];
+  }
+
+  // Beam search from state s0 at tick kFrom to kTo over control blocks of L
+  // ticks, collisions only (clearance comfort ranks). States reaching the
+  // same spot, heading and speed are merged. Returns the deepest tick reached
+  // and, if seqLen, the control sequences of the surviving nodes.
+  beamSearch(s0, kFrom, kTo, W, L, seqLen, frozen = 0) {
+    let nodes = [{ x: s0.x, y: s0.y, a: s0.a, v: s0.v, c: 0, sq: seqLen ? new Int8Array(seqLen + 1) : null }];
+    let depth = kFrom;
+    for (let k0 = kFrom; k0 < kTo; k0 += L) {
+      const k1 = Math.min(kTo, k0 + L);
+      const next = new Map();
+      for (const n of nodes) {
+        for (let i = 0; i < CONTROLS.length; i++) {
+          const s = { x: n.x, y: n.y, a: n.a, v: n.v };
+          let c = n.c, dead = false;
+          for (let k = k0 + 1; k <= k1; k++) {
+            if (k > frozen) this.step(s, CONTROLS[i], this.walls);
+            const tc = this.costAt(s.x, s.y, k);
+            if (tc < 0) { dead = true; break; }
+            c += tc;
+          }
+          if (dead) continue;
+          const key = ((s.x / 3) | 0) * 1e6 + ((s.y / 3) | 0) * 100 + (((angleWrap(s.a) + 4) * 3) | 0) * 3 + (s.v > 1 ? 2 : s.v < -1 ? 1 : 0);
+          const o = next.get(key);
+          if (o && o.c <= c) continue;
+          let sq = null;
+          if (seqLen) { sq = n.sq.slice(); for (let k = k0 + 1; k <= Math.min(k1, seqLen); k++) sq[k] = i; }
+          next.set(key, { x: s.x, y: s.y, a: s.a, v: s.v, c, sq });
+        }
+      }
+      if (!next.size) break;
+      nodes = [...next.values()];
+      if (nodes.length > W) { nodes.sort((a, b) => a.c - b.c); nodes.length = W; }
+      depth = k1;
+    }
+    return { depth, nodes };
+  }
+
+  // No good plan: beam search control sequences that may change every few
+  // ticks (weaving between shells) over the horizon, or the long window.
+  deepSearch(ctx, maxK1, kTo = this.H) {
+    const H = this.H, P = this.P, me = ctx.me;
+    const { depth, nodes } = this.beamSearch({ x: me.x, y: me.y, a: me.a, v: ctx.frozenTicks ? 0 : me.sp || 0 }, 0, kTo, P.deepBeam, P.deepSeg || 5, Math.max(H, kTo), ctx.frozenTicks || 0);
+    if (!nodes.length || depth === 0) return null;
+    let out = null;
+    const top = Math.min(nodes.length, 6), dH = Math.min(depth, H);
+    for (let j = 0; j < top; j++) {
+      const full = nodes[j].sq, sq = full.slice(0, H + 1);
+      for (let k = dH + 1; k <= H; k++) sq[k] = sq[dH] || 4;
+      const r = this.evaluateSeq(ctx, sq, maxK1);
+      r.longDepth = depth;
+      if (full.length > H + 1) r.cont = full;
+      if (!out || r.cost < out.cost) out = r;
+    }
+    return out;
   }
 
   endCost(ctx, s) {
@@ -286,11 +400,22 @@ export class Planner {
     if (ctx.exposure) {
       const e = ctx.exposure;
       const d = Math.hypot(s.x - e.x, s.y - e.y);
-      if (d < 600 && segmentClear(e.x, e.y, s.x, s.y, ctx.walls, 2.5)) c += e.w * (1 + 120 / Math.max(d, 40));
+      if (d < 600) {
+        // line-of-sight results cached per navigation cell for this tick
+        const node = ctx.nav.node(s.x, s.y);
+        let vis = this.expCache.get(node);
+        if (vis === undefined) { vis = segmentClear(e.x, e.y, s.x, s.y, ctx.walls, 2.5); this.expCache.set(node, vis); }
+        if (vis) c += e.w * (1 + 120 / Math.max(d, 40));
+      }
     }
     if (ctx.pocket) c += ctx.pocket(s.x, s.y);
     if (ctx.danger) c += ctx.danger(s.x, s.y);
-    if (ctx.heat) { const n = ctx.nav; c += ctx.wHeat * ctx.heat[n.node(s.x, s.y)]; }
+    if (ctx.heat) { const h = ctx.heat[ctx.nav.node(s.x, s.y)]; c += ctx.wHeat * (ctx.wHeat < 0 ? Math.min(h, 2.5) : h); }
+    if (ctx.zone) { const z = ctx.zone, d = Math.hypot(s.x - z.x, s.y - z.y) - z.r; if (d > 0) c += z.w * d * d + 200; }
+    if (ctx.crowd) {
+      const D = P.spaceDist;
+      for (const t of ctx.crowd) { const d = Math.hypot(s.x - t.x, s.y - t.y); if (d < D) c += P.wSpace * (1 - d / D) * (1 - d / D) * 4; }
+    }
     const open = ctx.nav.opennessAt(s.x, s.y);
     c += P.wOpen * (1 - open);
     return c;
@@ -316,7 +441,8 @@ export class Planner {
     if (!this.seq) this.seq = new Int8Array(this.H + 1);
     for (let k = 1; k <= this.H; k++) {
       let ci;
-      if (k <= best.k1) ci = best.i1;
+      if (best.sq) ci = best.sq[k];
+      else if (k <= best.k1) ci = best.i1;
       else if (best.tail) ci = k <= best.tail[1] ? best.tail[0] : best.tail[2];
       else ci = best.i2;
       this.seq[k] = ci;
@@ -326,6 +452,13 @@ export class Planner {
     }
     this.path = { xs: this.cx, ys: this.cy, as: this.ca, n: this.H };
     this.last = best;
+    // the long route: this plan, then the continuation that survives after it
+    if (best.cont && best.longOk !== false) {
+      const L = new Int8Array(this.HL + 1);
+      for (let k = 1; k <= this.H; k++) L[k] = this.seq[k];
+      for (let k = this.H + 1; k <= this.HL; k++) L[k] = best.cont[k];
+      this.longSeq = L;
+    } else this.longSeq = null;
   }
 
   // Calm ticks (nothing to dodge): keep executing the plan chosen one tick ago
@@ -333,6 +466,7 @@ export class Planner {
   follow() {
     const H = this.H;
     this.cx.copyWithin(0, 1); this.cy.copyWithin(0, 1); this.ca.copyWithin(0, 1); this.seq.copyWithin(1, 2);
+    if (this.longSeq) this.longSeq.copyWithin(1, 2);
     const i = this.seq[1];
     this.prev = { i1: i, k1: 1, i2: this.seq[Math.min(2, H)] };
     return { cost: this.last.cost, coll: -1, i1: i, k1: 1, i2: i };

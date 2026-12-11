@@ -4,6 +4,7 @@ import { RULESETS } from '../src/sim/rulesets.js';
 
 const $ = (id) => document.getElementById(id);
 const cv = $('cv'), ctx = cv.getContext('2d');
+const TEAM = ['#7fa2ff', '#ff9a6b'];
 const COLORS = ['#3d6df2', '#ff6a2b', '#d43c8f', '#e0a526', '#1fa3a3', '#a0663a', '#7a55d6', '#5f9e2f'];
 const PU = {
   laser: ['L', 'Laser', 'instant beam that bounces; freezes you for a moment'],
@@ -22,18 +23,19 @@ const S = { snap: null, maze: null, thoughts: false, running: false, paused: fal
 // ---- settings ---------------------------------------------------------------
 $('rules').innerHTML = Object.entries(RULESETS).map(([k, r]) => `<option value="${k}">${esc(r.label)}</option>`).join('');
 $('rules').value = load('rules', 'modern');
-$('ais').value = load('ais', '1'); $('diff').value = load('diff', 'hard');
+$('ais').value = load('ais', '1'); $('humans').value = load('humans', '1'); $('diff').value = load('diff', 'hard');
 $('flex').checked = load('flex', '0') === '1'; $('thoughts').checked = load('thoughts', '0') === '1';
 $('tanks').value = load('tanks', '4'); $('speed').value = load('speed', '1');
 function setMode(watch) {
   S.watch = watch; save('mode', watch ? 'watch' : 'play');
   $('modePlay').setAttribute('aria-pressed', String(!watch)); $('modeWatch').setAttribute('aria-pressed', String(watch));
-  $('aisField').hidden = watch; $('tanksField').hidden = !watch; $('speedField').hidden = !watch;
+  $('aisField').hidden = watch; $('humansField').hidden = watch; $('tanksField').hidden = !watch; $('speedField').hidden = !watch;
+  syncPlayers();
   document.body.classList.toggle('watch', watch);
   renderStyles();
   if (!S.running) {
     $('coverTitle').textContent = watch ? 'AI vs AI' : 'Ready when you are';
-    $('coverText').textContent = watch ? 'Pick the rules and how many tanks, then watch them fight. P pauses.' : 'Arrow keys or WASD to drive, Space or M to fire. P pauses.';
+    $('coverText').textContent = watch ? 'Pick the rules and how many tanks, then watch them fight. P pauses; 1–8 follow a tank, 0 shows everyone.' : controlsText(+$('humans').value);
     $('go').textContent = watch ? 'Start watching' : 'Start match';
   }
 }
@@ -50,14 +52,38 @@ const MODES = {
   hunter: ['Hunter', 'always goes after the tank with the most kills'],
   vulture: ['Vulture', 'lets others fight, then preys on tanks low on shells or busy'],
   ghost: ['Ghost', 'never stays in a line of fire; bank shots from cover'],
+  flexer: ['Flexer', 'goes where the shells are thickest and weaves through all of them on purpose'],
 };
+// Local players: keyboard layouts for seats 1–4, gamepads for any seat.
+const SEAT_KEYS = [
+  { KeyW: 'up', KeyS: 'down', KeyA: 'left', KeyD: 'right', Space: 'fire', KeyQ: 'fire' },
+  { ArrowUp: 'up', ArrowDown: 'down', ArrowLeft: 'left', ArrowRight: 'right', Enter: 'fire', Slash: 'fire' },
+  { KeyI: 'up', KeyK: 'down', KeyJ: 'left', KeyL: 'right', KeyU: 'fire', KeyO: 'fire' },
+  { Numpad8: 'up', Numpad5: 'down', Numpad4: 'left', Numpad6: 'right', Numpad0: 'fire', NumpadEnter: 'fire' },
+];
+const SEAT_HELP = ['P1: WASD, fire Space or Q', 'P2: arrow keys, fire Enter or /', 'P3: IJKL, fire U or O', 'P4: numpad 8456, fire 0'];
+function controlsText(h) {
+  if (h <= 1) return 'Arrow keys or WASD to drive, Space or M to fire. P pauses.';
+  const lines = SEAT_HELP.slice(0, Math.min(4, h));
+  if (h > 4) lines.push(`P5–P${h}: gamepads 5–${h}`);
+  return lines.join(' · ') + '. Any gamepad also drives the seat with its number. P pauses.';
+}
+function syncPlayers() {
+  const h = +$('humans').value;
+  for (const o of $('ais').options) o.disabled = +o.value > 8 - h || (h === 1 && +o.value === 0);
+  if (+$('ais').value > 8 - h) $('ais').value = String(8 - h);
+  if (h === 1 && +$('ais').value === 0) $('ais').value = '1';
+  $('controlsNote').hidden = S.watch || h <= 1;
+  $('controlsNote').textContent = controlsText(h);
+  if (!S.running && !S.watch) $('coverText').textContent = controlsText(h);
+}
 let styles = [];
 try { styles = JSON.parse(load('styles', '[]')) || []; } catch { styles = []; }
 function renderStyles() {
-  const watch = S.watch, n = watch ? +$('tanks').value : +$('ais').value + 1;
+  const watch = S.watch, h = watch ? 0 : +$('humans').value, n = watch ? +$('tanks').value : +$('ais').value + h;
   const rows = [];
-  for (let i = watch ? 0 : 1; i < n; i++) {
-    const v = styles[i] || 'balanced', name = watch ? `Tank ${i + 1}` : n > 2 ? `AI ${i}` : 'AI';
+  for (let i = h; i < n; i++) {
+    const v = styles[i] || 'balanced', name = watch ? `Tank ${i + 1}` : n - h > 1 ? `AI ${i - h + 1}` : 'AI';
     rows.push(`<label><span><i style="background:${COLORS[i]}"></i>${name}</span><select data-i="${i}">${Object.entries(MODES).map(([k, [t, d]]) => `<option value="${k}" title="${esc(d)}"${v === k ? ' selected' : ''}>${esc(t)}</option>`).join('')}</select><small>${esc((MODES[v] || MODES.balanced)[1])}</small></label>`);
   }
   $('styles').innerHTML = rows.join('');
@@ -71,12 +97,11 @@ $('modePlay').addEventListener('click', () => setMode(false));
 $('modeWatch').addEventListener('click', () => setMode(true));
 $('tanks').addEventListener('change', () => { save('tanks', $('tanks').value); renderStyles(); });
 $('ais').addEventListener('change', () => renderStyles());
+$('humans').addEventListener('change', () => { save('humans', $('humans').value); syncPlayers(); renderStyles(); });
 $('speed').addEventListener('change', () => { save('speed', $('speed').value); send({ type: 'speed', speed: +$('speed').value }); });
 function syncRules() {
   const r = RULESETS[$('rules').value];
   $('rulesNote').textContent = r.note;
-  for (const o of $('ais').options) o.disabled = +o.value > r.maxTanks - 1;
-  if (+$('ais').value > r.maxTanks - 1) $('ais').value = String(r.maxTanks - 1);
   if (typeof renderStyles === 'function' && $('styles')) renderStyles();
   const types = r.cfg.powerups === false ? [] : r.cfg.powerupTypes;
   $('legend').innerHTML = types.length ? types.map((t) => `<dt>${esc(PU[t][0])}</dt><dd><b>${esc(PU[t][1])}</b>: ${esc(PU[t][2])}</dd>`).join('') : '<dd style="grid-column:1/-1">No power-ups in this preset.</dd>';
@@ -92,6 +117,15 @@ setMode(load('mode', 'play') === 'watch');
 // ---- content creation: roulette, slow motion, custom rules, record mode ----
 $('gmode').value = load('gmode', 'classic');
 $('gmode').addEventListener('change', () => save('gmode', $('gmode').value));
+$('map').value = load('map', 'classic');
+$('map').addEventListener('change', () => save('map', $('map').value));
+// spectating: whose view to show (matters in fog of war)
+S.view = -1;
+function setView(v) {
+  S.view = v; $('view').value = String(v);
+  send({ type: 'view', i: v });
+}
+$('view').addEventListener('change', () => setView(+$('view').value));
 for (const id of ['untouchable', 'lowend']) { $(id).checked = load(id, '0') === '1'; $(id).addEventListener('change', () => { save(id, $(id).checked ? '1' : '0'); if (id === 'lowend') fit(); }); }
 $('roulette').checked = load('roulette', '0') === '1';
 $('roulette').addEventListener('change', () => save('roulette', $('roulette').checked ? '1' : '0'));
@@ -156,16 +190,15 @@ function makeHost() {
   } catch { return inlineHost(); }
 }
 function inlineHost() {
-  let match = null, input = {}, fire = false, paused = false, thoughts = S.thoughts, last = performance.now(), acc = 0, speed = 1;
+  let match = null, inputs = [], fires = new Set(), paused = false, thoughts = S.thoughts, last = performance.now(), acc = 0, speed = 1;
   const ready = import('./engine.js');
   const frame = (now) => {
     acc += Math.min(now - last, 100); last = now;
     if (match && !paused) {
       let n = 0;
       while (acc >= 1000 / 60 / speed && n < 3 * speed) {
-        const t = match.world.tanks[0], g = t.weapon && t.weapon.type === 'gatling';
-        match.step({ drive: input.drive, turn: input.turn, fire: fire || (input.hold && g) });
-        fire = false; acc -= 1000 / 60 / speed; n++;
+        match.step(seatInputs(match, inputs, fires));
+        fires.clear(); acc -= 1000 / 60 / speed; n++;
       }
       if (n) onSnap(match.snapshot(thoughts));
     } else acc = 0;
@@ -175,8 +208,9 @@ function inlineHost() {
   return {
     send: async (m) => {
       if (m.type === 'start') { const { Match } = await ready; match = new Match(m.opts); paused = false; onSnap(match.snapshot(thoughts)); }
-      else if (m.type === 'input') input = m.input;
-      else if (m.type === 'fire') fire = true;
+      else if (m.type === 'input') inputs = m.inputs;
+      else if (m.type === 'fire') fires.add(m.seat || 0);
+      else if (m.type === 'view') { if (match) match.view = m.i; }
       else if (m.type === 'pause') paused = m.paused;
       else if (m.type === 'thoughts') thoughts = m.on;
       else if (m.type === 'speed') speed = m.speed;
@@ -184,16 +218,31 @@ function inlineHost() {
   };
 }
 function send(m) { if (S.host) S.host.send(m); }
+// controls for every local seat (gatling fires while the key is held)
+function seatInputs(match, inputs, fires) {
+  const out = [];
+  for (let i = 0; i < match.humans; i++) {
+    const inp = inputs[i] || {}, t = match.world.tanks[i], g = t.weapon && t.weapon.type === 'gatling';
+    out.push({ drive: inp.drive, turn: inp.turn, fire: fires.has(i) || (inp.hold && g) });
+  }
+  return out;
+}
 
 function start() {
   if (!S.host) S.host = makeHost();
   S.maze = null; S.snap = null;
-  const opts = { rules: $('rules').value, ais: +$('ais').value, difficulty: $('diff').value, flex: $('flex').checked, seed: (Math.random() * 1e9) | 0, watch: S.watch, tanks: +$('tanks').value, styles: styles.slice(), mods: [...document.querySelectorAll('[data-mod]:checked')].map((c) => c.dataset.mod), roulette: $('roulette').checked, custom, mode: $('gmode').value, untouchable: $('untouchable').checked, lowEnd: $('lowend').checked, noPool: /[?&]nopool\b/.test(location.search) };
+  const opts = { rules: $('rules').value, ais: +$('ais').value, difficulty: $('diff').value, flex: $('flex').checked, seed: (Math.random() * 1e9) | 0, watch: S.watch, tanks: +$('tanks').value, styles: styles.slice(), mods: [...document.querySelectorAll('[data-mod]:checked')].map((c) => c.dataset.mod), roulette: $('roulette').checked, custom, mode: $('gmode').value, map: $('map').value, humans: S.watch ? 0 : +$('humans').value, untouchable: $('untouchable').checked, lowEnd: $('lowend').checked, noPool: /[?&]nopool\b/.test(location.search) };
   send({ type: 'thoughts', on: S.thoughts });
   send({ type: 'slowmo', on: $('slowmo').checked });
   S.fx = [];
   send({ type: 'speed', speed: S.watch ? +$('speed').value : 1 });
   send({ type: 'start', opts });
+  const n = S.watch ? opts.tanks : opts.humans + opts.ais;
+  $('view').innerHTML = '<option value="-1">Everyone (no fog)</option>' + Array.from({ length: n }, (_, i) => `<option value="${i}">${S.watch ? 'Tank ' + (i + 1) : i < opts.humans ? (opts.humans === 1 ? 'You' : 'P' + (i + 1)) : 'AI ' + (i - opts.humans + 1)}</option>`).join('');
+  $('viewField').hidden = !(S.watch || opts.humans > 1);
+  setView(-1);
+  S.humans = S.watch ? 0 : opts.humans;
+  S.seatKeys = Array.from({ length: Math.max(1, S.humans) }, () => new Set());
   S.running = true; setPause(false);
   $('cover').hidden = true;
   cv.focus?.();
@@ -212,30 +261,67 @@ $('pause').addEventListener('click', () => S.running && setPause(!S.paused));
 document.addEventListener('visibilitychange', () => { if (document.hidden && S.running && !S.paused) setPause(true); });
 
 // ---- input -------------------------------------------------------------------
-const KEYMAP = { ArrowUp: 'up', KeyW: 'up', ArrowDown: 'down', KeyS: 'down', ArrowLeft: 'left', KeyA: 'left', ArrowRight: 'right', KeyD: 'right', Space: 'fire', KeyM: 'fire' };
-function pushInput() {
-  const k = S.keys;
-  send({ type: 'input', input: { drive: (k.has('up') ? 1 : 0) - (k.has('down') ? 1 : 0), turn: (k.has('right') ? 1 : 0) - (k.has('left') ? 1 : 0), hold: k.has('fire') } });
+// One human: arrows or WASD, Space or M. Several: a layout per seat (P1 WASD,
+// P2 arrows, P3 IJKL, P4 numpad) and gamepads for any seat.
+const SOLO = { ArrowUp: 'up', KeyW: 'up', ArrowDown: 'down', KeyS: 'down', ArrowLeft: 'left', KeyA: 'left', ArrowRight: 'right', KeyD: 'right', Space: 'fire', KeyM: 'fire' };
+S.seatKeys = [new Set()]; S.pads = [];
+function keyOf(code) {
+  if ((S.humans || 1) <= 1) return SOLO[code] ? [0, SOLO[code]] : null;
+  for (let i = 0; i < Math.min(4, S.humans); i++) if (SEAT_KEYS[i][code]) return [i, SEAT_KEYS[i][code]];
+  return null;
 }
-function press(k) { if (k === 'fire' && !S.keys.has('fire')) send({ type: 'fire' }); S.keys.add(k); pushInput(); }
-function release(k) { S.keys.delete(k); pushInput(); }
+function pushInput() {
+  const inputs = S.seatKeys.map((k, i) => {
+    const p = S.pads[i] || {};
+    const drive = Math.max(-1, Math.min(1, (k.has('up') ? 1 : 0) - (k.has('down') ? 1 : 0) + (p.drive || 0)));
+    const turn = Math.max(-1, Math.min(1, (k.has('right') ? 1 : 0) - (k.has('left') ? 1 : 0) + (p.turn || 0)));
+    return { drive, turn, hold: k.has('fire') || !!p.fire };
+  });
+  send({ type: 'input', inputs });
+}
+function press(seat, k) {
+  const keys = S.seatKeys[seat];
+  if (!keys) return;
+  if (k === 'fire' && !keys.has('fire')) send({ type: 'fire', seat });
+  keys.add(k); pushInput();
+}
+function release(seat, k) { const keys = S.seatKeys[seat]; if (keys) { keys.delete(k); pushInput(); } }
+const anyKeys = () => S.seatKeys.some((k) => k.size);
 document.addEventListener('keydown', (e) => {
   if (e.target.tagName === 'SELECT' || e.target.tagName === 'INPUT') return;
   if (e.code === 'Escape' && S.rec) { setRecord(false); return; }
-  if (e.code === 'KeyR' && !S.keys.size && (S.watch || !S.running)) { setRecord(!S.rec); return; }
+  if (e.code === 'KeyR' && !anyKeys() && (S.watch || !S.running)) { setRecord(!S.rec); return; }
   if (e.code === 'KeyH' && (S.watch || !S.running || S.paused)) { if (S.replay) endReplay(); else playClip(S.clips[0]); return; }
   if (e.code === 'KeyP' || e.code === 'Escape') { if (S.running) setPause(!S.paused); return; }
-  const k = KEYMAP[e.code];
-  if (!k || !S.running) return;
+  // spectating: 0 = everyone, 1–8 = follow that tank's view
+  if (S.running && (S.watch || S.humans > 1) && /^Digit[0-8]$/.test(e.code)) { const v = +e.code.slice(5) - 1; if (v < (S.snap ? S.snap.n : 8)) setView(v); return; }
+  const m = keyOf(e.code);
+  if (!m || !S.running) return;
   e.preventDefault();
-  if (!e.repeat) press(k);
+  if (!e.repeat) press(m[0], m[1]);
 });
-document.addEventListener('keyup', (e) => { const k = KEYMAP[e.code]; if (k) release(k); });
-window.addEventListener('blur', () => { S.keys.clear(); pushInput(); });
+document.addEventListener('keyup', (e) => { const m = keyOf(e.code); if (m) release(m[0], m[1]); });
+window.addEventListener('blur', () => { for (const k of S.seatKeys) k.clear(); pushInput(); });
 for (const b of document.querySelectorAll('#pad [data-k]')) {
   const k = b.dataset.k;
-  b.addEventListener('pointerdown', (e) => { e.preventDefault(); b.setPointerCapture(e.pointerId); press(k); });
-  for (const ev of ['pointerup', 'pointercancel']) b.addEventListener(ev, () => release(k));
+  b.addEventListener('pointerdown', (e) => { e.preventDefault(); b.setPointerCapture(e.pointerId); press(0, k); });
+  for (const ev of ['pointerup', 'pointercancel']) b.addEventListener(ev, () => release(0, k));
+}
+// gamepads: pad j drives seat j (stick or d-pad; A, RB or RT fires)
+function pollPads() {
+  if (!S.running || S.watch || !navigator.getGamepads) return;
+  let changed = false;
+  const gp = navigator.getGamepads();
+  for (let j = 0; j < Math.min(gp.length, S.humans); j++) {
+    const g = gp[j], old = S.pads[j] || {};
+    if (!g || !g.connected) { if (S.pads[j]) { S.pads[j] = null; changed = true; } continue; }
+    const b = (i) => g.buttons[i] && g.buttons[i].pressed, ax = (i) => (Math.abs(g.axes[i] || 0) > 0.4 ? Math.sign(g.axes[i]) : 0);
+    const now = { drive: b(12) ? 1 : b(13) ? -1 : -ax(1), turn: b(15) ? 1 : b(14) ? -1 : ax(0), fire: b(0) || b(5) || b(7) };
+    if (now.fire && !old.fire) send({ type: 'fire', seat: j });
+    if (now.drive !== old.drive || now.turn !== old.turn || now.fire !== old.fire) changed = true;
+    S.pads[j] = now;
+  }
+  if (changed) pushInput();
 }
 
 // ---- drawing -----------------------------------------------------------------
@@ -250,6 +336,7 @@ function onSnap(s) {
   S.buf.push({ s, t: now, maze: S.maze });
   while (S.buf.length && now - S.buf[0].t > 7000) S.buf.shift();
   renderSide(s);
+  if (s.view !== undefined && s.view !== S.view && !S.replay) { S.view = s.view; $('view').value = String(s.view); }
   for (const f of s.fx || []) onFx(f, s);
   renderOverlay(s);
 }
@@ -320,13 +407,24 @@ function endReplay() {
 }
 let lastOverlay = '';
 function renderOverlay(s) {
-  const key = s.scores.join() + (s.hill ? s.hill.times.map(Math.floor).join() : '') + s.tanks.map((t) => t[3]).join() + (s.chaos || []).join() + (s.banner || '') + s.feed.length + (s.feed.length ? s.feed[s.feed.length - 1].t : 0);
+  const key = s.scores.join() + (s.lives ? s.lives.join() : '') + (s.map || '') + (s.hill ? s.hill.times.map(Math.floor).join() : '') + s.tanks.map((t) => t[3]).join() + (s.chaos || []).join() + (s.banner || '') + s.feed.length + (s.feed.length ? s.feed[s.feed.length - 1].t : 0);
   if (key === lastOverlay) return;
   lastOverlay = key;
-  $('recScore').innerHTML = s.scores.map((v, i) => `<li class="${s.tanks[i][3] ? '' : 'dead'}"><i style="background:${COLORS[i]}"></i>${esc(s.names[i])}${s.hill ? `<small>${Math.floor(s.hill.times[i])}/${s.hill.goal}s</small>` : ''}<b>${v}</b></li>`).join('');
+  $('recScore').innerHTML = s.scores.map((v, i) => `<li class="${s.tanks[i][3] ? '' : 'dead'}"><i style="background:${COLORS[i]}${s.teams ? ';outline:2px solid ' + TEAM[s.teams[i]] : ''}"></i>${esc(s.names[i])}${s.hill ? `<small>${Math.floor(s.hill.times[i])}/${s.hill.goal}s</small>` : ''}${s.lives ? `<small>${'♥'.repeat(Math.max(0, s.lives[i]))}</small>` : ''}<b>${v}</b></li>`).join('');
   const now = Date.now();
   $('recFeed').innerHTML = s.feed.filter((f) => now - f.t < 6000).slice(-5).reverse().map((f) => `<p style="color:${f.who >= 0 ? COLORS[f.who] : '#eef0f3'}">${esc(f.text)}</p>`).join('');
-  $('chaosTag').innerHTML = (s.chaos || []).map((c) => `<span>${esc(c)}</span>`).join('');
+  // chaos modes: a line under the arena; in record mode one small corner
+  // pill, shown in full for 5 s when it changes
+  const chaos = (s.chaos || []).join(' + ');
+  $('chaosLine').hidden = !chaos;
+  $('chaosLine').innerHTML = chaos ? `<b>Chaos</b>${esc(chaos)}` : '';
+  if (chaos !== S.lastChaos) {
+    S.lastChaos = chaos;
+    $('chaosTag').textContent = chaos ? 'Chaos: ' + chaos : '';
+    $('chaosTag').classList.add('fresh');
+    clearTimeout(S.chaosTimer); S.chaosTimer = setTimeout(() => $('chaosTag').classList.remove('fresh'), 5000);
+  }
+  $('mapTag').textContent = s.map || '';
   const rs = $('roundStats');
   if (s.banner && s.stats) {
     const rows = s.stats.map((st, i) => ({ i, ...st })).sort((a, b) => b.kills - a.kills || b.alive - a.alive);
@@ -335,26 +433,30 @@ function renderOverlay(s) {
   } else rs.hidden = true;
 }
 function renderSide(s) {
-  $('score').innerHTML = s.scores.map((v, i) => `<li><i style="background:${COLORS[i]}"></i>${esc(s.names[i])}<b>${v}</b></li>`).join('');
+  $('score').innerHTML = s.scores.map((v, i) => `<li><i style="background:${COLORS[i]}${s.teams ? ';outline:2px solid ' + TEAM[s.teams[i]] : ''}"></i>${esc(s.names[i])}${s.lives ? ` <small>${'♥'.repeat(Math.max(0, s.lives[i]))}</small>` : ''}<b>${v}</b></li>`).join('');
   const now = Date.now();
-  $('feed').innerHTML = s.feed.filter((f) => now - f.t < 9000).slice(-4).map((f) => `<p class="${f.who === 0 && !s.watch ? 'you' : 'ai'}"${s.watch && f.who >= 0 ? ` style="color:${COLORS[f.who]}"` : ''}>${esc(f.text)}</p>`).join('');
-  const me = s.tanks[0], chips = [`<span class="chip">Round <b>${s.round}</b></span>`];
-  if (s.watch) chips.push(`<span class="chip">Alive <b>${s.tanks.filter((t) => t[3]).length} of ${s.n}</b></span>`);
-  if (!s.watch && me[5]) chips.push(`<span class="chip you">Your weapon <b>${esc(PU[me[5]] ? PU[me[5]][1] : me[5])}${me[8] ? ' ×' + me[8] : ''}</b></span>`);
-  if (!s.watch && me[7]) chips.push('<span class="chip you">Steering the RC missile</span>');
-  for (let i = s.watch ? 0 : 1; i < s.n; i++) if (s.tanks[i][6]) chips.push('<span class="chip warn">Death ray charging</span>');
+  $('feed').innerHTML = s.feed.filter((f) => now - f.t < 9000).slice(-4).map((f) => `<p class="${f.who === 0 && s.humans === 1 ? 'you' : 'ai'}"${s.humans !== 1 && f.who >= 0 ? ` style="color:${COLORS[f.who]}"` : ''}>${esc(f.text)}</p>`).join('');
+  const me = s.tanks[0], solo = s.humans === 1, chips = [`<span class="chip">Round <b>${s.round}</b></span>`];
+  if (s.map) chips.push(`<span class="chip">Map <b>${esc(s.map)}</b></span>`);
+  if (s.watch || s.humans > 1) chips.push(`<span class="chip">Alive <b>${s.tanks.filter((t) => t[3]).length} of ${s.n}</b></span>`);
+  if (solo && me[5]) chips.push(`<span class="chip you">Your weapon <b>${esc(PU[me[5]] ? PU[me[5]][1] : me[5])}${me[8] ? ' ×' + me[8] : ''}</b></span>`);
+  if (solo && me[7]) chips.push('<span class="chip you">Steering the RC missile</span>');
+  for (let i = solo ? 1 : 0; i < s.n; i++) if (s.tanks[i][6]) chips.push('<span class="chip warn">Death ray charging</span>');
   if (s.hill) {
     const lead = s.hill.times.map((v, i) => [v, i]).sort((a, b) => b[0] - a[0])[0];
     chips.push(`<span class="chip">Hill <b>${s.hill.owner >= 0 ? esc(s.names[s.hill.owner]) : s.hill.owner === -2 ? 'contested' : 'free'}</b></span>`);
     if (lead[0] >= 1) chips.push(`<span class="chip">Leader <b>${esc(s.names[lead[1]])} ${Math.floor(lead[0])}/${s.hill.goal} s</b></span>`);
   }
-  if (s.mode === 'fog') chips.push('<span class="chip">Fog of war</span>');
+  if (s.mode === 'fog') chips.push(`<span class="chip">Fog of war${s.view >= 0 && !solo ? ': <b>' + esc(s.names[s.view]) + '\'s view</b>' : ''}</span>`);
+  if (s.zone) chips.push('<span class="chip warn">Stay inside the circle</span>');
+  if (s.teams) chips.push('<span class="chip"><b style="color:#7fa2ff">Blue</b> vs <b style="color:#ff9a6b">Orange</b></span>');
   if (s.banner) chips.push(`<span class="chip warn">${esc(s.banner)}</span>`);
   $('hud').innerHTML = chips.join('');
 }
 
 function draw() {
   requestAnimationFrame(draw);
+  pollPads();
   let s = S.snap, m = S.maze, rpv = null, rf = 1;
   if (S.replay) {
     const r = S.replay, fr = r.frames, el = fr[0].t + (performance.now() - r.t0) * r.speed;
@@ -436,8 +538,9 @@ function draw() {
     ctx.fillStyle = '#23262c'; ctx.fillRect(0, -2.2 * sc, (R + 4) * sc, 4.4 * sc);
     ctx.beginPath(); ctx.arc(0, 0, R * 0.45 * sc, 0, 7); ctx.fill();
     ctx.restore();
+    if (s.teams) { ctx.strokeStyle = TEAM[s.teams[i]]; ctx.lineWidth = 2 * sc / 2; ctx.setLineDash([3 * sc, 2 * sc]); ctx.beginPath(); ctx.arc(X(x), Y(y), (R + 3) * sc, 0, 7); ctx.stroke(); ctx.setLineDash([]); }
     if (shield) { ctx.strokeStyle = '#6fe3ff'; ctx.lineWidth = 2.5 * sc / 2; ctx.beginPath(); ctx.arc(X(x), Y(y), (R + 5) * sc, 0, 7); ctx.stroke(); }
-    if (s.watch) { ctx.fillStyle = c; ctx.font = `700 ${9 * sc}px "Barlow Condensed", sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'alphabetic'; ctx.fillText(String(i + 1), X(x - R - 4), Y(y - R + 2)); }
+    if (s.humans !== 1) { ctx.fillStyle = c; ctx.font = `700 ${9 * sc}px "Barlow Condensed", sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'alphabetic'; ctx.fillText(i < s.humans ? 'P' + (i + 1) : String(i + 1), X(x - R - 4), Y(y - R + 2)); }
     if (weapon && PU[weapon]) { ctx.fillStyle = '#9b59ff'; ctx.font = `700 ${10 * sc}px "Barlow Condensed", sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'alphabetic'; ctx.fillText(PU[weapon][0], X(x), Y(y - R - 6)); }
     const g = s.dbg && s.dbg[i];
     if (g && g.aim) {
@@ -452,6 +555,15 @@ function draw() {
     ctx.fillStyle = k === 2 ? '#c22d7a' : k === 6 ? '#1f8a8a' : k === 4 ? '#14161a' : '#2c2f36';
     ctx.beginPath(); ctx.arc(X(x), Y(y), Math.max(1.4, r * sc), 0, 7); ctx.fill();
     if (k === 4) { ctx.strokeStyle = '#e5304a'; ctx.lineWidth = 1.5 * sc / 2; ctx.beginPath(); ctx.arc(X(x), Y(y), 6.5 * sc, 0, 7); ctx.stroke(); }
+  }
+  // shrinking zone: everything outside the circle is dimmed red
+  if (s.zone) {
+    const zr = Math.max(1, s.zone.r * sc);
+    ctx.save(); ctx.beginPath(); ctx.rect(X(0), Y(0), m.w * sc, m.h * sc);
+    ctx.moveTo(X(s.zone.x) + zr, Y(s.zone.y)); ctx.arc(X(s.zone.x), Y(s.zone.y), zr, 0, 2 * Math.PI, true);
+    ctx.fillStyle = 'rgba(160,30,50,.28)'; ctx.fill('evenodd');
+    ctx.beginPath(); ctx.arc(X(s.zone.x), Y(s.zone.y), Math.max(1, s.zone.r * sc), 0, 7);
+    ctx.strokeStyle = '#e5304a'; ctx.lineWidth = 2.5 * sc / 2; ctx.stroke(); ctx.restore();
   }
   // fog of war (playing): darkness beyond what your tank can see
   if (s.fog) {

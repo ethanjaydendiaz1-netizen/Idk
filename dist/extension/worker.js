@@ -9,7 +9,8 @@
 // of one. If helpers cannot start, everything runs here as before.
 import { Match } from './engine.js';
 
-let match = null, input = {}, paused = false, thoughts = false, fire = false, speed = 1, slowmo = false;
+let match = null, inputs = [], paused = false, thoughts = false, speed = 1, slowmo = false;
+const fires = new Set();
 let last = 0, acc = 0, timer = 0, busy = false, slowUntil = 0;
 const DT = 1000 / 60;
 
@@ -42,7 +43,7 @@ function think() {
     pool.round = key;
     const [cols, rows] = [match.world.maze.cols, match.world.maze.rows];
     ws.forEach((w, j) => w.postMessage({
-      type: 'round', key, cfg: { ...match.world.cfg }, seed: match.roundSeed, cols, rows, n: match.n,
+      type: 'round', key, cfg: { ...match.world.cfg }, seed: match.roundSeed, cols, rows, n: match.n, teams: match.teams || null,
       bots: match.botSpecs.filter((_, idx) => idx % ws.length === j),
     }));
   }
@@ -62,10 +63,19 @@ function think() {
   });
 }
 
+// controls for every local seat (gatling fires while the key is held)
+function seatInputs() {
+  const out = [];
+  for (let i = 0; i < match.humans; i++) {
+    const inp = inputs[i] || {}, t = match.world.tanks[i], g = t.weapon && t.weapon.type === 'gatling';
+    out.push({ drive: inp.drive, turn: inp.turn, fire: fires.has(i) || (inp.hold && g) });
+  }
+  return out;
+}
+
 async function stepOnce() {
-  const t = match.world.tanks[0], gatling = t.weapon && t.weapon.type === 'gatling';
-  const inp = { drive: input.drive, turn: input.turn, fire: fire || (input.hold && gatling) };
-  fire = false;
+  const inp = seatInputs();
+  fires.clear();
   if (match.thinking() && usePool()) {
     const m = match, r = await think();
     if (m !== match) return; // a new match started meanwhile
@@ -109,8 +119,9 @@ onmessage = (e) => {
     match = new Match(m.opts); paused = false; last = performance.now(); acc = 0; pool.round = null; slowUntil = 0;
     postMessage(match.snapshot(thoughts));
     if (!timer && !busy) loop();
-  } else if (m.type === 'input') input = m.input;
-  else if (m.type === 'fire') fire = true;
+  } else if (m.type === 'input') inputs = m.inputs || [m.input];
+  else if (m.type === 'fire') fires.add(m.seat || 0);
+  else if (m.type === 'view') { if (match) match.view = m.i; }
   else if (m.type === 'pause') paused = m.paused;
   else if (m.type === 'thoughts') thoughts = m.on;
   else if (m.type === 'speed') speed = m.speed;

@@ -84,8 +84,12 @@ footer p{margin:0;max-width:80ch}
 .callout small{display:block;font:700 clamp(14px,2vw,24px) Barlow,sans-serif;letter-spacing:.06em;margin-top:6px;opacity:.9}
 @keyframes pop{0%{opacity:0;transform:scale(.6)}12%{opacity:1;transform:scale(1.08)}22%{transform:scale(1)}78%{opacity:1}100%{opacity:0;transform:translateY(-14px)}}
 @media (prefers-reduced-motion:reduce){.callout.show{animation:fade 1.6s linear forwards}@keyframes fade{0%,80%{opacity:1}100%{opacity:0}}}
-.chaostag{position:absolute;right:10px;bottom:10px;pointer-events:none;display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end}
-.chaostag span{font:700 14px/1 "Barlow Condensed",sans-serif;padding:6px 9px;border-radius:6px;background:var(--threat);color:#fff;letter-spacing:.04em;text-transform:uppercase}
+/* chaos modes: below the arena normally; in record mode one small pill in
+   the corner (full list for a few seconds after it changes) */
+.chaostag{display:none}
+.chaosline{margin:8px 0 0;font:600 14px/1.35 Barlow,sans-serif;color:var(--dim)}
+.chaosline b{color:#ff8a5c;font-family:"Barlow Condensed",sans-serif;letter-spacing:.04em;text-transform:uppercase;margin-right:6px}
+.maptag{display:none}
 .roundstats{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);background:rgba(22,24,29,.9);border:1px solid var(--edge);border-radius:12px;padding:14px 18px;min-width:min(420px,90%);pointer-events:none}
 .roundstats[hidden]{display:none}
 .roundstats h3{font:700 26px/1.1 "Barlow Condensed",sans-serif;margin:0 0 8px;text-align:center}
@@ -109,7 +113,11 @@ body.rec .recfeed{display:flex;position:absolute;right:14px;top:14px;flex-direct
 body.rec .recfeed p{margin:0;padding:5px 10px;border-radius:6px;background:rgba(16,18,22,.82);font:600 16px/1.2 Barlow,sans-serif}
 body.rec .recexit{display:block;position:absolute;right:14px;bottom:14px;opacity:0;transition:opacity .2s;min-height:36px;font-size:14px}
 body.rec .fig:hover .recexit,body.rec .recexit:focus-visible{opacity:.85}
-body.rec .chaostag{left:14px;right:auto;bottom:14px;justify-content:flex-start}
+body.rec .chaostag{display:block;position:absolute;left:14px;bottom:14px;max-width:min(46%,520px);pointer-events:none;font:700 13px/1.25 "Barlow Condensed",sans-serif;letter-spacing:.04em;text-transform:uppercase;color:#fff;background:rgba(229,48,74,.78);padding:5px 9px;border-radius:6px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;opacity:.85;transition:opacity .4s}
+body.rec .chaostag.fresh{white-space:normal;opacity:1}
+body.rec .chaostag:empty{display:none}
+body.rec .maptag{display:block;position:absolute;left:50%;bottom:14px;transform:translateX(-50%);pointer-events:none;font:700 13px/1 "Barlow Condensed",sans-serif;letter-spacing:.06em;text-transform:uppercase;color:#eef0f3;background:rgba(16,18,22,.7);padding:5px 9px;border-radius:6px}
+body.rec .maptag:empty{display:none}
 body.rec.hidecursor .fig{cursor:none}
 
 .hllist{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:6px}
