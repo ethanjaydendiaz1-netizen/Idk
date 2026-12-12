@@ -81,6 +81,7 @@ export const STYLES = {
     noLighten: true, horizon: 60, tail: 30, k1: [3, 8, 16, 28, 45], k2: [6, 14, 26], beam: 8, maxTracks: 120, emergencySamples: 300,
     longTicks: 200, longBeam: 16, deepBeam: 100, escapeTop: 8,
     wExposureAttack: 6, attackBias: 0.4, retreatBias: -1, pressureDelay: 4, flexOnlyImpossible: true, flexRetreatHeat: 45,
+    stormSeek: true, stormMin: 4, stormSeekBusy: 6, stormSeekDist: 600, heatCap: 6,
   },
   ghost: {
     wExposureAttack: 70, wExposureRetreat: 150, trickBonus: 0.25, wMove: 0.04, comfort: 13, wClear: 0.8,
@@ -236,9 +237,13 @@ export class Agent {
       this.idle = 0;
     }
     if (this.nudge && world.tick < this.nudge.until && Math.hypot(me.x - this.nudge.x, me.y - this.nudge.y) > 10) goal = this.nudge.goal; else this.nudge = null;
+    const storm = this.stormCount(tracks, me);
+    if (P.stormSeek && this.heat && this.tactics.mode !== 'hill' && !(this.zoneGoal && goal === this.zoneGoal.goal)) {
+      if (world.tick >= (this.stormT || 0)) { this.stormT = world.tick + 15; this.stormGoal = this.findStorm(me, all); }
+      if (this.stormGoal && storm < P.stormSeekBusy && !(this.planner.last && this.planner.last.coll >= 0)) goal = this.stormGoal;
+    }
     const box = this.nearBox(world, me, opp);
     if (box && !this.hold) goal = box;
-    const storm = this.stormCount(tracks, me);
     if (P.dareChance && world.time >= (this.dareRoll || 0)) { this.dareRoll = world.time + 4; this.dare = this.rng.next() < P.dareChance ? world.time + 3 : 0; }
     const daring = this.dare && world.time < this.dare;
     const need = Math.max(P.stormCount, Math.ceil(P.stormPerShell * cfg.maxBullets));
@@ -352,7 +357,8 @@ export class Agent {
         const x = p.x + ox * off, y = p.y + oy * off, n = nav.node(x, y);
         if (!nav.pass[n] || Math.hypot(x - me.x, y - me.y) < m.cell * 0.5) continue;
         if (zone && Math.hypot(x - zone.x, y - zone.y) > zone.r) continue;
-        let sc = (goal ? goal.cost(nav.at(goal.field, x, y)) : 0) + Math.abs(P.wHeat) * (this.heat ? this.heat[n] : 0) + P.wOpen * (1 - nav.open[n]) + this.rng.next() * 25;
+        const h = this.heat ? this.heat[n] : 0;
+        let sc = (goal ? goal.cost(nav.at(goal.field, x, y)) : 0) + (P.wHeat < 0 ? P.wHeat * Math.min(h, P.heatCap ?? 2.5) : Math.abs(P.wHeat) * h) + P.wOpen * (1 - nav.open[n]) + this.rng.next() * 25;
         if (pocket) sc += pocket(x, y);
         if (danger) sc += danger(x, y);
         if (opp && world.ammo(opp) > 0 && segmentClear(opp.x, opp.y, x, y, world.walls, 2.5)) sc += 0.5 * (this.tactics.wExposure ?? P.wExposureAttack);
@@ -427,6 +433,32 @@ export class Agent {
       }
     }
     return heat;
+  }
+
+  // Flexer: head for the thickest storm in reach right now (enemy shells near a spot over the next quarter
+  // second), re-picked every quarter second, so once one thins out it moves on to the next.
+  findStorm(me, all) {
+    const P = this.P, nav = this.nav, C = 40, R = P.stormSeekDist, gx = Math.ceil(nav.nx * nav.res / C), gy = Math.ceil(nav.ny * nav.res / C);
+    const cnt = this.stormBuf && this.stormBuf.length === gx * gy ? this.stormBuf.fill(0) : (this.stormBuf = new Uint16Array(gx * gy));
+    for (const t of all) {
+      if (t.owner === this.id || t.kind === 'shard') continue;
+      const k = Math.min(t.end, Math.max(t.lethalFrom, 8)), x = t.xs[k], y = t.ys[k];
+      if (Math.abs(x - me.x) > R + 80 || Math.abs(y - me.y) > R + 80) continue;
+      const ci = Math.floor(x / C), cj = Math.floor(y / C);
+      for (let j = Math.max(0, cj - 1); j <= Math.min(gy - 1, cj + 1); j++) for (let i = Math.max(0, ci - 1); i <= Math.min(gx - 1, ci + 1); i++) cnt[j * gx + i]++;
+    }
+    let best = -1, bs = -Infinity;
+    for (let j = 0; j < gy; j++) for (let i = 0; i < gx; i++) {
+      const c = cnt[j * gx + i];
+      if (c < P.stormMin) continue;
+      const x = (i + 0.5) * C, y = (j + 0.5) * C, d = Math.hypot(x - me.x, y - me.y);
+      if (d > R || !nav.pass[nav.node(x, y)]) continue;
+      const sc = c - d / 120;
+      if (sc > bs) { bs = sc; best = j * gx + i; }
+    }
+    if (best < 0) return null;
+    const x = (best % gx + 0.5) * C, y = (Math.floor(best / gx) + 0.5) * C;
+    return { key: 'storm', field: nav.field([{ x, y }]), cost: (d) => d };
   }
 
   stormCount(tracks, me) {

@@ -311,3 +311,11 @@ Cause: in chaos there are always 8+ shells near, so gap timing is on almost all 
 - When the gap plan said "go now", the fine planner still picked "stand 30–36 ticks, then move" (standing while shells pass has no comfort cost, and the plan is only scored at three checkpoints). Now, while the gap plan says go, each tick of standing first costs a little (same mechanism as the reposition fix).
 
 8 tanks, 3 matches each, same seeds: very fast shells 19% → 17% still, stalls over 1 s 8 → 2, deaths 5.7 → 5.0/min; bullet frenzy 20% → 16%, stalls 13 → 5 (4 of them ambusher waits), deaths 4.7 → 5.3/min. Roulette, pauses of 0.3 s+: 212 → 156. The rest are mostly bots holding still inside heavy fire to let shells pass.
+
+### Round 17: Flexer goes from storm to storm
+
+No earlier version had an explicit storm goal: Flexer's storm-seeking was only the negative heat weight at the plan checkpoints (about 90 px of travel), capped at heat 2.5, so it never preferred the thickest storm or moved on to the next one, and in plain matches it spent less time in thick fire than Balanced or Trapper. Also, the idle reposition scored heat with `Math.abs(wHeat)`, so Flexer's repositions walked away from storms.
+
+- `findStorm`: counts enemy shells near each 40 px cell about 8 ticks ahead, picks the thickest within 600 px (minus distance / 120), re-picked every 15 ticks; used as the goal while Flexer is not already in a storm (fewer than 6 shells within its storm radius) and the planner has a clean path.
+- Heat cap 6 for Flexer (thicker fire keeps pulling harder); repositions now favour heat for negative heat weights.
+- 8 tanks, 4 seed sets × 4 matches, old vs new Flexer: plain 4+ shells within 90 px 33% → 40%, 8+ 2.0% → 3.5%, deaths 1.35 → 1.04/min; frenzy 4+ 61% → 56%, 8+ 27% → 21%, deaths 1.72 → 1.61/min (within noise; fire is everywhere in frenzy).
