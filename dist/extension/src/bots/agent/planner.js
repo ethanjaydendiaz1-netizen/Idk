@@ -116,7 +116,7 @@ export class Planner {
     // Point-blank zone: close to an armed enemy a fresh shot cannot be dodged.
     this.pb = this.P.wPB && ctx.pb ? ctx.pb.map((t) => {
       // Danger scales with where the barrel points: in front of it a fresh shot is inevitable, behind it is the kill spot.
-      const f = this.P.pbFacing ? Math.max(0.1, (1 + Math.cos(t.a - Math.atan2(me.y - t.y, me.x - t.x))) / 2) ** 2 : 1;
+      const f = this.P.pbFacing ? Math.max(0.02, ((1 + Math.cos(t.a - Math.atan2(me.y - t.y, me.x - t.x))) / 2) ** (this.P.pbExp || 2)) : 1;
       return { x: t.x, y: t.y, vx: t.vx || 0, vy: t.vy || 0, w: this.P.wPB * (t.los ? 1 : 0.4) * f * (t.busy ? this.P.pbBusy ?? 1 : 1) };
     }) : null;
     this.rams = this.P.ramDist && ctx.rams ? ctx.rams.map((t) => ({ x: t.x, y: t.y, vx: t.vx || 0, vy: t.vy || 0 })) : null;

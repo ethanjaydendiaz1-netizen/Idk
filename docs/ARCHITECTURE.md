@@ -419,3 +419,11 @@ Point-blank deaths came from fire around other tanks: shells are thickest next t
 - Duel lanes (the middle 70% of the line between two dueling enemies) are added to Flexer's heat map (duelHeat 1.5), so it is drawn into crossfire like it is drawn into thick fire.
 - New highlight "through the crossfire": shells from two enemies on opposite sides within 70 px for about 0.3 s.
 - Crossfire crossings per minute (Flexer, 16 plain matches per setting): Round 29 zone 3.4, smaller zone without lanes 4.1, with lanes 5.0. Deaths/min within noise.
+
+## Round 31: thinking budget for slow machines, Flexer slips between tanks
+
+- Thinking budget (Low 6 ms, Mid 11 ms, wall clock on the player's machine; not used with the helper-thread pool): bots think in rotating order each tick; once the budget is spent the rest follow the plan they made a moment ago (no firing), never more than 2 ticks in a row, and the next tick starts with the first bot that coasted. The auto-quality system then sees cheaper frames and gives the saved time back as better thinking.
+- Quality levels now also cover the newer features: doom boost ≤3× at level 1 and off from level 2; Sniper escape checks ≤2 at level 1, off from level 2.
+- Browser test (built site, headless Chromium, 8-tank frenzy watch, Low profile, pinned to one CPU core): game speed 0.67× → 0.95× real time (no more slow motion); drawing 55 → 45 fps on that one core. On two cores both builds keep 60 fps and full speed on the test machine. Remaining spikes are only the first tick of a round.
+- Flexer ram buffer 60 → 40 px at half weight: time among 4+ shells 19% → 25%, crossfire crossings 4.5 → 5.7 per minute, deaths/min within noise.
+- Tried and rejected: a narrow barrel cone for Flexer's point-blank zone (fewer crossings, more deaths); the point-blank zone for other personalities (A/B 32 matches per group: kills 61 vs 85 and 66 vs 83, deaths equal).

@@ -79,7 +79,7 @@ export const STYLES = {
     wHeat: -75, comfort: 3, wClear: 0.1, safety: 0.5, stormHold: false, wMove: 0.02, wOpen: 5, wSpace: 30, spaceDist: 70,
     noLighten: true, horizon: 60, tail: 30, k1: [3, 8, 16, 28, 45], k2: [6, 14, 26], beam: 8, maxTracks: 120, emergencySamples: 300,
     longTicks: 200, longBeam: 16, deepBeam: 100, escapeTop: 8,
-    wExposureAttack: 6, attackBias: 0.4, retreatBias: -1, pressureDelay: 4, flexOnlyImpossible: true, flexRetreatHeat: 45, wPB: 400, pbDist: 100, pbBusy: 0.2, duelHeat: 1.5,
+    wExposureAttack: 6, attackBias: 0.4, retreatBias: -1, pressureDelay: 4, flexOnlyImpossible: true, flexRetreatHeat: 45, wPB: 400, pbDist: 100, pbBusy: 0.2, duelHeat: 1.5, ramDist: 40, wRam: 200,
   },
   ghost: {
     wExposureAttack: 70, wExposureRetreat: 150, trickBonus: 0.25, wMove: 0.04, comfort: 13, wClear: 0.8,
@@ -135,12 +135,13 @@ export class Agent {
     level = this.P.noLighten ? 0 : Math.max(0, level + (this.P.qualityBias || 0));
     if (level === this.quality) return;
     this.quality = level;
-    if (!this.baseQ) this.baseQ = { k1: this.P.k1, aimEvery: this.P.aimEvery, beam: this.P.beam, emergencySamples: this.P.emergencySamples, hypTicks: this.P.hypTicks, maxTracks: this.P.maxTracks, escapeTop: this.P.escapeTop, heatEvery: this.P.heatEvery, longBeam: this.P.longBeam, deepBeam: this.P.deepBeam, replanEvery: this.P.replanEvery };
+    if (!this.baseQ) this.baseQ = { k1: this.P.k1, aimEvery: this.P.aimEvery, beam: this.P.beam, emergencySamples: this.P.emergencySamples, hypTicks: this.P.hypTicks, maxTracks: this.P.maxTracks, escapeTop: this.P.escapeTop, heatEvery: this.P.heatEvery, longBeam: this.P.longBeam, deepBeam: this.P.deepBeam, replanEvery: this.P.replanEvery, doomBoost: this.P.doomBoost, trapAim: this.P.trapAim, duelHeat: this.P.duelHeat };
     const b = this.baseQ;
     const q = level >= 1 ? { k1: b.k1.filter((_, i) => i % 2 === 0 || i === b.k1.length - 1), aimEvery: b.aimEvery + 3 * level, beam: Math.max(2, b.beam - 2), emergencySamples: Math.round(b.emergencySamples / 2), hypTicks: Math.min(b.hypTicks, 120), maxTracks: Math.min(b.maxTracks, 44), longBeam: Math.max(6, Math.round(b.longBeam * 0.7)), deepBeam: Math.round(b.deepBeam / 2), replanEvery: Math.max(b.replanEvery, 3) } : b;
     if (level >= 2) Object.assign(q, { k1: [b.k1[0], b.k1[Math.floor(b.k1.length / 2)], b.k1[b.k1.length - 1]], hypTicks: Math.min(b.hypTicks, 90), maxTracks: Math.min(b.maxTracks, 32), escapeTop: Math.min(b.escapeTop, 3), heatEvery: b.heatEvery * 2, longBeam: Math.min(b.longBeam, 6), deepBeam: Math.min(b.deepBeam, 20), replanEvery: Math.max(b.replanEvery, 4) });
     if (level >= 3) Object.assign(q, { k1: [b.k1[0], b.k1[b.k1.length - 1]], aimEvery: b.aimEvery + 9, hypTicks: Math.min(b.hypTicks, 60), maxTracks: Math.min(b.maxTracks, 24), longBeam: 4, deepBeam: 12, replanEvery: Math.max(b.replanEvery, 6), emergencySamples: 40, heatEvery: b.heatEvery * 3 });
     if (this.P.keepAim) { q.aimEvery = b.aimEvery; q.hypTicks = b.hypTicks; }
+    if (level >= 1) Object.assign(q, { doomBoost: level >= 2 ? 0 : Math.min(b.doomBoost || 0, 3), trapAim: level >= 2 ? 0 : Math.min(b.trapAim || 0, 2) });
     Object.assign(this.P, q);
     if (this.planner) this.planner.K1 = this.P.k1;
   }
@@ -159,7 +160,21 @@ export class Agent {
     return view;
   }
 
+  // Cheap tick: keep following the last plan (used when the match's thinking budget is spent).
+  // Returns null when a full think is required.
+  coast(world) {
+    const me = world.tanks[this.id], pl = this.planner;
+    if (!me.alive || world.fog || me.rcId >= 0 || (this.coasted || 0) >= 2 || !pl || !pl.seq || !pl.last || pl.lastTick !== world.tick - 1 || this.maze !== world.maze) return null;
+    if (pl.cfg !== world.cfg) return null;
+    this.coasted = (this.coasted || 0) + 1;
+    const plan = pl.follow();
+    pl.lastTick = world.tick;
+    const ctrl = CONTROLS[plan.i1];
+    return { drive: ctrl[0], turn: ctrl[1], fire: false };
+  }
+
   act(world) {
+    this.coasted = 0;
     if (world.fog) world = this.fogView(world);
     const me = world.tanks[this.id];
     if (!me.alive) return IDLE;

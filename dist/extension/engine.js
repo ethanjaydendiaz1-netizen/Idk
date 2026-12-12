@@ -65,8 +65,8 @@ const KIND = { bullet: 0, double: 0, pellet: 1, missile: 2, gatling: 3, frag: 4,
 const BANNER_TICKS = 150;
 export const STYLE_NAMES = { balanced: 'Balanced', attack: 'Attack', defense: 'Defense', sniper: 'Sniper', trapper: 'Trapper', ambusher: 'Ambusher', collector: 'Collector', trickster: 'Trickster', hunter: 'Hunter', vulture: 'Vulture', ghost: 'Ghost', flexer: 'Flexer' };
 export const DEVICES = {
-  low: { label: 'Low (2 cores)', lightAt: 3, q0: 1, hi: 7, lo: 2.5, lighten: true, pool: 0, dpr: 1, fx: 0.4 },
-  mid: { label: 'Mid range', lightAt: 6, q0: 0, hi: 11, lo: 4.5, pool: 3, dpr: 1.5, fx: 0.8 },
+  low: { label: 'Low (2 cores)', lightAt: 3, q0: 1, hi: 7, lo: 2.5, lighten: true, budget: 6, pool: 0, dpr: 1, fx: 0.4 },
+  mid: { label: 'Mid range', lightAt: 6, q0: 0, hi: 11, lo: 4.5, budget: 11, pool: 3, dpr: 1.5, fx: 0.8 },
   high: { label: 'High end', lightAt: 99, q0: 0, hi: 15, lo: 6, pool: 6, dpr: 3, fx: 1 },
 };
 export function autoDevice(cores) { return cores <= 2 ? 'low' : cores <= 4 ? 'mid' : 'high'; }
@@ -200,12 +200,23 @@ export class Match {
     if (this.banner) { if (--this.bannerT <= 0) this.newRound(); return; }
     const acts = [], inputs = Array.isArray(input) ? input : [input];
     const t0 = performance.now();
-    for (let i = 0; i < this.n; i++) {
-      if (i < this.humans) { acts.push(inputs[i] || {}); continue; }
-      if (!w.tanks[i].alive) { acts.push({}); continue; }
-      const a = (remote && remote[i]) || (remote ? {} : this.bots[i].act(w)) || {};
-      acts.push(a);
+    // Thinking budget (wall-clock ms on this machine): bots think in rotating order; once the budget is
+    // spent the rest keep following the plan they made a moment ago (never more than 2 ticks in a row).
+    const budget = remote ? Infinity : this.budget ?? this.dev.budget ?? Infinity, start = (this.rr || 0) % this.n;
+    let firstCoast = -1;
+    for (let i = 0; i < this.n; i++) acts.push({});
+    for (let j = 0; j < this.n; j++) {
+      const i = (start + j) % this.n;
+      if (i < this.humans) { acts[i] = inputs[i] || {}; continue; }
+      if (!w.tanks[i].alive) continue;
+      if (remote) { acts[i] = remote[i] || {}; continue; }
+      const b = this.bots[i];
+      const over = performance.now() - t0 > budget;
+      const c = over && b.coast ? b.coast(w) : null;
+      if (c && firstCoast < 0) firstCoast = j;
+      acts[i] = c || b.act(w) || {};
     }
+    this.rr = start + (firstCoast >= 0 ? firstCoast : 1);
     this.adapt(remote ? remoteMs : performance.now() - t0);
     w.step(acts);
     this.events(w);
