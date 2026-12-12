@@ -77,11 +77,12 @@ export const STYLES = {
     fireThr: [0.3, 0.4, 0.55], pressureDelay: 12,
   },
   flexer: {
-    wHeat: -75, comfort: 3, wClear: 0.1, safety: 0.5, stormHold: false, wMove: 0.02, wOpen: 5, wSpace: 30, spaceDist: 70,
+    wHeat: -75, comfort: 3, wClear: 0.1, safety: 0.5, stormHold: false, wMove: 0.02, wOpen: 5, wSpace: 160, spaceDist: 140, minStandoff: 120, tooCloseCost: 4,
     noLighten: true, horizon: 60, tail: 30, k1: [3, 8, 16, 28, 45], k2: [6, 14, 26], beam: 8, maxTracks: 120, emergencySamples: 300,
     longTicks: 200, longBeam: 16, deepBeam: 100, escapeTop: 8,
     wExposureAttack: 6, attackBias: 0.4, retreatBias: -1, pressureDelay: 4, flexOnlyImpossible: true, flexRetreatHeat: 45,
-    stormSeek: true, stormMin: 4, stormSeekBusy: 6, stormSeekDist: 600, heatCap: 6,
+    stormSeek: true, stormMin: 4, stormSeekBusy: 6, stormSeekDist: 600, heatCap: 6, flexMinOpts: 2, ownCap: 3,
+    emergencySamples: 500, deepBeam: 150, longBeam: 20, maxTracks: 200,
   },
   ghost: {
     wExposureAttack: 70, wExposureRetreat: 150, trickBonus: 0.25, wMove: 0.04, comfort: 13, wClear: 0.8,
@@ -240,7 +241,7 @@ export class Agent {
     const storm = this.stormCount(tracks, me);
     if (P.stormSeek && this.heat && this.tactics.mode !== 'hill' && !(this.zoneGoal && goal === this.zoneGoal.goal)) {
       if (world.tick >= (this.stormT || 0)) { this.stormT = world.tick + 15; this.stormGoal = this.findStorm(me, all); }
-      if (this.stormGoal && storm < P.stormSeekBusy && !(this.planner.last && this.planner.last.coll >= 0)) goal = this.stormGoal;
+      if (this.stormGoal && storm < P.stormSeekBusy && !(this.planner.last && (this.planner.last.coll >= 0 || (this.planner.last.opts ?? 9) <= (P.flexMinOpts || 0)))) goal = this.stormGoal;
     }
     const box = this.nearBox(world, me, opp);
     if (box && !this.hold) goal = box;
@@ -330,7 +331,7 @@ export class Agent {
       pocket: opp && (oppAmmo > 1 || P.pocketAlways) ? this.pocketCost(world) : null,
       danger: this.weaponDanger(world, opp),
       schedule, wSched: P.wSched,
-      heat: P.wHeat ? this.heat : null, wHeat: (daring ? P.wHeat : P.flexOnlyImpossible ? (this.planner.last && this.planner.last.coll >= 0 ? P.flexRetreatHeat : P.wHeat) : P.wHeat < 0 && storm >= (P.flexRetreat || Infinity) ? P.flexRetreatHeat : P.wHeat < 0 && storm >= (P.flexMax || Infinity) ? P.flexCalm : P.wHeat) * (tracks.length > 12 && !P.flexOnlyImpossible && !(P.thickDive && (P.thickDive !== 'clean' || (this.planner.last && this.planner.last.coll < 0 && this.planner.last.cost < C_COLL / 2))) ? 0.35 : 1) * (this.tactics.mode === 'hill' && P.wHeat > 0 ? 0.4 : 1),
+      heat: P.wHeat ? this.heat : null, wHeat: (daring ? P.wHeat : P.flexOnlyImpossible ? (this.planner.last && (this.planner.last.coll >= 0 || (P.flexMinOpts && (this.planner.last.opts ?? 9) <= P.flexMinOpts)) ? P.flexRetreatHeat : P.wHeat) : P.wHeat < 0 && storm >= (P.flexRetreat || Infinity) ? P.flexRetreatHeat : P.wHeat < 0 && storm >= (P.flexMax || Infinity) ? P.flexCalm : P.wHeat) * (tracks.length > 12 && !P.flexOnlyImpossible && !(P.thickDive && (P.thickDive !== 'clean' || (this.planner.last && this.planner.last.coll < 0 && this.planner.last.cost < C_COLL / 2))) ? 0.35 : 1) * (this.tactics.mode === 'hill' && P.wHeat > 0 ? 0.4 : 1),
       zone: zone ? { x: zone.x, y: zone.y, r: zoneSafe, w: P.wZone, field: this.zoneGoal.goal.field } : null,
       crowd: P.wSpace && this.tactics.mode !== 'hill' ? world.tanks.filter((t) => t.alive && t.id !== this.id && Math.abs(t.x - me.x) < 300 && Math.abs(t.y - me.y) < 300) : null,
       hazards: world.mines.length ? world.mines.map((m) => ({ x: m.x, y: m.y, r: cfg.tankRadius + cfg.mineRadius + 1.5 })) : null,
@@ -719,7 +720,7 @@ export class Agent {
     if (this.spreadOn(world) && r.p < 0.5 && (this.shotLog || []).some((q) => world.time - q.t < 0.5 && Math.abs(angleWrap(q.a - a)) < 0.07)) return false;
     if (this.barrierA !== null && spec.type === 'bullet' && !r.risk && Math.abs(angleWrap(a - this.barrierA)) < 0.12 && world.time - (this.barrierT ?? -9) > P.barrierGap && this.ownNear(me) < P.barrierOwn) { this.barrierT = world.time; return true; }
     const ownNear = this.ownNear(me), trapping = P.trapFire && this.tactics.mode === 'trap' && this.oppPocketed(world, opp);
-    if (ownNear >= (trapping ? P.trapOwn : P.maxOwnNear) && r.p < 0.6) return false;
+    if (ownNear >= (trapping ? P.trapOwn : P.ownCap ?? P.maxOwnNear) && r.p < 0.6) return false;
     if (trapping && spec.type === 'bullet' && ammo >= 2 && !r.risk && ((r.press || 0) >= P.pressMin || r.p >= P.fireThr[0] * P.trapFire)) return true;
     if ((r.clutter || 0) > P.maxClutter && r.p < 0.5) return false;
     if (spec.type === 'bullet' && r.p < (P.fireThr[2]) && this.pressureShot(world, me, opp, r, ammo, ownNear)) return true;

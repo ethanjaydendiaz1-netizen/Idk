@@ -319,3 +319,12 @@ No earlier version had an explicit storm goal: Flexer's storm-seeking was only t
 - `findStorm`: counts enemy shells near each 40 px cell about 8 ticks ahead, picks the thickest within 600 px (minus distance / 120), re-picked every 15 ticks; used as the goal while Flexer is not already in a storm (fewer than 6 shells within its storm radius) and the planner has a clean path.
 - Heat cap 6 for Flexer (thicker fire keeps pulling harder); repositions now favour heat for negative heat weights.
 - 8 tanks, 4 seed sets × 4 matches, old vs new Flexer: plain 4+ shells within 90 px 33% → 40%, 8+ 2.0% → 3.5%, deaths 1.35 → 1.04/min; frenzy 4+ 61% → 56%, 8+ 27% → 21%, deaths 1.72 → 1.61/min (within noise; fire is everywhere in frenzy).
+
+### Round 18: why Flexer died in storms
+
+Death audit (what the planner believed the tick before each death, 8 tanks, Flexer in 2 seats): in 36 of 39 deaths the planner already knew there was no clean path, in 28 of them 10+ ticks earlier, so shells were read correctly and the problem was getting trapped. In plain matches 9 of 11 killers were within 75 px (four within 50 px): storm-seeking pulled Flexer into close fights, where a shell arrives in about 0.1 s. In frenzy 6 of 18 deaths were its own shells (chaos fire lifts the own-shell limit).
+
+- Flexer keeps its distance from other tanks: crowd cost 160 within 140 px (was 30 within 70 px), minimum standoff 120 px, too-close cost 4.
+- The planner counts how many different first moves still have a clean path (`opts`); with 2 or fewer left Flexer backs out of the heat and drops the storm goal, instead of waiting for no path at all.
+- Own-shell limit (`ownCap: 3`) that chaos fire does not lift; wider last-ditch search for Flexer (500 emergency samples, deep beam 150, long beam 20, 200 tracks, same as Untouchable).
+- Frenzy, 4 seed sets: 4+ shells within 90 px 56% → 64.5%, 8+ 21% → 27%, deaths 1.61 → 0.90/min. Plain: 4+ 40% → 25.5% (fewer close fights), deaths 1.04 → 1.60/min (one seed set 3.42). Death audit: 21 → 16 (plain), 18 → 18 (frenzy). Scripted storms 16 shells 15 → 16/20, 24 shells 14 → 15/20 (first change to move these), hallway 20/20, two attackers in a hallway 8/20 (was 10–12).

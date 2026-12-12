@@ -226,6 +226,11 @@ export class Planner {
       finally { P.safety = sf; P.deepBeam = w0; P.deepSeg = s0; }
     }
 
+    // How many different first moves still have a clean path: few left means the fire is closing in.
+    let mask = 0;
+    for (const r of pool) if (r.coll < 0 && r.cost < C_COLL) mask |= 1 << r.i1;
+    let opts = 0; for (; mask; mask &= mask - 1) opts++;
+    best.opts = opts;
     this.prev = { i1: best.i1, k1: best.k1, i2: best.i2 };
     this.chosen(ctx, best);
     return best;
