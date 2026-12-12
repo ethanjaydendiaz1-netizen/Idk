@@ -15,7 +15,7 @@ export const DEFAULT_PARAMS = Object.freeze({
   comfort: 10, wClear: 0.6, safety: 0.5, wTail: 3000, wMove: 0.15, wSwitch: 3,
   wOpen: 15, emergencySamples: 250, wEscape: 700, escapeTop: 6,
   refineAbove: 2000, beam: 8, k2: [6, 14, 26],
-  tacticsEvery: 12, minStandoff: 85, tooCloseCost: 1.5, standoff: 130, retreatDist: 260, hysteresis: 1.2, powerupGain: 1.6,
+  tacticsEvery: 12, standoff: 130, retreatDist: 260, hysteresis: 1.2, powerupGain: 1.6,
   pressureDelay: 4, pressureRamp: 20, trapMaxPocket: 4, wPocket: 40, wAmbushAim: 30,
   wGoal: 1.0, wExposureAttack: 20, wExposureRetreat: 70, wExposurePowerup: 35,
   aimEvery: 3, aimMaxT: 3.0, hypTicks: 180, wAim: 60, wPreAim: 10,
@@ -34,16 +34,14 @@ export const DEFAULT_PARAMS = Object.freeze({
 });
 
 export const STYLES = {
-  balanced: { adaptive: true },
   flex: { comfort: 3, wClear: 0.25, safety: 0.5, wMove: 0.45 },
   attack: {
-    attackBias: 3, retreatBias: -5, ambushBias: -5, powerupGain: 0.6, spaceDist: 85,
-    armedAttack: 0.6, wDeadEnd: 0, pressMinDist: 120, pressAmmo: 0.3,
-    standoff: 105, minStandoff: 90, tooCloseCost: 2, wGoal: 3, wExposureAttack: 1, wExposureRetreat: 10, wPocket: 0, wMove: 0.03,
+    attackBias: 2, retreatBias: -3, ambushBias: -3, powerupGain: 0.8, spaceDist: 85,
+    armedAttack: 0.6, wDeadEnd: 0, wHeat: 8, pressMinDist: 160, pressAmmo: 0.5,
+    standoff: 115, minStandoff: 90, tooCloseCost: 2, wGoal: 2, wExposureAttack: 4, wPocket: 0, wMove: 0.05,
     pressureDelay: 0, pressureRamp: 1,
-    fireThr: [0.1, 0.16, 0.28], doubleThr: 0.12, shotgunThr: 0.3, gatlingThr: 0.1, fragThr: 0.2, deathrayThr: 0.4, minAimScore: 0.05,
-    comfort: 2, wClear: 0.1, wOpen: 0, stormHold: false,
-    wHeat: -2, flexOnlyImpossible: true, flexRetreatHeat: 25,
+    fireThr: [0.15, 0.22, 0.35], doubleThr: 0.15, shotgunThr: 0.35, gatlingThr: 0.12, fragThr: 0.25, deathrayThr: 0.45, minAimScore: 0.08,
+    comfort: 4, wClear: 0.3, stormHold: false,
   },
   sniper: {
     standoff: 260, minStandoff: 200, tooCloseCost: 2, attackBias: 0.3, retreatBias: 0.2,
@@ -56,7 +54,6 @@ export const STYLES = {
   ambusher: {
     alwaysAmbush: true, ambushBias: 1.2, wAmbushAim: 60, attackBias: -0.4, pressureDelay: 20,
     fireThr: [0.3, 0.4, 0.55], wExposureRetreat: 120,
-    smartAmbush: true,
   },
   collector: {
     powerupGain: 4, wExposurePowerup: 15, attackBias: -0.2, armedAttack: 1.2,
@@ -77,11 +74,10 @@ export const STYLES = {
     fireThr: [0.3, 0.4, 0.55], pressureDelay: 12,
   },
   flexer: {
-    wHeat: -90, comfort: 3, wClear: 0.1, safety: 0.5, stormHold: false, wMove: 0.02, wOpen: 5, wSpace: 180, spaceDist: 110, minStandoff: 100, tooCloseCost: 3,
-    noLighten: true, horizon: 60, tail: 30, k1: [3, 8, 16, 28, 45], k2: [6, 14, 26], beam: 8, maxTracks: 200, emergencySamples: 500,
-    longTicks: 200, longBeam: 60, longSeg: 6, deepBeam: 1000, deepSeg: 4, escapeTop: 8, diverseBeam: true, planMs: 60,
-    wExposureAttack: 6, attackBias: 0.4, retreatBias: -1, pressureDelay: 4, flexOnlyImpossible: true, flexRetreatHeat: 45,
-    stormSeek: true, stormMin: 3, stormSeekBusy: 18, stormSeekDist: 800, stormGoalW: 2.5, heatCap: 7, ownCap: 3, stormTankGap: 100,
+    wHeat: -40, comfort: 3, wClear: 0.1, safety: 0.5, stormHold: false, wMove: 0.02, wOpen: 5, wSpace: 30, spaceDist: 70,
+    noLighten: true, horizon: 60, tail: 30, k1: [3, 8, 16, 28, 45], k2: [6, 14, 26], beam: 8, maxTracks: 120, emergencySamples: 300,
+    longTicks: 200, longBeam: 16, deepBeam: 100, escapeTop: 8,
+    wExposureAttack: 6, attackBias: 0.4, retreatBias: -1, pressureDelay: 4,
   },
   ghost: {
     wExposureAttack: 70, wExposureRetreat: 150, trickBonus: 0.25, wMove: 0.04, comfort: 13, wClear: 0.8,
@@ -90,12 +86,11 @@ export const STYLES = {
   defense: {
     attackBias: -0.6, retreatBias: 0.7, ambushBias: 0.6,
     standoff: 230, retreatDist: 320, wExposureAttack: 60, wExposureRetreat: 110,
-    pressureDelay: 1e9, fireThr: [0.4, 0.55, 0.7],
+    pressureDelay: 1e9, fireThr: [0.3, 0.42, 0.6],
     comfort: 14, wClear: 0.9, safety: 2, wOpen: 40,
-    tail: 45, wEscape: 2500, escapeTop: 10, escapeTicks: 20, stormCount: 4, wHeat: 45, foresee: 180,
+    tail: 45, wEscape: 2500, escapeTop: 10, stormCount: 4, wHeat: 45, foresee: 180,
     wPocket: 220, wDeadEnd: 120, pocketAlways: true, trapMaxPocket: 6, trapBias: 0.3,
     powerupValues: { shield: 1.2, laser: 0.9, deathray: 0.7, double: 0.7, shotgun: 0.6, gatling: 0.6, homing: 0.5, frag: 0.4, rc: 0.2, mine: 0.6 },
-    longTicks: 200, longBeam: 14, deepBeam: 80,
   },
 };
 
@@ -358,7 +353,7 @@ export class Agent {
         if (!nav.pass[n] || Math.hypot(x - me.x, y - me.y) < m.cell * 0.5) continue;
         if (zone && Math.hypot(x - zone.x, y - zone.y) > zone.r) continue;
         const h = this.heat ? this.heat[n] : 0;
-        let sc = (goal ? goal.cost(nav.at(goal.field, x, y)) : 0) + (P.wHeat < 0 ? P.wHeat * Math.min(h, P.heatCap ?? 2.5) : Math.abs(P.wHeat) * h) + P.wOpen * (1 - nav.open[n]) + this.rng.next() * 25;
+        let sc = (goal ? goal.cost(nav.at(goal.field, x, y)) : 0) + Math.abs(P.wHeat) * h + P.wOpen * (1 - nav.open[n]) + this.rng.next() * 25;
         if (pocket) sc += pocket(x, y);
         if (danger) sc += danger(x, y);
         if (opp && world.ammo(opp) > 0 && segmentClear(opp.x, opp.y, x, y, world.walls, 2.5)) sc += 0.5 * (this.tactics.wExposure ?? P.wExposureAttack);
@@ -634,7 +629,7 @@ export class Agent {
       if (world.teams && world.teams[t.id] === world.teams[me.id]) continue;
       let d = D[mc][m.cellOf(t.x, t.y)] * 1000 + Math.hypot(t.x - me.x, t.y - me.y);
       if (world.hill && Math.hypot(t.x - world.hill.x, t.y - world.hill.y) < world.hill.r + m.cell) d -= 1500;
-      if (this.P.target === 'leader') d -= 3000 * (t.stats ? t.stats.kills : 0) + 2000 * (world.scores ? world.scores[t.id] || 0 : 0);
+      if (this.P.target === 'leader') d -= 2500 * (t.stats ? t.stats.kills : 0);
       if (this.P.target === 'weak') {
         const low = world.ammo(t) <= Math.ceil(world.cfg.maxBullets * 0.3);
         let busy = false;

@@ -52,18 +52,18 @@ function setTab(tab) {
   }
 }
 const MODES = {
-  balanced: ['Balanced', 'adapts to you: ambushes chasers, pushes campers, and takes sharp shots'],
-  attack: ['All-out attack', 'reckless: charges through fire and fires on thin chances, only backs off when there is truly no way through; stays out of ramming range'],
-  defense: ['Full defence', 'impenetrable: plans deepest, never over-commits shells, waits out every storm'],
-  sniper: ['Sniper', 'patient long-range shots from far away; only fires on clean, high-chance lines'],
-  trapper: ['Trapper', 'corners tanks in dead ends and covers the exit; lays booby traps when it has them'],
-  ambusher: ['Ambusher', 'perfect positioning: picks a hidden spot that sees your route, pre-aimed'],
+  balanced: ['Balanced', 'reads the fight and switches between attack, ambush, trap and retreat'],
+  attack: ['All-out attack', 'non-stop pressure from just outside ramming range; fires on thin chances'],
+  defense: ['Full defence', 'keeps away and in cover, never lets itself be cornered, fires only near-certain shots'],
+  sniper: ['Sniper', 'long range, long bank shots, only high-quality shots'],
+  trapper: ['Trapper', 'corners tanks in dead ends and covers the exit; lays mines'],
+  ambusher: ['Ambusher', 'waits hidden, pre-aimed where you will appear'],
   collector: ['Collector', 'ranks power-ups by strength and safety, skips risky boxes, then attacks while armed'],
   trickster: ['Trickster', 'hunts multi-bounce trick shots and flashy close dodges'],
-  hunter: ['Hunter', 'goes after the leader and keeps the pressure on'],
-  vulture: ['Vulture', 'picks on the weakest tank and finishes off wounded fights'],
+  hunter: ['Hunter', 'always goes after the tank with the most kills'],
+  vulture: ['Vulture', 'lets others fight, then preys on tanks low on shells or busy'],
   ghost: ['Ghost', 'never stays in a line of fire; bank shots from cover'],
-  flexer: ['Flexer', 'no limits: dives through thick fire and every storm, only backs out when there is no way through'],
+  flexer: ['Flexer', 'goes where the shells are thickest and weaves through all of them on purpose'],
 };
 const DIFF_NOTES = {
   rookie: 'Slow to react, aims loosely. Good for learning.',

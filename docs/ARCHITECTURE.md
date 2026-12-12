@@ -358,3 +358,10 @@ Point-blank deaths came from fire around other tanks: shells are thickest next t
 - Each personality has its own rare highlight. Sniper: a direct shot travelling at least 400 px. Vulture: kills a tank less than 1.5 s after that tank got a kill. Hunter: kills the round leader (2+ kills). Trapper: a booby trap kill, or a direct kill in a dead end. Ambusher: a direct kill after 2.5 s still. Defense: kills a charger within 120 px under fire. Attack: two kills in 2.5 s. Collector: two different power-up kills in one round. Trickster: 4+ bounces. Ghost: a 2+ bounce kill with no line of sight. Flexer: weave and dodge chain.
 - Hunter targets the match score leader (scores are passed to the bots and the workers).
 - Flexer storm pull: wGoal ×2.5 toward the storm, stormSeekBusy 18, range 800, stormMin 3, wHeat −90, heatCap 7. Plain matches: time in 4+ shells 29→36% and 16→26% on two seed sets. Frenzy: 71→73% (noise).
+
+## Round 23: personalities restored from commit 2a7891c (the user's "improved Flexer" build)
+
+- STYLES and the personality descriptions are byte-for-byte those of 2a7891c. The old Flexer runs with its own old search settings again (no time budget, no diverse beam, no storm seeking). Attack, defense and ambusher no longer carry the later retuning. Balanced loses the adaptive switch. Hunter targets by kills again.
+- DEFAULT_PARAMS are 2a7891c's with two exceptions. blastPredict is on: shrapnel knowledge. maxIdle is 30: the stand-still fix.
+- Knowledge kept from later rounds: charged-laser timing, aim stability, frag/mine shrapnel prediction, safe frag detonation, mine-laying only while driving clear of walls, the mine-hazard fix. Movement fixes kept: the idle nudge, delay cost and gap-timing override against stand-stills. The Flexer reposition no longer seeks heat, as in 2a7891c.
+- Kept, because they do not change behaviour: strict highlights, kill metadata.
