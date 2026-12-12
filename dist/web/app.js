@@ -74,7 +74,7 @@ const DIFF_NOTES = {
 };
 const DEVICE = {
   low: { pool: 0, dpr: 1, fx: false, note: 'Lighter AI planning, no extra helper threads, sharp-enough drawing. Best for 2-core machines.' },
-  mid: { pool: 3, dpr: 1.5, fx: true, note: 'Full AI for small matches, lighter from 6 tanks up.' },
+  mid: { pool: 3, dpr: 1.5, fx: true, note: 'Full AI planning in every match size, helper threads.' },
   high: { pool: 6, dpr: 3, fx: true, note: 'Full AI planning in every match size, more helper threads.' },
 };
 const cores = navigator.hardwareConcurrency || 2;

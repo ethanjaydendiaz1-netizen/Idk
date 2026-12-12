@@ -47,12 +47,15 @@ const FOG = { near: 110, sight: 420, shells: 260 };
 const UNTOUCHABLE = {
   noLighten: true,
   hypTicks: 240, aimEvery: 2, emergencySamples: 400,
+  // Flexer-grade dodge search and longer shell prediction for every personality.
+  horizon: 60, tail: 30, beam: 10, maxTracks: 160, longTicks: 200, longBeam: 24, deepBeam: 160, escapeTop: 10, foresee: 180,
+  replanEvery: 1, calmSkip: false,
 };
 // Raise search settings to at least the Untouchable level, never lower what a personality already has.
 function maxSkill(params) {
   const out = { ...params };
   for (const [k, v] of Object.entries(UNTOUCHABLE)) {
-    if (k === 'aimEvery') out[k] = Math.min(out[k] ?? v, v);
+    if (k === 'aimEvery' || k === 'replanEvery') out[k] = Math.min(out[k] ?? v, v);
     else if (typeof v === 'number' && typeof out[k] === 'number') out[k] = Math.max(out[k], v);
     else if (Array.isArray(v) && Array.isArray(out[k])) out[k] = out[k].length >= v.length ? out[k] : v;
     else out[k] = v;
@@ -66,7 +69,7 @@ const BANNER_TICKS = 150;
 export const STYLE_NAMES = { balanced: 'Balanced', attack: 'Attack', defense: 'Defense', sniper: 'Sniper', trapper: 'Trapper', ambusher: 'Ambusher', collector: 'Collector', trickster: 'Trickster', hunter: 'Hunter', vulture: 'Vulture', ghost: 'Ghost', flexer: 'Flexer' };
 export const DEVICES = {
   low: { label: 'Low (2 cores)', lightAt: 3, q0: 1, hi: 7, lo: 2.5, lighten: true, budget: 6, pool: 0, dpr: 1, fx: 0.4 },
-  mid: { label: 'Mid range', lightAt: 6, q0: 0, hi: 11, lo: 4.5, budget: 11, pool: 3, dpr: 1.5, fx: 0.8 },
+  mid: { label: 'Mid range', lightAt: 99, q0: 0, hi: 11, lo: 4.5, budget: 11, pool: 3, dpr: 1.5, fx: 0.8 },
   high: { label: 'High end', lightAt: 99, q0: 0, hi: 15, lo: 6, pool: 6, dpr: 3, fx: 1 },
 };
 export function autoDevice(cores) { return cores <= 2 ? 'low' : cores <= 4 ? 'mid' : 'high'; }

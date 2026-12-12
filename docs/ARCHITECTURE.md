@@ -427,3 +427,11 @@ Point-blank deaths came from fire around other tanks: shells are thickest next t
 - Browser test (built site, headless Chromium, 8-tank frenzy watch, Low profile, pinned to one CPU core): game speed 0.67× → 0.95× real time (no more slow motion); drawing 55 → 45 fps on that one core. On two cores both builds keep 60 fps and full speed on the test machine. Remaining spikes are only the first tick of a round.
 - Flexer ram buffer 60 → 40 px at half weight: time among 4+ shells 19% → 25%, crossfire crossings 4.5 → 5.7 per minute, deaths/min within noise.
 - Tried and rejected: a narrow barrel cone for Flexer's point-blank zone (fewer crossings, more deaths); the point-blank zone for other personalities (A/B 32 matches per group: kills 61 vs 85 and 66 vs 83, deaths equal).
+
+## Round 32: full dodge search for every personality, stronger Untouchable
+
+- Found: from 6 tanks up (Mid device) every bot got the LIGHT search (shorter look-ahead, beam 4, 120 escape samples, 64 tracked shells). Flexer's style overrides those keys, so only Flexer dodged with the full search.
+- A/B, 32 matches, 8 non-Flexer personalities, full search vs LIGHT: kills 110 vs 95, deaths 106 vs 113, own-shell deaths 5 vs 9; 7 of 8 personalities equal or better. Cost: +5% per tick.
+- Mid device no longer lightens by match size (lightAt 99); Low still does, protected by the thinking budget. Rookie and Normal keep LIGHT (difficulty ladder).
+- Untouchable adds Flexer-grade dodge search and more: beam 10, 160 tracked shells, long beam 24, deep beam 160, escape top 10, foresee 180, re-plan every tick (no plan reuse, no calm skip).
+- Insane vs Untouchable (4 vs 4, 4 runs): Insane 19 kills / 47 deaths, Untouchable 56 / 33. Cost: 8 Untouchable bots in frenzy about 16 ms per tick single-threaded (helper threads split this on Mid and High).
