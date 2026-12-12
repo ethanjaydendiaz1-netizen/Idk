@@ -301,3 +301,13 @@ Test: 8-tank Insane matches with power-up rain where every box is a frag or a mi
 ### Round 15: Flexer dives through thick fire again
 
 Flexer's movement config is back to the Round 5 diving version (commit 41e1538): heat pull -75 (was -26), comfort 3, safety 0.5, and it only backs out of fire when the planner's best path still collides (`flexOnlyImpossible`). Later additions stay (shrapnel prediction, own-mine fix, reposition fix, deep dodge search). 6 tanks, Insane, 14 matches × 2 seed sets: Bullet frenzy time with 4+ enemy shells within 90 px 52–57% (was 42–53%, avg 45%), deaths 1.12–1.39/min (was 0.34–1.28, avg 0.86), kills 25 (was 34 on the same seeds); plain deaths 0.77–1.79/min (was 1.09–1.15), kills 37 (was 24).
+
+### Round 16: stand-stills in chaos
+
+Checked and ruled out: chaos fire settings (on vs off: 19–21% still either way), the browser helper threads (4 runs each in a real browser with chaos roulette: 21.7% vs 20.7% still), and a regression since the old build (commit 0565420, from an old site zip: 46% still and 5.2 stalls over 1 s per tank-minute, vs 23% and 0.6 now, same 8-tank test).
+
+Cause: in chaos there are always 8+ shells near, so gap timing is on almost all the time. Two problems made it freeze bots for 0.3–1 s:
+- The gap grid is coarse (9-tick slices, a cell is unsafe for the whole slice if any shell crosses it), so in thick fire it often says "wait". Now it only makes the bot wait when the fine planner has no clean path either.
+- When the gap plan said "go now", the fine planner still picked "stand 30–36 ticks, then move" (standing while shells pass has no comfort cost, and the plan is only scored at three checkpoints). Now, while the gap plan says go, each tick of standing first costs a little (same mechanism as the reposition fix).
+
+8 tanks, 3 matches each, same seeds: very fast shells 19% → 17% still, stalls over 1 s 8 → 2, deaths 5.7 → 5.0/min; bullet frenzy 20% → 16%, stalls 13 → 5 (4 of them ambusher waits), deaths 4.7 → 5.3/min. Roulette, pauses of 0.3 s+: 212 → 156. The rest are mostly bots holding still inside heavy fire to let shells pass.

@@ -250,7 +250,10 @@ export class Agent {
         this.gapPlan = { tick: world.tick, goal, g };
       }
       const gp = this.gapPlan, el = world.tick - gp.tick;
-      if (gp.g.progress >= 2 * this.gaps.res) {
+      // The gap grid is coarse (9-tick slices, cells marked unsafe for a whole slice), so in thick fire it
+      // tends to say "wait". Only make the bot wait when the fine planner has no clean way through either.
+      const fineClear = this.planner.last && this.planner.last.coll < 0 && this.planner.last.cost < C_COLL / 2;
+      if (gp.g.progress >= 2 * this.gaps.res && !(gp.g.wait - el > 0 && fineClear)) {
         schedule = (k) => {
           const u = (k + el) / gp.g.S, s0 = Math.floor(u), f = u - s0;
           const a = gp.g.at(s0), b = gp.g.at(s0 + 1);
@@ -260,6 +263,7 @@ export class Agent {
       }
     } else this.gapPlan = null;
     this.timing = !!schedule;
+    if (!schedule) this.gapWait = 0;
     const outside = zone && Math.hypot(me.x - zone.x, me.y - zone.y) > zoneSafe;
     if (P.stormHold && !schedule && !outside && this.tactics.mode !== 'hill' && world.tick >= (this.holdBlockedUntil || 0) && storm >= need) {
       if (!this.hold) this.holdStart = world.tick;
@@ -315,7 +319,7 @@ export class Agent {
     const plan = skip ? this.planner.follow() : this.planner.plan({
       me, tracks, walls: localWalls, nav: this.nav, rng: this.rng,
       goal, wGoal: this.nudge ? Math.max(P.wGoal, 2) * 3 : holding ? P.wGoal * 0.3 : P.wGoal,
-      aim: aimHeading, wAim, exposure, delayCost: this.nudge ? 10 : 0,
+      aim: aimHeading, wAim, exposure, delayCost: this.nudge ? 10 : this.timing && this.gapWait <= 0 ? 6 : 0,
       wMoveScale: holding ? 3 : 1,
       frozenTicks: Math.ceil(me.frozenT / dt),
       pocket: opp && (oppAmmo > 1 || P.pocketAlways) ? this.pocketCost(world) : null,
