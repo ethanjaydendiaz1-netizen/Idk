@@ -680,7 +680,8 @@ export class Agent {
     if (r.veto) return false;
     if (this.spreadOn(world) && r.p < 0.5 && (this.shotLog || []).some((q) => world.time - q.t < 0.5 && Math.abs(angleWrap(q.a - a)) < 0.07)) return false;
     const ownNear = this.ownNear(me);
-    if (ownNear >= P.maxOwnNear && r.p < 0.6) return false;
+    const ownCap = cfg.tankSpeed < 70 ? Math.min(P.maxOwnNear, 2) : P.maxOwnNear;
+    if (ownNear >= ownCap && r.p < 0.6) return false;
     if ((r.clutter || 0) > P.maxClutter && r.p < 0.5) return false;
     if (spec.type === 'bullet' && r.p < (P.fireThr[2]) && this.pressureShot(world, me, opp, r, ammo, ownNear)) return true;
     if (opp.shieldT > r.tHit) return false;

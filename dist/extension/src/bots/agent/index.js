@@ -1,8 +1,8 @@
 import { Rng } from '../../sim/rng.js';
-import { segmentClear, angleWrap } from '../../sim/geometry.js';
+import { segmentClear, angleWrap, resolveCircleWalls } from '../../sim/geometry.js';
 import { IDLE, traceProjectile, turnToward } from '../common.js';
 import { NavGrid } from './navgrid.js';
-import { predictThreats, filterNear } from './threats.js';
+import { predictThreats, filterNear, burst } from './threats.js';
 import { OpponentModel, CONTROLS } from './opponent.js';
 import { weaponSpec, evaluateWeapon, evaluateRay, scoreShot } from './shots.js';
 import { Planner, C_COLL } from './planner.js';
@@ -23,10 +23,10 @@ export const DEFAULT_PARAMS = Object.freeze({
   fireThr: [0.22, 0.32, 0.5], doubleThr: 0.25, shotgunThr: 0.5,
   shieldTrigger: 15, homingMaxCells: 2, wLaserDanger: 250,
   gatlingThr: 0.2, fragThr: 0.35, fragBlast: 75, deathrayThr: 0.55,
-  rcMaxCells: 6, sideTargets: 0, ramDist: 60, wRam: 400, fireBase: 0.85, mineSpacing: 2, wBlastDanger: 400,
+  rcMaxCells: 6, sideTargets: 0, ramDist: 60, wRam: 400, fireBase: 0.85, mineSpacing: 2, wBlastDanger: 400, blastPredict: true,
   reactTicks: 0, maxTracks: 64, calmSkip: true, squeeze: true, deepBeam: 40, deepSeg: 5, longTicks: 150, longBeam: 10, longSeg: 10,
   wSpace: 60, spaceDist: 115, zoneMargin: 30, wZone: 4,
-  gapTiming: true, gapCount: 6, gapEvery: 6, wSched: 2.5, replanEvery: 2, clearTicks: 15, wBump: 40, weaponPatience: 4, maxIdle: 30,
+  gapTiming: true, gapCount: 6, gapEvery: 6, wSched: 2.5, replanEvery: 2, clearTicks: 15, wBump: 40, weaponPatience: 4, maxIdle: 30, idleQuick: 15,
   wPress: 0.04, wClutter: 0.15, maxOwnNear: 3, maxClutter: 0.6,
   pressShots: true, pressAmmo: 0.6, pressMinDist: 200, pressMin: 0.6,
   foresee: 150, wHeat: 18, heatEvery: 3, heatRadius: 340, heatStep: 3, heatTau: 45,
@@ -196,6 +196,7 @@ export class Agent {
     const localWalls = world.walls.filter((w) => w.x1 > me.x - reach && w.x0 < me.x + reach && w.y1 > me.y - reach && w.y0 < me.y + reach);
     const seen = P.reactTicks > 0 ? world.projectiles.filter((p) => p.owner === this.id || p.age * 60 >= P.reactTicks) : world.projectiles;
     const all = predictThreats(world, this.id, Math.max(P.horizon + P.tail, P.foresee || 0), seen);
+    if (P.blastPredict) this.blastTracks(world, me, all, Math.max(P.horizon + P.tail, P.foresee || 0));
     if (P.wHeat && ((world.tick + 3 * this.id) % P.heatEvery === 0 || !this.heat)) this.heat = this.heatMap(world, me, all);
     let tracks = filterNear(all, me.x, me.y, reach + 40);
     if (tracks.length > P.maxTracks) {
@@ -227,7 +228,12 @@ export class Agent {
     const mvd = this.lastPos ? Math.hypot(me.x - this.lastPos.x, me.y - this.lastPos.y) : 1;
     this.lastPos = { x: me.x, y: me.y };
     this.idle = mvd < 0.2 ? (this.idle || 0) + 1 : 0;
-    if (this.idle > P.maxIdle && !this.timing && !(P.alwaysAmbush && this.idle < 3 * P.maxIdle) && !(this.aim && this.aim.score >= 0.3 && this.idle < 1.5 * P.maxIdle)) {
+    // Stand-still knowledge: standing is fine while it does something (a shell is about to pass close by,
+    // waiting for a gap or out a storm, a lined-up shot, an ambush). Pointless standing gets a nudge quickly.
+    const why = this.idle ? this.stillReason(world, me, tracks) : null;
+    this.stillWhy = why;
+    const limit = why === 'dodge' ? 6 * P.maxIdle : why === 'gap' || why === 'hold' ? 4 * P.maxIdle : why === 'ambush' ? 3 * P.maxIdle : why === 'aim' ? 1.5 * P.maxIdle : P.idleQuick;
+    if (this.idle > limit) {
       this.nudge = this.reposition(world, me, opp, goal, zone ? { x: zone.x, y: zone.y, r: zoneSafe } : null);
       this.idle = 0;
     }
@@ -313,7 +319,7 @@ export class Agent {
       zone: zone ? { x: zone.x, y: zone.y, r: zoneSafe, w: P.wZone, field: this.zoneGoal.goal.field } : null,
       rams: world.tanks.filter((t) => t.alive && t.id !== this.id && Math.abs(t.x - me.x) < 200 && Math.abs(t.y - me.y) < 200),
       crowd: P.wSpace && this.tactics.mode !== 'hill' ? world.tanks.filter((t) => t.alive && t.id !== this.id && Math.abs(t.x - me.x) < 300 && Math.abs(t.y - me.y) < 300) : null,
-      hazards: world.mines.length ? world.mines.map((m) => ({ x: m.x, y: m.y, r: cfg.tankRadius + cfg.mineRadius + 3 })) : null,
+      hazards: world.mines.length ? world.mines.map((m) => ({ x: m.x, y: m.y, r: cfg.tankRadius + cfg.mineRadius + 1.5 })) : null,
     });
     this.planner.lastTick = world.tick;
     const ctrl = plan.tail && plan.k1 < 1 ? CONTROLS[plan.tail[0]] : CONTROLS[plan.i1];
@@ -428,6 +434,18 @@ export class Agent {
       }
     }
     return out.length ? out : null;
+  }
+
+  stillReason(world, me, tracks) {
+    if (this.timing) return 'gap';
+    if (this.hold) return 'hold';
+    const R = world.cfg.tankRadius, r2 = (R + this.P.safety + 18) ** 2;
+    for (const t of tracks) {
+      for (let k = Math.max(1, t.lethalFrom); k <= Math.min(t.end, 30); k += 2) if ((t.xs[k] - me.x) ** 2 + (t.ys[k] - me.y) ** 2 < r2) return 'dodge';
+    }
+    if (this.aim && this.aim.score >= 0.3) return 'aim';
+    if (this.tactics.ambush || this.P.alwaysAmbush) return 'ambush';
+    return null;
   }
 
   stormCount(tracks, me) {
@@ -662,7 +680,8 @@ export class Agent {
     if (r.veto) return false;
     if (this.spreadOn(world) && r.p < 0.5 && (this.shotLog || []).some((q) => world.time - q.t < 0.5 && Math.abs(angleWrap(q.a - a)) < 0.07)) return false;
     const ownNear = this.ownNear(me);
-    if (ownNear >= P.maxOwnNear && r.p < 0.6) return false;
+    const ownCap = cfg.tankSpeed < 70 ? Math.min(P.maxOwnNear, 2) : P.maxOwnNear;
+    if (ownNear >= ownCap && r.p < 0.6) return false;
     if ((r.clutter || 0) > P.maxClutter && r.p < 0.5) return false;
     if (spec.type === 'bullet' && r.p < (P.fireThr[2]) && this.pressureShot(world, me, opp, r, ammo, ownNear)) return true;
     if (opp.shieldT > r.tHit) return false;
@@ -756,6 +775,12 @@ export class Agent {
     const info = MazeInfo.of(m);
     for (const k of world.mines) if (k.owner === this.id && D[mc][m.cellOf(k.x, k.y)] < this.P.mineSpacing) return false;
     const mx = me.x - Math.cos(me.a) * (cfg.tankRadius + cfg.mineRadius + 2), my = me.y - Math.sin(me.a) * (cfg.tankRadius + cfg.mineRadius + 2);
+    // Only drop it while driving forward at speed and where no wall nudges it back into the tank;
+    // otherwise the tank sits on its own mine while it arms.
+    if ((me.sp || 0) < 0.6 * cfg.tankSpeed || me.lastDrive !== 1) return false;
+    const probe = { x: mx, y: my };
+    resolveCircleWalls(probe, cfg.mineRadius + 2, world.walls);
+    if (Math.hypot(probe.x - mx, probe.y - my) > 0.5) return false;
     const cell = m.cellOf(mx, my);
     const corridor = info.degree[cell] <= 2;
     const onRoute = D[oc][cell] < dc && D[oc][cell] + D[cell][mc] <= dc + 1;
@@ -771,7 +796,39 @@ export class Agent {
     const dOpp = Math.hypot(opp.x - p.x, opp.y - p.y), dMe = Math.hypot(me.x - p.x, me.y - p.y);
     const seesOpp = dOpp < Math.min(this.P.fragBlast, reach) && segmentClear(p.x, p.y, opp.x, opp.y, world.walls, 1.5);
     const seesMe = dMe < reach + cfg.tankRadius + 10 && segmentClear(p.x, p.y, me.x, me.y, world.walls, 1.5);
-    return seesOpp && !seesMe;
+    if (!seesOpp || seesMe) return false;
+    if (dMe < reach + 60) {
+      // Simulate the burst (twice the shards, for the random spread) and make sure none can reach me.
+      const tr = [], n = Math.ceil(cfg.fragShardLife / cfg.dt) + 1, R = cfg.tankRadius + 6;
+      burst(world, tr, p.x, p.y, 0, n, p.owner, cfg.fragShards * 2, cfg.fragShardSpeed, cfg.fragShardLife);
+      for (const t of tr) for (let k = 1; k <= t.end; k++) if (Math.hypot(t.xs[k] - me.x, t.ys[k] - me.y) < R + k * cfg.dt * cfg.tankSpeed) return false;
+    }
+    return true;
+  }
+
+  // Shrapnel that can appear at any moment: an enemy frag its owner may set off once armed, and a mine
+  // someone is standing on (it blows when they leave, or when the hold time runs out).
+  blastTracks(world, me, tracks, ticks) {
+    const cfg = world.cfg, dt = cfg.dt;
+    for (const p of world.projectiles) {
+      if (p.kind !== 'frag' || p.detonated || p.owner === this.id || p.owner < 0) continue;
+      if (Math.hypot(p.x - me.x, p.y - me.y) > cfg.fragShardSpeed * cfg.fragShardLife + 160) continue;
+      const k0 = Math.max(1, Math.ceil((cfg.fragArm - p.age) / dt));
+      const ft = tracks.find((t) => t.id === p.id);
+      for (const k of [k0, k0 + 12]) {
+        if (k >= ticks) continue;
+        const j = ft ? Math.min(k, ft.end) : 0;
+        burst(world, tracks, ft ? ft.xs[j] : p.x, ft ? ft.ys[j] : p.y, k, ticks, p.owner, cfg.fragShards, cfg.fragShardSpeed, cfg.fragShardLife);
+      }
+    }
+    for (const m of world.mines) {
+      if (Math.hypot(m.x - me.x, m.y - me.y) > cfg.mineShardSpeed * cfg.mineShardLife + 120) continue;
+      const reach = cfg.tankRadius + cfg.mineRadius;
+      const on = m.trig >= 0 || world.tanks.some((t) => t.alive && t.id !== this.id && Math.hypot(t.x - m.x, t.y - m.y) < reach + 25);
+      if (!on || world.time - m.t0 < cfg.mineArm - 0.3) continue;
+      const left = m.trig >= 0 ? Math.max(1, Math.ceil((cfg.mineMaxHold - (world.time - m.trig)) / dt)) : 30;
+      for (const k of [6, left]) if (k < ticks) burst(world, tracks, m.x, m.y, k, ticks, m.owner, cfg.mineShards, cfg.mineShardSpeed, cfg.mineShardLife);
+    }
   }
 
   homingOk(world, me, opp, spec, ctx, x, y, a) {

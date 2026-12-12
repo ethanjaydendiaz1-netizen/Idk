@@ -72,8 +72,10 @@ export class Planner {
       // Ramming range: keep clear of other tanks (where they are heading, not only where they are).
       const D = this.P.ramDist, kk = Math.min(k, 20) * this.cfg.dt, touch = 2 * R + 2;
       for (let i = 0; i < rm.length; i++) {
-        const t = rm[i], d = Math.hypot(x - (t.x + t.vx * kk), y - (t.y + t.vy * kk));
-        if (d < D) c += this.P.wRam * (1 - d / D) * (1 - d / D) + (d < touch ? 4 * this.P.wRam : 0);
+        const t = rm[i], dx = x - (t.x + t.vx * kk), dy = y - (t.y + t.vy * kk), d2 = dx * dx + dy * dy;
+        if (d2 >= D * D) continue;
+        const d = Math.sqrt(d2), u = 1 - d / D;
+        c += this.P.wRam * u * u + (d < touch ? 4 * this.P.wRam : 0);
       }
     }
     const hz = this.hazards;

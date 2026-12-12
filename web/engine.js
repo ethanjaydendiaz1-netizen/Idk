@@ -27,7 +27,13 @@ export const MODS = {
   longlife: { bulletLife: 15 },
   big: { bulletRadius: 4.5 },
   rain: { powerups: true, powerupFirstSpawn: [0.5, 1], powerupInterval: [1.5, 3], powerupMaxOnMap: 5 },
+  blitz: { fireCooldown: 0.02, maxBullets: 25 },
+  bouncy: { bulletLife: 12, bulletSpeed: 220 },
+  railgun: { bulletSpeed: 340, maxBullets: 5, bulletRadius: 2 },
+  glacier: { tankSpeed: 60, tankReverseSpeed: 45, tankTurnRate: 2.6 },
 };
+// Modifiers that are safe to swap in the middle of a round (power-up rain needs a fresh spawn timer).
+const SHIFTABLE = ['frenzy', 'fast', 'momentum', 'turbo', 'tiny', 'slowmo', 'swarm', 'longlife', 'big', 'blitz', 'bouncy', 'railgun', 'glacier'];
 const SIZES = { 2: [8, 6], 3: [9, 6], 4: [10, 7], 5: [11, 7], 6: [12, 8], 7: [13, 8], 8: [14, 9] };
 export const MAX_WATCH = 8;
 export const MAX_TANKS = 8;
@@ -52,7 +58,7 @@ function maxSkill(params) {
   }
   return out;
 }
-export const MOD_NAMES = { frenzy: 'Bullet frenzy', fast: 'Very fast shells', momentum: 'Momentum', turbo: 'Turbo tanks', longlife: 'Long-life shells', big: 'Big shells', rain: 'Power-up rain', tiny: 'Tiny shells', slowmo: 'Heavy shells', swarm: 'Swarm' };
+export const MOD_NAMES = { frenzy: 'Bullet frenzy', fast: 'Very fast shells', momentum: 'Momentum', turbo: 'Turbo tanks', longlife: 'Long-life shells', big: 'Big shells', rain: 'Power-up rain', tiny: 'Tiny shells', slowmo: 'Heavy shells', swarm: 'Swarm', blitz: 'Blitz', bouncy: 'Bouncy shells', railgun: 'Railgun', glacier: 'Glacier' };
 export const CUSTOM_KEYS = ['bulletSpeed', 'maxBullets', 'fireCooldown', 'bulletLife', 'tankSpeed', 'tankTurnRate'];
 const KIND = { bullet: 0, double: 0, pellet: 1, missile: 2, gatling: 3, frag: 4, shard: 5, rc: 6 };
 const BANNER_TICKS = 150;
@@ -65,7 +71,7 @@ export const DEVICES = {
 export function autoDevice(cores) { return cores <= 2 ? 'low' : cores <= 4 ? 'mid' : 'high'; }
 const CHAOS_FIRE = {
   chaosFire: true, fireThr: [0.03, 0.06, 0.12], doubleThr: 0.07, gatlingThr: 0.05, shotgunThr: 0.2, fragThr: 0.2, minAimScore: 0.03,
-  maxOwnNear: 99, maxClutter: 9, wClutter: 0, wPress: 0.12, pressMin: 0.08,
+  maxOwnNear: 4, maxClutter: 9, wClutter: 0, wPress: 0.12, pressMin: 0.08,
 };
 const LIGHT = { longTicks: 120, longBeam: 8, deepBeam: 30, horizon: 45, tail: 24, escapeTop: 4, k1: [3, 10, 22, 36], k1Calm: [4, 16], hypTicks: 120, aimEvery: 5, emergencySamples: 120, beam: 4, k2: [8, 20] };
 
@@ -115,10 +121,10 @@ export class Match {
 
   newRound() {
     this.round++;
-    if (this.roulette && this.round > 1) {
+    if (this.roulette) {
       const rng = hashSeed(this.seed, this.round, 77);
       const keys = Object.keys(MODS), pick = [];
-      const count = 1 + (rng % 3 === 0 ? 1 : 0) + (rng % 7 === 0 ? 1 : 0);
+      const count = 2 + (rng % 2);
       for (let j = 0; pick.length < count && j < 20; j++) {
         const k = keys[hashSeed(rng, j) % keys.length];
         if (!pick.includes(k)) pick.push(k);
@@ -130,7 +136,7 @@ export class Match {
     }
     const [cols, rows] = SIZES[this.n];
     this.roundSeed = hashSeed(this.seed, this.round);
-    this.quietT = 0; this.otPhase = 0; this.cfgVersion = (this.cfgVersion || 0) + 1;
+    this.quietT = 0; this.otPhase = 0; this.nextShift = this.roulette ? 20 + (hashSeed(this.seed, this.round, 91) % 11) : Infinity; this.cfgVersion = (this.cfgVersion || 0) + 1;
     const styles = MAP_STYLES;
     this.mapStyle = this.map === 'random' ? styles[hashSeed(this.seed, this.round, 5) % styles.length] : this.map === 'cycle' ? styles[(this.round - 1) % styles.length] : this.map;
     const cfg = this.mapStyle === 'classic' ? this.cfg : makeConfig({ ...this.cfg, mapStyle: this.mapStyle });
@@ -202,6 +208,7 @@ export class Match {
     this.events(w);
     this.weaveStep(w);
     this.overtime(w);
+    this.chaosShift(w);
     this.hillStep(w);
     this.zoneStep(w);
     this.livesStep(w);
@@ -284,6 +291,24 @@ export class Match {
     if (this.ema <= hi) this.over = 0;
     if (this.ema >= lo) this.under = 0;
     if (q !== (this.quality || 0)) { this.quality = q; for (const b of this.bots) if (b && b.setQuality) b.setQuality(q); this.note(q ? 'Busy arena: AIs think lighter to stay smooth' : 'AIs back to full thinking', -1); }
+  }
+
+  // Roulette only: every 20-30 s one active modifier is swapped for another, live, mid-round.
+  chaosShift(w) {
+    if (w.time < this.nextShift || this.otPhase) return;
+    const rng = hashSeed(this.seed, this.round, Math.floor(w.time));
+    this.nextShift = w.time + 20 + (rng % 11);
+    const cur = this.activeMods || [], pool = SHIFTABLE.filter((k) => !cur.includes(k));
+    if (!pool.length) return;
+    const out = cur.length ? cur[rng % cur.length] : null, inn = pool[hashSeed(rng, 3) % pool.length];
+    if (out === 'rain') return;
+    this.activeMods = [...cur.filter((k) => k !== out), inn];
+    this.cfg = this.buildCfg([...new Set([...this.userMods, ...this.activeMods])]);
+    w.cfg = this.cfg;
+    this.cfgVersion = (this.cfgVersion || 0) + 1;
+    const sub = (out ? MOD_NAMES[out] + ' out, ' : '') + MOD_NAMES[inn] + ' in';
+    this.note('Chaos shift: ' + sub, -1);
+    this.fx.push({ type: 'call', text: 'CHAOS SHIFT', sub, who: -1 });
   }
 
   overtime(w) {

@@ -373,3 +373,11 @@ Point-blank deaths came from fire around other tanks: shells are thickest next t
 - Head-to-head checks (4 vs 4, 8 matches each): every level beats the one below. Insane vs Untouchable: 14/26 vs 28/19 kills/deaths.
 - Ramming buffer in the planner. Other tanks are kept 60 px away, using their predicted position, every tick. Close passes fell from 2.0% to 0.1% of the time.
 - Fire threshold ×0.85 outside chaos modes. Against the original code: 29/23 vs 24/31 kills/deaths, 49 vs 60 shots per kill.
+
+## Round 25: stand-still reasons, shrapnel awareness, more chaos
+
+- Stand-still knowledge. When a bot stops, it tags the reason: dodging a shell passing nearby, waiting for a gap, storm hold, lined-up shot or ambush. Useful stops may last 1.5–6× longer. A stop with no reason gets a reposition after 0.25 s. Audit: pointless still time 0–6% for most personalities (Ambusher's wait is its personality).
+- Frag and mine bursts are predicted as threats. Mines are dropped only while driving forward, never pushed into walls. Detonation is checked with a simulated burst. A bot inside a mine's zone never moves closer.
+- Chaos roulette: 2–3 modifiers every round, starting in round 1. Every 20–30 s one modifier swaps live (CHAOS SHIFT callout). New modifiers: Blitz, Bouncy shells, Railgun, Glacier. Bots read the live config every tick.
+- Chaos own-shell cap: at most 4 own shells nearby (2 when tanks are slow). Frenzy own-shell deaths: 11 of 27 → 6 of 24 and 3 of 18 (two seeds), kills held. Glacier: 6 of 12 → 3 of 11 and 2 of 12.
+- Ram cost uses squared distance first (planner hot path). 8 Insane bots in frenzy: about 6.7 ms per tick in Node.

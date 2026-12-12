@@ -72,8 +72,10 @@ export class Planner {
       // Ramming range: keep clear of other tanks (where they are heading, not only where they are).
       const D = this.P.ramDist, kk = Math.min(k, 20) * this.cfg.dt, touch = 2 * R + 2;
       for (let i = 0; i < rm.length; i++) {
-        const t = rm[i], d = Math.hypot(x - (t.x + t.vx * kk), y - (t.y + t.vy * kk));
-        if (d < D) c += this.P.wRam * (1 - d / D) * (1 - d / D) + (d < touch ? 4 * this.P.wRam : 0);
+        const t = rm[i], dx = x - (t.x + t.vx * kk), dy = y - (t.y + t.vy * kk), d2 = dx * dx + dy * dy;
+        if (d2 >= D * D) continue;
+        const d = Math.sqrt(d2), u = 1 - d / D;
+        c += this.P.wRam * u * u + (d < touch ? 4 * this.P.wRam : 0);
       }
     }
     const hz = this.hazards;
@@ -104,7 +106,8 @@ export class Planner {
     this.walls = walls;
     if (!this.squeezing) { if (!this.expCache) this.expCache = new Map(); else this.expCache.clear(); }
     this.rams = this.P.ramDist && ctx.rams ? ctx.rams.map((t) => ({ x: t.x, y: t.y, vx: t.vx || 0, vy: t.vy || 0 })) : null;
-    this.hazards = ctx.hazards ? ctx.hazards.filter((h) => (me.x - h.x) ** 2 + (me.y - h.y) ** 2 >= h.r * h.r) : null;
+    // Inside a mine's zone already: never get closer to it (rather than ignoring it).
+    this.hazards = ctx.hazards ? ctx.hazards.map((h) => { const d = Math.hypot(me.x - h.x, me.y - h.y); return d >= h.r ? h : { x: h.x, y: h.y, r: d - 1 }; }).filter((h) => h.r > 2) : null;
     this.cull(me, tracks);
     const pick = this.pick = ctx.goal && ctx.goal.pickup;
     if (!this.pg) this.pg = new Float64Array(CONTROLS.length);
