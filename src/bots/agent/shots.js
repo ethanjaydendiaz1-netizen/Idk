@@ -1,5 +1,5 @@
 import { traceProjectile } from '../common.js';
-import { segPointDist2 } from '../../sim/geometry.js';
+import { segPointDist2, segmentClear } from '../../sim/geometry.js';
 
 export function weaponSpec(cfg, weapon) {
   const type = weapon ? weapon.type : 'bullet';
@@ -51,7 +51,9 @@ export function evaluateRay(ctx, x, y, angle, spec) {
         risk += 1;
       } else if (k > 6 && d2 < clutR2) near++;
     }
-    if (top && (bx - top.xs[k]) ** 2 + (by - top.ys[k]) ** 2 < pressR2) press++;
+    // Pressure only counts when the shell can actually reach the target: no wall in between
+    // (a shell on the far side of a wall threatens nobody). Checked every other tick.
+    if (top && !(k & 1) && (bx - top.xs[k]) ** 2 + (by - top.ys[k]) ** 2 < pressR2 && (!ctx.pressLos || segmentClear(bx, by, top.xs[k], top.ys[k], walls, 0))) press += 2;
     for (let h = 0; h < nH; h++) {
       if (hitAt[h] >= 0) continue;
       const H = hyps[h];

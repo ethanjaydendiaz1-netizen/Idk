@@ -388,3 +388,10 @@ Point-blank deaths came from fire around other tanks: shells are thickest next t
 - Doom boost: while every plan collides, the planner runs one extra escape search with a 6× wider beam, finer steps and 6× more random samples (Hard 3×, Rookie and Normal off). Normal path choice is untouched, so personalities and Flexer's storm diving do not change.
 - A/B (half the seats on, sides swapped, 32 matches): deaths 126 vs 128, kills 128 vs 88, own-shell deaths 13 vs 25. Average tick time unchanged; slowest 0.1% of ticks about 3–8 ms slower.
 - Rejected: "ghost shots" (soft cost on enemy barrel lines). Deaths unchanged, kills fell sharply (Flexer 51 → 20).
+
+## Round 27: no more pressure shots into walls, lower cooldown
+
+- Shot audit (every bot shell traced 3 s with bounces): in plain matches 7% of shells never pass within 45 px of an enemy. In frenzy it was 51%, almost all "pressure shots". 8% of all frenzy shells were fired at a tank behind a wall and never got near anyone.
+- Cause: pressure counted every tick a shell spent within 110 px of the target, ignoring walls. Now pressure counts only when no wall lies between shell and target, and chaos modes use a 70 px pressure radius.
+- Frenzy waste 51% → 28–31%; wall shots 8% → 3–4%. A/B against the old rule (24 frenzy matches): kills 80 vs 70, deaths 92 vs 96.
+- Cooldown between shots 0.03 s → 0.01 s (every tick); frenzy and swarm 0.05 → 0.03 s; Blitz 30 shells. Plain: kills/min 4.17 → 4.36, own-shell deaths unchanged.

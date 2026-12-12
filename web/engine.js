@@ -14,20 +14,20 @@ export const DIFFICULTY = {
   untouchable: { label: 'Untouchable', delay: 0, p: {}, untouchable: true },
 };
 
-export const GAME = { bulletSpeed: 175, maxBullets: 14, fireCooldown: 0.03, bulletLife: 7 };
+export const GAME = { bulletSpeed: 175, maxBullets: 14, fireCooldown: 0.01, bulletLife: 7 };
 
 export const MODS = {
-  frenzy: { maxBullets: 40, fireCooldown: 0.05 },
+  frenzy: { maxBullets: 40, fireCooldown: 0.03 },
   fast: { bulletSpeed: 260 },
   momentum: { tankAccel: 170, tankBrake: 340 },
   turbo: { tankSpeed: 125, tankReverseSpeed: 95, tankTurnRate: 5.4 },
   tiny: { bulletRadius: 1.5 },
   slowmo: { bulletSpeed: 110, bulletRadius: 3.5, maxBullets: 14 },
-  swarm: { maxBullets: 50, bulletLife: 3, bulletRadius: 2, fireCooldown: 0.05 },
+  swarm: { maxBullets: 50, bulletLife: 3, bulletRadius: 2, fireCooldown: 0.03 },
   longlife: { bulletLife: 15 },
   big: { bulletRadius: 4.5 },
   rain: { powerups: true, powerupFirstSpawn: [0.5, 1], powerupInterval: [1.5, 3], powerupMaxOnMap: 5 },
-  blitz: { fireCooldown: 0.02, maxBullets: 25 },
+  blitz: { fireCooldown: 0.01, maxBullets: 30 },
   bouncy: { bulletLife: 12, bulletSpeed: 220 },
   railgun: { bulletSpeed: 340, maxBullets: 5, bulletRadius: 2 },
   glacier: { tankSpeed: 60, tankReverseSpeed: 45, tankTurnRate: 2.6 },
@@ -71,7 +71,7 @@ export const DEVICES = {
 export function autoDevice(cores) { return cores <= 2 ? 'low' : cores <= 4 ? 'mid' : 'high'; }
 const CHAOS_FIRE = {
   chaosFire: true, fireThr: [0.03, 0.06, 0.12], doubleThr: 0.07, gatlingThr: 0.05, shotgunThr: 0.2, fragThr: 0.2, minAimScore: 0.03,
-  maxOwnNear: 4, maxClutter: 9, wClutter: 0, wPress: 0.12, pressMin: 0.08,
+  maxOwnNear: 4, maxClutter: 9, wClutter: 0, wPress: 0.12, pressMin: 0.08, pressR: 70,
 };
 const LIGHT = { longTicks: 120, longBeam: 8, deepBeam: 30, horizon: 45, tail: 24, escapeTop: 4, k1: [3, 10, 22, 36], k1Calm: [4, 16], hypTicks: 120, aimEvery: 5, emergencySamples: 120, beam: 4, k2: [8, 20] };
 

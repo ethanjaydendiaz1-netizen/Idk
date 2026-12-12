@@ -285,7 +285,7 @@ export class Agent {
     }
     const selfPath = this.planner.path || { xs: [me.x], ys: [me.y], n: 0 };
     const covered = hyps ? this.coverage(world, hyps) : null;
-    const shotCtx = { walls: world.walls, cfg, hyps: hyps || [], hypTicks: P.hypTicks, self: selfPath, maxT: P.aimMaxT, covered, bounds: { w: world.maze.width, h: world.maze.height }, side: P.sideTargets ? this.sideTargets(world, me, opp) : null };
+    const shotCtx = { walls: world.walls, cfg, hyps: hyps || [], hypTicks: P.hypTicks, self: selfPath, maxT: P.aimMaxT, covered, bounds: { w: world.maze.width, h: world.maze.height }, pressR: P.pressR, pressLos: P.pressLos !== false, side: P.sideTargets ? this.sideTargets(world, me, opp) : null };
     if (opp && spec.type !== 'shield' && ((world.tick + 2 * this.id) % (this.duel ? 1 : P.aimEvery) === 0 || !this.aim)) { this.aim = this.searchAim(world, me, opp, spec, shotCtx); if (P.aimNoise) this.err = (this.rng.next() + this.rng.next() - 1) * P.aimNoise; }
 
     let aimHeading = null, wAim = 0;
