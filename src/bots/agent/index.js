@@ -23,7 +23,7 @@ export const DEFAULT_PARAMS = Object.freeze({
   fireThr: [0.22, 0.32, 0.5], doubleThr: 0.25, shotgunThr: 0.5,
   shieldTrigger: 15, homingMaxCells: 2, wLaserDanger: 250,
   gatlingThr: 0.2, fragThr: 0.35, fragBlast: 75, deathrayThr: 0.55,
-  rcMaxCells: 6, sideTargets: 0, ramDist: 60, wRam: 400, doomBoost: 6, fireBase: 0.85, mineSpacing: 2, wBlastDanger: 400, blastPredict: true,
+  rcMaxCells: 6, sideTargets: 0, ramDist: 60, wRam: 400, doomBoost: 6, trapFire: false, sureShot: 0, trapAim: 0, fireBase: 0.85, mineSpacing: 2, wBlastDanger: 400, blastPredict: true,
   reactTicks: 0, maxTracks: 64, calmSkip: true, squeeze: true, deepBeam: 40, deepSeg: 5, longTicks: 150, longBeam: 10, longSeg: 10,
   wSpace: 60, spaceDist: 115, zoneMargin: 30, wZone: 4,
   gapTiming: true, gapCount: 6, gapEvery: 6, wSched: 2.5, replanEvery: 2, clearTicks: 15, wBump: 40, weaponPatience: 4, maxIdle: 30, idleQuick: 15,
@@ -47,7 +47,7 @@ export const STYLES = {
   sniper: {
     standoff: 260, minStandoff: 200, tooCloseCost: 2, attackBias: 0.3, retreatBias: 0.2,
     wExposureAttack: 30, fireThr: [0.5, 0.6, 0.72], minAimScore: 0.25, aimMaxT: 4.5, hypTicks: 240, wAim: 90, pressureDelay: 14,
-    aimEvery: 1, keepAim: true, anticipate: 30,
+    aimEvery: 1, keepAim: true, anticipate: 30, trapAim: 3, trapFire: true,
   },
   trapper: {
     trapBias: 1.2, trapMaxPocket: 7, attackBias: 0.2, standoff: 120, minStandoff: 80,
@@ -73,7 +73,7 @@ export const STYLES = {
   },
   vulture: {
     target: 'weak', attackBias: 0.2, ambushBias: 0.3, standoff: 170, wExposureAttack: 30,
-    fireThr: [0.28, 0.38, 0.52], pressureDelay: 12, strike: true,
+    fireThr: [0.28, 0.38, 0.52], pressureDelay: 12, strike: true, revenge: 3.5, revengeThr: 0.55,
   },
   flexer: {
     wHeat: -75, comfort: 3, wClear: 0.1, safety: 0.5, stormHold: false, wMove: 0.02, wOpen: 5, wSpace: 30, spaceDist: 70,
@@ -168,6 +168,14 @@ export class Agent {
     const cfg = world.cfg, P = this.P, dt = cfg.dt;
     if (me.rcId >= 0) return this.steerRc(world, me);
 
+    if (P.revenge && this.allTracks) {
+      // Caught: an enemy shell is about to pass close by. Remember who fired it.
+      const R = cfg.tankRadius + 26;
+      for (const t of this.allTracks) {
+        if (t.owner < 0 || t.owner === this.id || !world.tanks[t.owner] || !world.tanks[t.owner].alive) continue;
+        for (let k = Math.max(1, t.lethalFrom); k <= Math.min(t.end, 24); k += 3) if ((t.xs[k] - me.x) ** 2 + (t.ys[k] - me.y) ** 2 < R * R) { this.caughtBy = t.owner; this.caughtT = world.time; break; }
+      }
+    }
     const opp = this.pickOpponent(world, me);
     if (opp) this.lastSeen = { x: opp.x, y: opp.y, t: world.time };
     else {
@@ -204,7 +212,7 @@ export class Agent {
       for (const t of tracks) { let m = Infinity; for (let k = Math.max(0, t.lethalFrom); k <= t.end; k += 3) m = Math.min(m, Math.hypot(t.xs[k] - me.x, t.ys[k] - me.y)); md.set(t, m); }
       tracks = tracks.sort((a, b) => md.get(a) - md.get(b)).slice(0, P.maxTracks);
     }
-    this.lastTracks = tracks;
+    this.lastTracks = tracks; this.allTracks = all;
 
     const duel = world.tanks.length === 2;
     if (world.events.some((e) => e.type === 'kill' || (duel && e.type === 'fire')) || world.tick === 0) this.tactics.noteAction(world.time);
@@ -570,6 +578,47 @@ export class Agent {
     return null;
   }
 
+  // Can the target dodge a shell fired from (x, y) at angle ang? Tries constant controls and one switch,
+  // against the new shell and the shells already flying near it (its own excluded).
+  canEscape(world, opp, x, y, ang, spec) { return this.escapes(world, opp, x, y, ang, spec, 1) > 0; }
+
+  // How many of the target's 81 control sequences get away (counting stops at `stopAt`).
+  escapes(world, opp, x, y, ang, spec, stopAt = 81) {
+    const cfg = world.cfg, dt = cfg.dt, K = this.P.escapeK || 60, R = cfg.tankRadius;
+    const segs = traceProjectile(world.walls, x, y, ang, spec.speed, spec.r, Math.min(spec.life, K * dt + 0.1), cfg);
+    const sx = this.escX || (this.escX = new Float32Array(121)), sy = this.escY || (this.escY = new Float32Array(121));
+    let si = 0, last = 0;
+    for (let k = 1; k <= K; k++) {
+      const t = k * dt;
+      while (si < segs.length - 1 && segs[si][5] < t) si++;
+      const sg = segs[si];
+      if (!sg || t > sg[5] + 1e-9) break;
+      const u = sg[5] > sg[4] ? (t - sg[4]) / (sg[5] - sg[4]) : 1;
+      sx[k] = sg[0] + (sg[2] - sg[0]) * u; sy[k] = sg[1] + (sg[3] - sg[1]) * u; last = k;
+    }
+    const hit2 = (R + spec.r) ** 2, box = 170;
+    const others = (this.allTracks || []).filter((t) => t.owner !== opp.id && t.end > 0 && Math.abs(t.xs[Math.min(t.end, 20)] - opp.x) < box && Math.abs(t.ys[Math.min(t.end, 20)] - opp.y) < box);
+    const walls = world.walls.filter((w) => w.x1 > opp.x - box && w.x0 < opp.x + box && w.y1 > opp.y - box && w.y0 < opp.y + box);
+    const pl = this.planner, n = CONTROLS.length, SW = 12;
+    let found = 0;
+    for (let c1 = 0; c1 < n; c1++) for (let c2 = -1; c2 < n; c2++) {
+      if (c2 === c1) continue;
+      const s = { x: opp.x, y: opp.y, a: opp.a, v: opp.sp || 0 };
+      let ok = true;
+      for (let k = 1; k <= K && ok; k++) {
+        pl.step(s, CONTROLS[c2 < 0 || k <= SW ? c1 : c2], walls);
+        if (k <= last && (s.x - sx[k]) ** 2 + (s.y - sy[k]) ** 2 < hit2) ok = false;
+        for (let i = 0; i < others.length && ok; i++) {
+          const t = others[i];
+          if (k < t.lethalFrom || k > t.end) continue;
+          if ((s.x - t.xs[k]) ** 2 + (s.y - t.ys[k]) ** 2 < (R + t.r) ** 2) ok = false;
+        }
+      }
+      if (ok && ++found >= stopAt) return found;
+    }
+    return found;
+  }
+
   pocketCost(world) {
     const info = MazeInfo.of(world.maze), m = world.maze, w = this.P.wPocket;
     if (this.tactics.mode === 'powerup' || this.tactics.mode === 'hill' || !w) return null;
@@ -578,6 +627,10 @@ export class Agent {
   }
 
   pickOpponent(world, me) {
+    if (this.P.revenge && this.caughtBy !== undefined && world.time - this.caughtT < this.P.revenge) {
+      const t = world.tanks[this.caughtBy];
+      if (t && t.alive) return t;
+    }
     const m = world.maze, D = m.cellDist(), mc = m.cellOf(me.x, me.y);
     let best = null, bd = Infinity;
     for (const t of world.tanks) {
@@ -622,6 +675,10 @@ export class Agent {
     const top = [...done.values()].sort((a, b) => b.score - a.score).slice(0, 3);
     for (const t of top) for (let d = 1 - coarse; d < coarse; d++) evalN(t.n + d);
     ctx.extraDelay = 0;
+    if (P.trapAim && (spec.type === 'bullet' || spec.type === 'double') && opp.shieldT <= 0) {
+      const cand = [...done.values()].filter((v) => v.p >= 0.25 && Math.abs(v.n) <= 12).sort((a, b) => b.score - a.score).slice(0, P.trapAim);
+      for (const v of cand) { const e = this.escapes(world, opp, me.x, me.y, v.ang, spec, 20); v.esc = e; v.score += 0.6 * (1 - e / 20); }
+    }
     const spread = this.spreadOn(world) ? (this.shotLog || []).filter((q) => world.time - q.t < 0.7) : null;
     let best = null, be = -Infinity;
     for (const v of done.values()) {
@@ -683,7 +740,16 @@ export class Agent {
     const ownCap = cfg.tankSpeed < 70 ? Math.min(P.maxOwnNear, 2) : P.maxOwnNear;
     if (ownNear >= ownCap && r.p < 0.6) return false;
     if ((r.clutter || 0) > P.maxClutter && r.p < 0.5) return false;
-    if (spec.type === 'bullet' && r.p < (P.fireThr[2]) && this.pressureShot(world, me, opp, r, ammo, ownNear)) return true;
+    this.shotEval = { p: r.p, t: r.tHit, press: false };
+    // Escape check: bots dodge almost every shell they see, so the shots that kill are the ones the
+    // target cannot get away from (this shell plus everything already flying).
+    if ((spec.type === 'bullet' || spec.type === 'double') && (P.trapFire || P.sureShot) && r.p >= 0.25 && opp.shieldT <= 0) {
+      const esc = this.escapes(world, opp, x, y, a + (this.err || 0), spec, P.sureShot ? P.sureShot + 1 : 1);
+      this.shotEval.trap = esc === 0; this.shotEval.esc = esc;
+      if (esc === 0) return true;
+      if (P.sureShot) return esc <= P.sureShot;
+    } else if (P.sureShot && spec.type === 'bullet') return false;
+    if (spec.type === 'bullet' && r.p < (P.fireThr[2]) && this.pressureShot(world, me, opp, r, ammo, ownNear)) { this.shotEval.press = true; return true; }
     if (opp.shieldT > r.tHit) return false;
     let thr;
     if (spec.type === 'laser') return r.p >= (urgency < 1 ? 0.55 : 0.75) && this.safeWhileFrozen(world, x, y, Math.ceil((cfg.laserFreeze + (cfg.laserCharge || 0)) / cfg.dt) + 12);
@@ -698,6 +764,7 @@ export class Agent {
     thr *= 1 - 0.35 * this.tactics.pressure;
     if (Math.hypot(opp.x - me.x, opp.y - me.y) < 220 && segmentClear(me.x, me.y, opp.x, opp.y, world.walls, 2)) thr *= 0.8;
     if (P.strike) thr *= this.strikeWindow(world, me, opp) ? 0.6 : 1.25;
+    if (P.revenge && opp.id === this.caughtBy && world.time - this.caughtT < P.revenge) thr *= P.revengeThr || 0.6;
     if (spec.type !== 'bullet') thr *= urgency;
     thr = Math.min(0.95, thr * (P.fireMul || 1) * (P.chaosFire ? 1 : P.fireBase ?? 1));
     return scoreShot(r) >= thr * 0.5 && r.p >= thr;
@@ -724,7 +791,7 @@ export class Agent {
 
   pressureShot(world, me, opp, r, ammo, ownNear) {
     const P = this.P;
-    if (r.veto) return false;
+    if (r.veto || P.noPress) return false;
     if (P.chaosFire) return (r.press || 0) >= P.pressMin && (r.risk || 0) === 0 && ammo >= 2;
     if (!P.pressShots || ownNear > 0) return false;
     if (this.tactics.pressure < 0.5 && world.tanks.filter((t) => t.alive).length <= 2) return false;

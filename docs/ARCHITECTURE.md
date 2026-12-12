@@ -395,3 +395,12 @@ Point-blank deaths came from fire around other tanks: shells are thickest next t
 - Cause: pressure counted every tick a shell spent within 110 px of the target, ignoring walls. Now pressure counts only when no wall lies between shell and target, and chaos modes use a 70 px pressure radius.
 - Frenzy waste 51% → 28–31%; wall shots 8% → 3–4%. A/B against the old rule (24 frenzy matches): kills 80 vs 70, deaths 92 vs 96.
 - Cooldown between shots 0.03 s → 0.01 s (every tick); frenzy and swarm 0.05 → 0.03 s; Blitz 30 shells. Plain: kills/min 4.17 → 4.36, own-shell deaths unchanged.
+
+## Round 28: personality highlights, Vulture strikes back, Sniper aim
+
+- Shot calibration: bots predicted 95–99% hit chance on their aimed shots, but only 2–4% killed. Targets see the shell and dodge. Dodging of visible shells is close to perfect; deaths come from traps (see Round 26).
+- Escape check: simulates the target's 81 control sequences against the new shell and the shells already flying. Shots with no escape hit 21% vs 1%. Used by Sniper only: its aim search favours angles that leave the fewest escapes and it fires at once on a trap. A/B vs old Sniper: 21/30 vs 16/28 kills/deaths. For everyone it did not help (32 matches: 113/138 vs 125/129), so it is off for other styles. A stricter Sniper that only fired near-traps was very accurate (5–13 shots per kill) but got fewer kills and died more; rejected.
+- Sniper keeps its own fire discipline in chaos modes (no spray, no pressure shots): frenzy shots per kill 266 → about 50.
+- Vulture strikes back: when an enemy shell is about to pass close by, it remembers who fired, targets that tank for 3.5 s and fires more readily at it.
+- Personality highlights: sniper long shot / bank shot, vulture strikes back, trapper trap sprung / cornered, ambusher ambush (killing shell fired while still), ghost from the shadows, hunter hunted the leader, collector power play, trickster trick shot, defense holds the line, attack point blank, balanced one shot one kill, flexer kill in the storm. Every personality now gets highlights in test matches.
+- A/A test (identical sides) shows kill totals can differ by up to 15 in one 8-match run, so single A/B runs are noisy; conclusions above use 16–32 matches.

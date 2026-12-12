@@ -5,6 +5,7 @@ import { hashSeed, Rng } from './src/sim/rng.js';
 import { segmentClear, advanceBouncing } from './src/sim/geometry.js';
 import { MAP_STYLES } from './src/sim/maze.js';
 import { Agent, STYLES } from './src/bots/agent/index.js';
+import { MazeInfo } from './src/bots/agent/mazeinfo.js';
 
 export const DIFFICULTY = {
   rookie: { label: 'Rookie', delay: 26, p: { aimNoise: 0.13, fireMul: 1.35, foresee: 90, longTicks: 90, pressureDelay: 10, doomBoost: 0 }, light: true },
@@ -73,6 +74,8 @@ const CHAOS_FIRE = {
   chaosFire: true, fireThr: [0.03, 0.06, 0.12], doubleThr: 0.07, gatlingThr: 0.05, shotgunThr: 0.2, fragThr: 0.2, minAimScore: 0.03,
   maxOwnNear: 4, maxClutter: 9, wClutter: 0, wPress: 0.12, pressMin: 0.08, pressR: 70,
 };
+// Sniper keeps its own fire discipline in chaos modes: no spray, no pressure shots.
+const CHAOS_PRECISE = { chaosFire: true, maxOwnNear: 4, maxClutter: 9, wClutter: 0, noPress: true };
 const LIGHT = { longTicks: 120, longBeam: 8, deepBeam: 30, horizon: 45, tail: 24, escapeTop: 4, k1: [3, 10, 22, 36], k1Calm: [4, 16], hypTicks: 120, aimEvery: 5, emergencySamples: 120, beam: 4, k2: [8, 20] };
 
 export class Match {
@@ -147,7 +150,7 @@ export class Match {
     if (this.mode === 'lives') this.world.lives = this.lives; this.respawnAt = new Array(this.n).fill(-1);
     if (this.mode === 'zone') { const m = this.world.maze; this.world.zone = { x: m.width / 2, y: m.height / 2, r: Math.hypot(m.width, m.height) / 2 + 20, r0: Math.hypot(m.width, m.height) / 2 + 20 }; this.outside = new Array(this.n).fill(0); }
     this.endBase = null; this.weave = Array.from({ length: this.n }, () => new Map()); this.lastNearT = new Array(this.n).fill(-9); this.clutch = new Array(this.n).fill(0); this.dodgeT = Array.from({ length: this.n }, () => []); this.lastHl = new Array(this.n).fill(-99); this.lastAnyHl = -99;
-    this.streak = new Array(this.n).fill(0); this.lastKillT = new Array(this.n).fill(-9); this.roundKills = new Array(this.n).fill(0);
+    this.streak = new Array(this.n).fill(0); this.shotT = Array.from({ length: this.n }, () => []); this.shotStill = []; this.lastKillT = new Array(this.n).fill(-9); this.roundKills = new Array(this.n).fill(0);
     this.meta = new Array(this.n).fill(null);
     this.lastHoldNote = new Array(this.n).fill(0);
     this.botSpecs = [];
@@ -159,7 +162,7 @@ export class Match {
       const diff = (this.seatDiff && DIFFICULTY[this.seatDiff[i]]) || this.diff, top = this.seatDiff ? !!diff.untouchable : this.untouchable;
       let params = { reactTicks: diff.delay, ...(this.n >= this.lightAt || diff.light ? LIGHT : {}), ...(STYLES[st] || {}), ...(this.flex ? STYLES.flex : {}), ...diff.p };
       if (top) params = { ...maxSkill(params), fireMul: 0.9 };
-      params = { ...params, ...(this.activeMods.length || this.roulette ? CHAOS_FIRE : {}), ...(this.dev.lighten ? { noLighten: false } : {}) };
+      params = { ...params, ...(this.activeMods.length || this.roulette ? (st === 'sniper' ? CHAOS_PRECISE : CHAOS_FIRE) : {}), ...(this.dev.lighten ? { noLighten: false } : {}) };
       this.bots.push(new Agent(i, params, s));
       this.botSpecs.push({ i, params, seed: s });
     }
@@ -421,8 +424,39 @@ export class Match {
     return base;
   }
 
+  // Personality signature moments: each style has its own kind of highlight, so every personality gets a chance.
+  signature(by, v, e, w) {
+    if (by < this.humans) return null;
+    const st = this.styles[by], k = w.tanks[by], b = this.bots[by];
+    if (!k || !st) return null;
+    const dist = Math.hypot(k.x - e.x, k.y - e.y), bn = e.bounces || 0;
+    const storm = w.projectiles.filter((p) => p.owner !== by && Math.hypot(p.x - k.x, p.y - k.y) < 90).length;
+    const near = w.tanks.filter((t) => t.alive && t.id !== by && Math.hypot(t.x - k.x, t.y - k.y) < 220).length;
+    const shots = this.shotT[by].filter((t) => w.time - t < 3).length;
+    const leaderKills = Math.max(...w.tanks.filter((t) => t.id !== by).map((t) => t.stats.kills));
+    const fireT = w.time - (e.age || 0), rec = (this.shotStill[by] || []).reduce((a, q) => (!a || Math.abs(q.t - fireT) < Math.abs(a.t - fireT) ? q : a), null);
+    const firedStill = rec && Math.abs(rec.t - fireT) < 0.1 && rec.still;
+    const m = w.maze, deadEnd = MazeInfo.of(m).degree[m.cellOf(e.x, e.y)] === 1;
+    switch (st) {
+      case 'sniper': return dist >= 260 ? [`long shot (${Math.round(dist)} px)`, 6] : bn >= 2 && dist >= 170 ? ['bank shot', 5] : null;
+      case 'vulture': return b && b.caughtBy === v && w.time - b.caughtT < 4 ? ['strikes back', 6] : null;
+      case 'trapper': return e.kind === 'mine' || e.kind === 'frag' || e.kind === 'shard' ? ['trap sprung', 6] : deadEnd ? ['cornered', 5] : null;
+      case 'ambusher': return firedStill && dist >= 90 ? ['ambush', 5] : null;
+      case 'ghost': return bn >= 1 && !segmentClear(k.x, k.y, e.x, e.y, w.walls, 1) ? ['from the shadows', 5] : null;
+      case 'hunter': return leaderKills >= 1 && w.tanks[v].stats.kills === leaderKills ? ['hunted the leader', 5] : null;
+      case 'collector': return e.kind && !/bullet/.test(e.kind) ? [`power play (${label(e.kind)})`, 5] : null;
+      case 'trickster': return bn >= 3 ? [`trick shot ×${bn}`, 4 + bn] : null;
+      case 'defense': return near >= 2 || storm >= 2 ? ['holds the line', 5] : null;
+      case 'attack': return dist <= 70 ? ['point blank', 5] : null;
+      case 'balanced': return shots <= 1 && dist >= 150 ? ['one shot, one kill', 5] : null;
+      case 'flexer': return storm >= 4 ? [`kill in the storm (${storm} shells)`, 6] : null;
+    }
+    return null;
+  }
+
   events(w) {
     for (const e of w.events) {
+      if (e.type === 'fire' && e.tank >= 0 && this.shotT[e.tank]) { const a = this.shotT[e.tank], t = w.tanks[e.tank]; a.push(w.time); if (a.length > 12) a.shift(); (this.shotStill[e.tank] ||= []).push({ t: w.time, still: Math.abs(t.sp || 0) < 3 }); if (this.shotStill[e.tank].length > 12) this.shotStill[e.tank].shift(); continue; }
       if (e.type === 'kill') {
         const by = e.killer, v = e.victim;
         this.fx.push({ type: 'kill', x: e.x, y: e.y, killer: by, victim: v, bounces: e.bounces || 0 });
@@ -441,8 +475,10 @@ export class Match {
           const hl = this.streak[by] >= 3 ? call.toLowerCase() : '';
           const ek = this.endBase ? this.roundKills[by] - this.endBase[by] : 0;
           const cl = w.over && !this.teams && ek >= 2 ? 2 : w.over && this.teams && this.clutch[by] >= 2 ? this.clutch[by] : 0;
+          const sig = this.signature(by, v, e, w);
           if (cl) this.highlight(by, `clutch 1v${cl}`, w, false, 6 + cl, 7);
           else if (hl) this.highlight(by, hl, w, false, 4 + this.streak[by]);
+          else if (sig) this.highlight(by, sig[0], w, false, sig[1]);
           else if (w.time - this.lastNearT[by] < 0.8 && this.dodgeT[by].length >= 3) this.highlight(by, 'counterattack', w, false, 5);
         }
       } else if (e.type === 'pickup') this.note(`${this.name(e.tank)} picked up ${label(e.kind)}`, e.tank);

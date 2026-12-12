@@ -396,7 +396,7 @@ export class World {
         if (p.near && p.near.has(hitTank.id)) hitTank.stats.nearMisses--;
         this.kill(hitTank, p.owner, p.kind, bouncesSoFar);
         const ev = this.events[this.events.length - 1];
-        if (ev && ev.type === 'kill') ev.age = Math.round((p.age) * 100) / 100;
+        if (ev && ev.type === 'kill') { ev.age = Math.round((p.age) * 100) / 100; ev.pid = p.id; }
         if (p.kind === 'frag') this.detonateBomb(p);
         continue;
       }
