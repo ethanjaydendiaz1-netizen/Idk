@@ -334,3 +334,12 @@ Death audit (what the planner believed the tick before each death, 8 tanks, Flex
 - Undone from Round 18 (they pulled Flexer away from storms): the large crowd/standoff distance and the early back-out on few escape routes. Kept: own-shell limit in chaos and the wider last-ditch search. Flexer now keeps heading for thicker storms until 12 shells are around (was 6).
 - Mine-laying bug (all bots): a mine is dropped 2 px outside the trigger range; when the bot was reversing or the mine was pushed off a wall it ended up next to the tank, the hazard rule stopped the tank getting closer, it stalled while the mine armed under it and set it off when it left. Mines are now only laid while driving forward at 60%+ speed with the drop spot clear of walls. Frag/mine-only rain test, 24 matches: 0 shrapnel deaths.
 - 2 seed sets × 4 matches: frenzy 4+ shells within 90 px 65%, 8+ 26.5%, deaths 0.97/min; plain 4+ 37.5%, 8+ 4%, deaths 1.72/min.
+
+### Round 20: Flexer in 24+ shell storms
+
+Exhaustive check: storm shell paths recorded with the tank removed, then a beam search over tank controls (5-tick steps, 4000 states, the whole 4 s). That tells which storms can be survived at all. At 24 aimed shells, 30 of 40 storms are survivable (32: 8/20, 40: 5/20). Flexer survived 24–25 of the 40.
+
+Tracing a survivable storm Flexer lost: for about 45 ticks before it was trapped, its long-range check found no way to stay alive past the 1 s plan (high escape cost), and the deep search could not find one either. The long check used 20 candidates every 10 ticks; the deep search kept its lowest-cost candidates, which bunch into one pocket.
+
+- Flexer: long-range search 60 candidates every 6 ticks, deep search 1000 candidates every 4 ticks, beam kept spread out (best per 12 px patch first, `diverseBeam`), with a 60 ms per-decision budget (past it the beam narrows to 40 so it still finishes; `planMs`).
+- 40 storms each, old → new: 16 shells 32 → 33, 24 shells 25 → 28 (30 possible; 30 without a time limit, slowest decision 841 ms), 32 shells 13 → 15. Slowest decision 137 → 133 ms; mean 8 → 12 ms at 24 shells. Hallway storm 20/20.

@@ -79,7 +79,7 @@ export const STYLES = {
   flexer: {
     wHeat: -75, comfort: 3, wClear: 0.1, safety: 0.5, stormHold: false, wMove: 0.02, wOpen: 5, wSpace: 30, spaceDist: 70,
     noLighten: true, horizon: 60, tail: 30, k1: [3, 8, 16, 28, 45], k2: [6, 14, 26], beam: 8, maxTracks: 200, emergencySamples: 500,
-    longTicks: 200, longBeam: 20, deepBeam: 150, escapeTop: 8,
+    longTicks: 200, longBeam: 60, longSeg: 6, deepBeam: 1000, deepSeg: 4, escapeTop: 8, diverseBeam: true, planMs: 60,
     wExposureAttack: 6, attackBias: 0.4, retreatBias: -1, pressureDelay: 4, flexOnlyImpossible: true, flexRetreatHeat: 45,
     stormSeek: true, stormMin: 4, stormSeekBusy: 12, stormSeekDist: 600, heatCap: 6, ownCap: 3,
   },

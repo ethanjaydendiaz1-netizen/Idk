@@ -89,6 +89,7 @@ export class Planner {
 
   plan(ctx) {
     const { me, tracks, walls } = ctx;
+    if (!this.squeezing) this.deadline = this.P.planMs ? performance.now() + this.P.planMs : 0;
     const H = this.H, P = this.P;
     const frozen = ctx.frozenTicks || 0;
     this.nav = ctx.nav;
@@ -315,6 +316,7 @@ export class Planner {
     let depth = kFrom;
     for (let k0 = kFrom; k0 < kTo; k0 += L) {
       const k1 = Math.min(kTo, k0 + L);
+      if (this.deadline && performance.now() > this.deadline) W = Math.min(W, 40);
       const next = new Map();
       for (const n of nodes) {
         for (let i = 0; i < CONTROLS.length; i++) {
@@ -337,7 +339,16 @@ export class Planner {
       }
       if (!next.size) break;
       nodes = [...next.values()];
-      if (nodes.length > W) { nodes.sort((a, b) => a.c - b.c); nodes.length = W; }
+      if (nodes.length > W) {
+        nodes.sort((a, b) => a.c - b.c);
+        if (this.P.diverseBeam) {
+          // Keep the best path from each 12 px patch first, so the beam does not all crowd into one pocket.
+          const seen = new Set(), keep = [], rest = [];
+          for (const n of nodes) { const b = ((n.x / 12) | 0) * 1000 + ((n.y / 12) | 0); if (!seen.has(b) && keep.length < W) { seen.add(b); keep.push(n); } else rest.push(n); }
+          for (let i = 0; keep.length < W && i < rest.length; i++) keep.push(rest[i]);
+          nodes = keep;
+        } else nodes.length = W;
+      }
       depth = k1;
     }
     return { depth, nodes };
