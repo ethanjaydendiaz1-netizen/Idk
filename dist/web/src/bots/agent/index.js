@@ -2,7 +2,7 @@ import { Rng } from '../../sim/rng.js';
 import { segmentClear, angleWrap } from '../../sim/geometry.js';
 import { IDLE, traceProjectile, turnToward } from '../common.js';
 import { NavGrid } from './navgrid.js';
-import { predictThreats, filterNear } from './threats.js';
+import { predictThreats, filterNear, burst } from './threats.js';
 import { OpponentModel, CONTROLS } from './opponent.js';
 import { weaponSpec, evaluateWeapon, evaluateRay, scoreShot } from './shots.js';
 import { Planner, C_COLL } from './planner.js';
@@ -78,7 +78,7 @@ export const STYLES = {
   flexer: {
     wHeat: -26, comfort: 5, wClear: 0.15, safety: 0.9, stormHold: false, wMove: 0.02, wOpen: 5,
     escapeTop: 8, wExposureAttack: 6, attackBias: 0.4, retreatBias: -1, pressureDelay: 4,
-    noLighten: true, horizon: 60, tail: 30, k1: [3, 8, 16, 28, 45], k2: [6, 14, 26], beam: 8, maxTracks: 120, emergencySamples: 300, longTicks: 200, longBeam: 16, deepBeam: 100,
+    noLighten: true, blastPredict: true, thickDive: 'clean', horizon: 60, tail: 30, k1: [3, 8, 16, 28, 45], k2: [6, 14, 26], beam: 8, maxTracks: 120, emergencySamples: 300, longTicks: 200, longBeam: 16, deepBeam: 100,
   },
   ghost: {
     wExposureAttack: 70, wExposureRetreat: 150, trickBonus: 0.25, wMove: 0.04, comfort: 13, wClear: 0.8,
@@ -197,6 +197,7 @@ export class Agent {
     const localWalls = world.walls.filter((w) => w.x1 > me.x - reach && w.x0 < me.x + reach && w.y1 > me.y - reach && w.y0 < me.y + reach);
     const seen = P.reactTicks > 0 ? world.projectiles.filter((p) => p.owner === this.id || p.age * 60 >= P.reactTicks) : world.projectiles;
     const all = predictThreats(world, this.id, Math.max(P.horizon + P.tail, P.foresee || 0), seen);
+    if (P.blastPredict) this.blastTracks(world, me, all, Math.max(P.horizon + P.tail, P.foresee || 0));
     if (P.wHeat && ((world.tick + 3 * this.id) % P.heatEvery === 0 || !this.heat)) this.heat = this.heatMap(world, me, all);
     let tracks = filterNear(all, me.x, me.y, reach + 40);
     if (tracks.length > P.maxTracks) {
@@ -318,10 +319,10 @@ export class Agent {
       pocket: opp && (oppAmmo > 1 || P.pocketAlways) ? this.pocketCost(world) : null,
       danger: this.weaponDanger(world, opp),
       schedule, wSched: P.wSched,
-      heat: P.wHeat ? this.heat : null, wHeat: (daring ? P.wHeat : P.flexOnlyImpossible ? (this.planner.last && this.planner.last.coll >= 0 ? P.flexRetreatHeat : P.wHeat) : P.wHeat < 0 && storm >= (P.flexRetreat || Infinity) ? P.flexRetreatHeat : P.wHeat < 0 && storm >= (P.flexMax || Infinity) ? P.flexCalm : P.wHeat) * (tracks.length > 12 && !P.flexOnlyImpossible ? 0.35 : 1) * (this.tactics.mode === 'hill' && P.wHeat > 0 ? 0.4 : 1),
+      heat: P.wHeat ? this.heat : null, wHeat: (daring ? P.wHeat : P.flexOnlyImpossible ? (this.planner.last && this.planner.last.coll >= 0 ? P.flexRetreatHeat : P.wHeat) : P.wHeat < 0 && storm >= (P.flexRetreat || Infinity) ? P.flexRetreatHeat : P.wHeat < 0 && storm >= (P.flexMax || Infinity) ? P.flexCalm : P.wHeat) * (tracks.length > 12 && !P.flexOnlyImpossible && !(P.thickDive && (P.thickDive !== 'clean' || (this.planner.last && this.planner.last.coll < 0 && this.planner.last.cost < C_COLL / 2))) ? 0.35 : 1) * (this.tactics.mode === 'hill' && P.wHeat > 0 ? 0.4 : 1),
       zone: zone ? { x: zone.x, y: zone.y, r: zoneSafe, w: P.wZone, field: this.zoneGoal.goal.field } : null,
       crowd: P.wSpace && this.tactics.mode !== 'hill' ? world.tanks.filter((t) => t.alive && t.id !== this.id && Math.abs(t.x - me.x) < 300 && Math.abs(t.y - me.y) < 300) : null,
-      hazards: world.mines.length ? world.mines.map((m) => ({ x: m.x, y: m.y, r: cfg.tankRadius + cfg.mineRadius + 3 })) : null,
+      hazards: world.mines.length ? world.mines.map((m) => ({ x: m.x, y: m.y, r: cfg.tankRadius + cfg.mineRadius + 1.5 })) : null,
     });
     this.planner.lastTick = world.tick;
     const ctrl = plan.tail && plan.k1 < 1 ? CONTROLS[plan.tail[0]] : CONTROLS[plan.i1];
@@ -500,6 +501,31 @@ export class Agent {
     }
     if (!fs.length) return null;
     return fs.length === 1 ? fs[0] : (x, y) => fs[0](x, y) + fs[1](x, y);
+  }
+
+  // Shrapnel that can appear at any moment: an enemy frag its owner may set off once armed, and a mine
+  // someone is standing on (it blows when they leave, or when the hold time runs out).
+  blastTracks(world, me, tracks, ticks) {
+    const cfg = world.cfg, dt = cfg.dt;
+    for (const p of world.projectiles) {
+      if (p.kind !== 'frag' || p.detonated || p.owner === this.id || p.owner < 0) continue;
+      if (Math.hypot(p.x - me.x, p.y - me.y) > cfg.fragShardSpeed * cfg.fragShardLife + 160) continue;
+      const k0 = Math.max(1, Math.ceil((cfg.fragArm - p.age) / dt));
+      const ft = tracks.find((t) => t.id === p.id);
+      for (const k of [k0, k0 + 12]) {
+        if (k >= ticks) continue;
+        const j = ft ? Math.min(k, ft.end) : 0;
+        burst(world, tracks, ft ? ft.xs[j] : p.x, ft ? ft.ys[j] : p.y, k, ticks, p.owner, cfg.fragShards, cfg.fragShardSpeed, cfg.fragShardLife);
+      }
+    }
+    for (const m of world.mines) {
+      if (Math.hypot(m.x - me.x, m.y - me.y) > cfg.mineShardSpeed * cfg.mineShardLife + 120) continue;
+      const reach = cfg.tankRadius + cfg.mineRadius;
+      const on = m.trig >= 0 || world.tanks.some((t) => t.alive && t.id !== this.id && Math.hypot(t.x - m.x, t.y - m.y) < reach + 25);
+      if (!on || world.time - m.t0 < cfg.mineArm - 0.3) continue;
+      const left = m.trig >= 0 ? Math.max(1, Math.ceil((cfg.mineMaxHold - (world.time - m.trig)) / dt)) : 30;
+      for (const k of [6, left]) if (k < ticks) burst(world, tracks, m.x, m.y, k, ticks, m.owner, cfg.mineShards, cfg.mineShardSpeed, cfg.mineShardLife);
+    }
   }
 
   blastSources(world) {
@@ -796,7 +822,13 @@ export class Agent {
     const dOpp = Math.hypot(opp.x - p.x, opp.y - p.y), dMe = Math.hypot(me.x - p.x, me.y - p.y);
     const seesOpp = dOpp < Math.min(this.P.fragBlast, reach) && segmentClear(p.x, p.y, opp.x, opp.y, world.walls, 1.5);
     const seesMe = dMe < reach + cfg.tankRadius + 10 && segmentClear(p.x, p.y, me.x, me.y, world.walls, 1.5);
-    return seesOpp && !seesMe;
+    if (!seesOpp || seesMe) return false;
+    if (dMe < reach + 60) {
+      const tr = [], n = Math.ceil(cfg.fragShardLife / cfg.dt) + 1, R = cfg.tankRadius + 6;
+      burst(world, tr, p.x, p.y, 0, n, p.owner, cfg.fragShards * 2, cfg.fragShardSpeed, cfg.fragShardLife);
+      for (const t of tr) for (let k = 1; k <= t.end; k++) if (Math.hypot(t.xs[k] - me.x, t.ys[k] - me.y) < R + k * cfg.dt * cfg.tankSpeed) return false;
+    }
+    return true;
   }
 
   homingOk(world, me, opp, spec, ctx, x, y, a) {

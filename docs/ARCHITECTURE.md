@@ -280,3 +280,14 @@ Noise warning: the current Flexer and version f0348e3 have identical configs but
 - Kept: defense. Version 55ad249 won the final (9/6 vs 6/9) but died almost twice as often on fresh seeds (12 vs 7), so it was not adopted.
 - Flexer: current version won overall (46 kills / 38 deaths across plain, frenzy, rain, swarm vs 33/41, 33/39, 29/49). Scripted storms (16 and 24 shells, hallway of 14) did not separate any versions (15/20, 13–14/20, 20/20 for all); the two-attacker hallway test gave 6–10/20 survivals, current version 10/20 (tied best).
 - Bug found by the tournament: the smart-ambush spot search crashed (missing parameter reference); fixed.
+
+### Round 13: Flexer shrapnel deaths and thick fire
+
+Test: 8-tank Insane matches with power-up rain where every box is a frag or a mine, Flexer in two seats, 24 matches (same seeds before and after).
+
+- Bug (all bots): a mine dropped just inside the planner's hazard radius was dropped from the hazard list, so a bot could reverse onto its own mine once it armed. Now a mine the bot is already close to can only be moved away from. Before: 3 self-kills by own mine shrapnel in 24 matches; after: 0 in 36.
+- Bug (all bots): before setting off its own frag, a bot now simulates the shrapnel (including wall bounces) instead of only checking line of sight to itself.
+- Flexer (`blastPredict`): shrapnel is predicted as real threats for an enemy frag (its owner may set it off as soon as it is armed, not only when it runs out) and for a mine someone is standing on. Enemy frag shrapnel deaths: 2 before, 2 after in 36 matches (both at about 65 px, the edge of the blast).
+- Overall in that test: 34 deaths in 24 matches before; 26 after the shrapnel prediction; 34 in 36 matches (0.94 per match vs 1.42) after the mine fix.
+- Thick fire: the planner cut the pull toward fire to 35% when more than 12 shells were near. Removing that cut for Flexer made it worse (frenzy 0.44 → 0.71 and 0.63 → 1.18 deaths/min on two seed sets, fewer kills). Kept instead: the cut is skipped only while the planner's best path is clean (`thickDive: 'clean'`). Frenzy, 4 seed sets: 0.86 vs 0.71 deaths/min (within noise), 61 vs 54 kills, 44.9% vs 43.1% of time with 4+ shells within 90 px. Plain, 2 seed sets: 1.12 vs 1.38 deaths/min.
+- Scripted storms unchanged (15/20, 14/20, 20/20); two-attacker hallway 12/20 (was 10/20).
