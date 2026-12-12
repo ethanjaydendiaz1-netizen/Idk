@@ -350,3 +350,11 @@ Point-blank deaths came from fire around other tanks: shells are thickest next t
 - Storm targets within 100 px of another tank are skipped, and heat within 100 px of another tank no longer attracts Flexer (fire, not barrels).
 - Moderate keep-away while moving: crowd cost 180 within 110 px, minimum standoff 100 px.
 - 2 seed sets × 4 matches vs the previous build: plain 4+ shells within 90 px 37.5% → 32%, deaths 1.72 → ~0.9/min; frenzy 65%/26.5% → 62.5%/25% (4+/8+), deaths 0.97 → ~1.1/min. Death audit: plain killers within 75 px 2 of 8. A 130 px gap halved storm time in plain, so 100 px was kept. Storm test, 24 shells: 29/40 (30 possible).
+
+## Round 22: strict highlights for every personality, stronger storm pull
+
+- Kill events now carry the shell's spawn point (`sx, sy`), age and, for shrapnel, its source (`frag` or `mine`).
+- Highlights are strict. Each tank gets at most 2 per round. A trick shot needs 7+ bounces (trickster 4+). A counterattack needs a direct kill within 0.4 s of a near miss after 9+ near misses. The weave and dodge-chain thresholds were raised.
+- Each personality has its own rare highlight. Sniper: a direct shot travelling at least 400 px. Vulture: kills a tank less than 1.5 s after that tank got a kill. Hunter: kills the round leader (2+ kills). Trapper: a booby trap kill, or a direct kill in a dead end. Ambusher: a direct kill after 2.5 s still. Defense: kills a charger within 120 px under fire. Attack: two kills in 2.5 s. Collector: two different power-up kills in one round. Trickster: 4+ bounces. Ghost: a 2+ bounce kill with no line of sight. Flexer: weave and dodge chain.
+- Hunter targets the match score leader (scores are passed to the bots and the workers).
+- Flexer storm pull: wGoal ×2.5 toward the storm, stormSeekBusy 18, range 800, stormMin 3, wHeat −90, heatCap 7. Plain matches: time in 4+ shells 29→36% and 16→26% on two seed sets. Frenzy: 71→73% (noise).

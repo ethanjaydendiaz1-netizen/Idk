@@ -8,6 +8,7 @@ onmessage = (e) => {
   if (m.type === 'round') {
     world = new World({ cfg: m.cfg, seed: m.seed, cols: m.cols, rows: m.rows, nTanks: m.n, spawn: false });
     if (m.teams) world.teams = m.teams;
+    if (m.scores) world.scores = m.scores;
     bots = m.bots.map((b) => new Agent(b.i, b.params, b.seed));
     cfgVersion = -1;
     return;

@@ -56,7 +56,7 @@ const MODES = {
   attack: ['All-out attack', 'reckless: charges through fire and fires on thin chances, only backs off when there is truly no way through; stays out of ramming range'],
   defense: ['Full defence', 'impenetrable: plans deepest, never over-commits shells, waits out every storm'],
   sniper: ['Sniper', 'patient long-range shots from far away; only fires on clean, high-chance lines'],
-  trapper: ['Trapper', 'corners tanks in dead ends and covers the exit; lays mines'],
+  trapper: ['Trapper', 'corners tanks in dead ends and covers the exit; lays booby traps when it has them'],
   ambusher: ['Ambusher', 'perfect positioning: picks a hidden spot that sees your route, pre-aimed'],
   collector: ['Collector', 'ranks power-ups by strength and safety, skips risky boxes, then attacks while armed'],
   trickster: ['Trickster', 'hunts multi-bounce trick shots and flashy close dodges'],

@@ -77,11 +77,11 @@ export const STYLES = {
     fireThr: [0.3, 0.4, 0.55], pressureDelay: 12,
   },
   flexer: {
-    wHeat: -75, comfort: 3, wClear: 0.1, safety: 0.5, stormHold: false, wMove: 0.02, wOpen: 5, wSpace: 180, spaceDist: 110, minStandoff: 100, tooCloseCost: 3,
+    wHeat: -90, comfort: 3, wClear: 0.1, safety: 0.5, stormHold: false, wMove: 0.02, wOpen: 5, wSpace: 180, spaceDist: 110, minStandoff: 100, tooCloseCost: 3,
     noLighten: true, horizon: 60, tail: 30, k1: [3, 8, 16, 28, 45], k2: [6, 14, 26], beam: 8, maxTracks: 200, emergencySamples: 500,
     longTicks: 200, longBeam: 60, longSeg: 6, deepBeam: 1000, deepSeg: 4, escapeTop: 8, diverseBeam: true, planMs: 60,
     wExposureAttack: 6, attackBias: 0.4, retreatBias: -1, pressureDelay: 4, flexOnlyImpossible: true, flexRetreatHeat: 45,
-    stormSeek: true, stormMin: 4, stormSeekBusy: 12, stormSeekDist: 600, heatCap: 6, ownCap: 3, stormTankGap: 100,
+    stormSeek: true, stormMin: 3, stormSeekBusy: 18, stormSeekDist: 800, stormGoalW: 2.5, heatCap: 7, ownCap: 3, stormTankGap: 100,
   },
   ghost: {
     wExposureAttack: 70, wExposureRetreat: 150, trickBonus: 0.25, wMove: 0.04, comfort: 13, wClear: 0.8,
@@ -239,7 +239,7 @@ export class Agent {
     if (this.nudge && world.tick < this.nudge.until && Math.hypot(me.x - this.nudge.x, me.y - this.nudge.y) > 10) goal = this.nudge.goal; else this.nudge = null;
     const storm = this.stormCount(tracks, me);
     if (P.stormSeek && this.heat && this.tactics.mode !== 'hill' && !(this.zoneGoal && goal === this.zoneGoal.goal)) {
-      if (world.tick >= (this.stormT || 0)) { this.stormT = world.tick + 15; this.stormGoal = this.findStorm(me, all, world); }
+      if (world.tick >= (this.stormT || 0)) { this.stormT = world.tick + 10; this.stormGoal = this.findStorm(me, all, world); }
       if (this.stormGoal && storm < P.stormSeekBusy && !(this.planner.last && (this.planner.last.coll >= 0 || (this.planner.last.opts ?? 9) <= (P.flexMinOpts || 0)))) goal = this.stormGoal;
     }
     const box = this.nearBox(world, me, opp);
@@ -323,7 +323,7 @@ export class Agent {
     this.sinceReplan = skip ? (this.sinceReplan || 0) + 1 : 0;
     const plan = skip ? this.planner.follow() : this.planner.plan({
       me, tracks, walls: localWalls, nav: this.nav, rng: this.rng,
-      goal, wGoal: this.nudge ? Math.max(P.wGoal, 2) * 3 : holding ? P.wGoal * 0.3 : P.wGoal,
+      goal, wGoal: this.nudge ? Math.max(P.wGoal, 2) * 3 : holding ? P.wGoal * 0.3 : goal && goal.key === 'storm' && P.stormGoalW ? P.wGoal * P.stormGoalW : P.wGoal,
       aim: aimHeading, wAim, exposure, delayCost: this.nudge ? 10 : this.timing && this.gapWait <= 0 ? 6 : 0,
       wMoveScale: holding ? 3 : 1,
       frozenTicks: Math.ceil(me.frozenT / dt),
@@ -634,7 +634,7 @@ export class Agent {
       if (world.teams && world.teams[t.id] === world.teams[me.id]) continue;
       let d = D[mc][m.cellOf(t.x, t.y)] * 1000 + Math.hypot(t.x - me.x, t.y - me.y);
       if (world.hill && Math.hypot(t.x - world.hill.x, t.y - world.hill.y) < world.hill.r + m.cell) d -= 1500;
-      if (this.P.target === 'leader') d -= 2500 * (t.stats ? t.stats.kills : 0);
+      if (this.P.target === 'leader') d -= 3000 * (t.stats ? t.stats.kills : 0) + 2000 * (world.scores ? world.scores[t.id] || 0 : 0);
       if (this.P.target === 'weak') {
         const low = world.ammo(t) <= Math.ceil(world.cfg.maxBullets * 0.3);
         let busy = false;

@@ -35,7 +35,7 @@ function think() {
     pool.round = key;
     const [cols, rows] = [match.world.maze.cols, match.world.maze.rows];
     ws.forEach((w, j) => w.postMessage({
-      type: 'round', key, cfg: { ...match.world.cfg }, seed: match.roundSeed, cols, rows, n: match.n, teams: match.teams || null,
+      type: 'round', key, cfg: { ...match.world.cfg }, seed: match.roundSeed, cols, rows, n: match.n, teams: match.teams || null, scores: match.scores.slice(),
       bots: match.botSpecs.filter((_, idx) => idx % ws.length === j),
     }));
   }
