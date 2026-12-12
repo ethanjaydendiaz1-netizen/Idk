@@ -381,3 +381,10 @@ Point-blank deaths came from fire around other tanks: shells are thickest next t
 - Chaos roulette: 2–3 modifiers every round, starting in round 1. Every 20–30 s one modifier swaps live (CHAOS SHIFT callout). New modifiers: Blitz, Bouncy shells, Railgun, Glacier. Bots read the live config every tick.
 - Chaos own-shell cap: at most 4 own shells nearby (2 when tanks are slow). Frenzy own-shell deaths: 11 of 27 → 6 of 24 and 3 of 18 (two seeds), kills held. Glacier: 6 of 12 → 3 of 11 and 2 of 12.
 - Ram cost uses squared distance first (planner hot path). 8 Insane bots in frenzy: about 6.7 ms per tick in Node.
+
+## Round 26: doom boost (better last-second escapes)
+
+- Death diagnosis (8 Insane bots, plain, frenzy, roulette): every shell death was a known trap. The planner saw the killing shell and knew it was stuck. Half of the traps start the moment the shell is fired; the other half start when a new shell closes the planned escape.
+- Doom boost: while every plan collides, the planner runs one extra escape search with a 6× wider beam, finer steps and 6× more random samples (Hard 3×, Rookie and Normal off). Normal path choice is untouched, so personalities and Flexer's storm diving do not change.
+- A/B (half the seats on, sides swapped, 32 matches): deaths 126 vs 128, kills 128 vs 88, own-shell deaths 13 vs 25. Average tick time unchanged; slowest 0.1% of ticks about 3–8 ms slower.
+- Rejected: "ghost shots" (soft cost on enemy barrel lines). Deaths unchanged, kills fell sharply (Flexer 51 → 20).

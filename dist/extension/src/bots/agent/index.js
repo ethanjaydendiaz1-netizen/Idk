@@ -23,7 +23,7 @@ export const DEFAULT_PARAMS = Object.freeze({
   fireThr: [0.22, 0.32, 0.5], doubleThr: 0.25, shotgunThr: 0.5,
   shieldTrigger: 15, homingMaxCells: 2, wLaserDanger: 250,
   gatlingThr: 0.2, fragThr: 0.35, fragBlast: 75, deathrayThr: 0.55,
-  rcMaxCells: 6, sideTargets: 0, ramDist: 60, wRam: 400, fireBase: 0.85, mineSpacing: 2, wBlastDanger: 400, blastPredict: true,
+  rcMaxCells: 6, sideTargets: 0, ramDist: 60, wRam: 400, doomBoost: 6, fireBase: 0.85, mineSpacing: 2, wBlastDanger: 400, blastPredict: true,
   reactTicks: 0, maxTracks: 64, calmSkip: true, squeeze: true, deepBeam: 40, deepSeg: 5, longTicks: 150, longBeam: 10, longSeg: 10,
   wSpace: 60, spaceDist: 115, zoneMargin: 30, wZone: 4,
   gapTiming: true, gapCount: 6, gapEvery: 6, wSched: 2.5, replanEvery: 2, clearTicks: 15, wBump: 40, weaponPatience: 4, maxIdle: 30, idleQuick: 15,

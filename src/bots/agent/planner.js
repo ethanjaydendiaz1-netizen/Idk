@@ -236,6 +236,16 @@ export class Planner {
       finally { P.safety = sf; P.deepBeam = w0; P.deepSeg = s0; }
     }
 
+    // Still trapped: one much wider escape search (rare, so it costs little on average).
+    if (best.cost >= C_COLL && !this.squeezing && P.doomBoost > 0 && P.deepBeam > 0) {
+      const sf = P.safety, w0 = P.deepBeam, s0 = P.deepSeg, e0 = P.emergencySamples;
+      P.safety = 0; P.deepBeam = Math.round(w0 * P.doomBoost); P.deepSeg = 2; P.emergencySamples = Math.round(e0 * P.doomBoost);
+      try {
+        const d = this.deepSearch(ctx, maxK1, Math.max(H, this.cullEnd)); if (d && d.cost < best.cost) best = d;
+        if (best.cost >= C_COLL && ctx.rng) { const e = this.emergency(ctx, best); if (e && e.cost < best.cost) best = e; }
+      } finally { P.safety = sf; P.deepBeam = w0; P.deepSeg = s0; P.emergencySamples = e0; }
+    }
+
     this.prev = { i1: best.i1, k1: best.k1, i2: best.i2 };
     this.chosen(ctx, best);
     return best;

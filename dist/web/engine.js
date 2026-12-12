@@ -7,9 +7,9 @@ import { MAP_STYLES } from './src/sim/maze.js';
 import { Agent, STYLES } from './src/bots/agent/index.js';
 
 export const DIFFICULTY = {
-  rookie: { label: 'Rookie', delay: 26, p: { aimNoise: 0.13, fireMul: 1.35, foresee: 90, longTicks: 90, pressureDelay: 10 }, light: true },
-  normal: { label: 'Normal', delay: 15, p: { aimNoise: 0.07, fireMul: 1.2, foresee: 120, longTicks: 120, pressureDelay: 6 }, light: true },
-  hard: { label: 'Hard', delay: 8, p: { aimNoise: 0.035, fireMul: 1.08, foresee: 140 } },
+  rookie: { label: 'Rookie', delay: 26, p: { aimNoise: 0.13, fireMul: 1.35, foresee: 90, longTicks: 90, pressureDelay: 10, doomBoost: 0 }, light: true },
+  normal: { label: 'Normal', delay: 15, p: { aimNoise: 0.07, fireMul: 1.2, foresee: 120, longTicks: 120, pressureDelay: 6, doomBoost: 0 }, light: true },
+  hard: { label: 'Hard', delay: 8, p: { aimNoise: 0.035, fireMul: 1.08, foresee: 140, doomBoost: 3 } },
   insane: { label: 'Insane', delay: 0, p: {} },
   untouchable: { label: 'Untouchable', delay: 0, p: {}, untouchable: true },
 };
