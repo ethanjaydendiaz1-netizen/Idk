@@ -94,7 +94,7 @@ export class World {
   spawnProjectile(t, kind, angle, speed, life, r) {
     const cfg = this.cfg;
     const p = {
-      id: this.nextId++, kind, owner: t.id, x: t.x, y: t.y, sx: t.x, sy: t.y,
+      id: this.nextId++, kind, owner: t.id, x: t.x, y: t.y,
       vx: Math.cos(angle) * speed, vy: Math.sin(angle) * speed,
       r, age: 0, life, armed: false, bounces: 0, target: -1, near: null,
     };
@@ -234,11 +234,11 @@ export class World {
     }
   }
 
-  explode(x, y, owner, n, speed, life, src = 'frag') {
+  explode(x, y, owner, n, speed, life) {
     const off = this.rng.range(0, 2 * Math.PI / n);
     for (let i = 0; i < n; i++) {
       const a = off + (i / n) * 2 * Math.PI;
-      this.pending.push({ id: this.nextId++, kind: 'shard', src, owner, x, y, sx: x, sy: y, vx: Math.cos(a) * speed, vy: Math.sin(a) * speed, r: 1.5, age: 0, life, armed: true, bounces: 0, target: -1, near: null });
+      this.pending.push({ id: this.nextId++, kind: 'shard', owner, x, y, vx: Math.cos(a) * speed, vy: Math.sin(a) * speed, r: 1.5, age: 0, life, armed: true, bounces: 0, target: -1, near: null });
     }
     this.events.push({ type: 'explode', owner, x, y });
   }
@@ -251,7 +251,7 @@ export class World {
       const on = this.tanks.some((t) => t.alive && Math.hypot(t.x - m.x, t.y - m.y) < reach);
       if (on && m.trig < 0) { m.trig = this.time; this.events.push({ type: 'mineTrigger', id: m.id, x: m.x, y: m.y }); }
       if (m.trig >= 0 && (!on || this.time - m.trig >= cfg.mineMaxHold)) {
-        this.explode(m.x, m.y, m.owner, cfg.mineShards, cfg.mineShardSpeed, cfg.mineShardLife, 'mine');
+        this.explode(m.x, m.y, m.owner, cfg.mineShards, cfg.mineShardSpeed, cfg.mineShardLife);
         continue;
       }
       keep.push(m);
@@ -259,7 +259,7 @@ export class World {
     this.mines = keep;
   }
 
-  kill(victim, killerId, kind, bounces = 0, p = null) {
+  kill(victim, killerId, kind, bounces = 0) {
     if (!victim.alive) return;
     victim.alive = false;
     victim.stats.deaths++;
@@ -267,7 +267,7 @@ export class World {
     victim.stats.killedBy = killerId;
     if (killerId === victim.id) victim.stats.selfKills++;
     else if (killerId >= 0) this.tanks[killerId].stats.kills++;
-    this.events.push({ type: 'kill', victim: victim.id, killer: killerId, kind, bounces, x: victim.x, y: victim.y, sx: p ? p.sx : null, sy: p ? p.sy : null, age: p ? p.age : 0, src: p ? p.src || null : null });
+    this.events.push({ type: 'kill', victim: victim.id, killer: killerId, kind, bounces, x: victim.x, y: victim.y });
   }
 
   step(actions) {
@@ -394,7 +394,7 @@ export class World {
           continue;
         }
         if (p.near && p.near.has(hitTank.id)) hitTank.stats.nearMisses--;
-        this.kill(hitTank, p.owner, p.kind, bouncesSoFar, p);
+        this.kill(hitTank, p.owner, p.kind, bouncesSoFar);
         const ev = this.events[this.events.length - 1];
         if (ev && ev.type === 'kill') ev.age = Math.round((p.age) * 100) / 100;
         if (p.kind === 'frag') this.detonateBomb(p);

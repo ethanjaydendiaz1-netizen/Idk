@@ -48,23 +48,7 @@ export class Tactics {
         const pursue = (oppProfile && oppProfile.pursue) || 0;
         const u = 1.15 + pursue * (P.adaptive ? 1.3 : 0.5) - 0.8 * pressure + (P.ambushBias || 0);
         const spot = P.smartAmbush ? this.ambushSpot(world, me, opp, m, D, info) : null;
-        opts.push({ key: spot ? 'ambush' + spot.c : 'ambush', u: u + (spot && P.ambushSeen ? 0.2 : 0), src: [spot || { x: me.x, y: me.y }], cost: (d) => (spot ? d : 0.5 * d), wExp: P.wExposureRetreat, ambush: !spot, mode: 'ambush' });
-      }
-
-      // Sniper speciality: after a shot, or when caught in the open, slip back into cover at range.
-      if (P.coverRetreat && oppAmmo > 0) {
-        const seen = segmentClear(opp.x, opp.y, me.x, me.y, world.walls, 2.5);
-        const shot = world.time - (this.lastShot ?? -99) < 1.2;
-        const close = Math.hypot(opp.x - me.x, opp.y - me.y) < (P.minStandoff || 150);
-        if (shot || close || P.coverSeen && seen && !(this.aimScore >= 0.5)) {
-          const spot = this.perchSpot(world, me, opp, m, D, info, 2, 9, 5, true);
-          if (spot) opts.push({ key: 'cover' + spot.c, u: 1.6 + P.coverRetreat + (close ? 0.6 : 0), src: [spot], cost: (d) => d, wExp: P.wExposureRetreat * 1.5, mode: 'cover' });
-        }
-      }
-
-      if (P.perch && ammo >= 2 && !oppShielded && dCells >= 2) {
-        const spot = this.perchSpot(world, me, opp, m, D, info);
-        if (spot) opts.push({ key: 'perch' + spot.c, u: 1.2 + (P.perch || 0) - 0.5 * pressure + (deadly ? 0.4 : 0), src: [spot], cost: (d) => d, wExp: P.wExposureRetreat, mode: 'perch' });
+        opts.push({ key: spot ? 'ambush' + spot.c : 'ambush', u, src: [spot || { x: me.x, y: me.y }], cost: (d) => (spot ? d : 0.5 * d), wExp: P.wExposureRetreat, ambush: !spot, mode: 'ambush' });
       }
 
       const ps = info.pocketSize[oppCell];
@@ -129,7 +113,6 @@ export class Tactics {
   }
 
   ambushSpot(world, me, opp, m, D, info) {
-    const P = this.P;
     const myCell = m.cellOf(me.x, me.y), oppCell = m.cellOf(opp.x, opp.y);
     const route = m.path(oppCell, myCell);
     if (route.length < 3) return null;
@@ -145,46 +128,9 @@ export class Tactics {
         if (dd >= 1 && dd <= 4 && segmentClear(p.x, p.y, q.x, q.y, world.walls, 2.5)) { sees = 1 + (route.length - i) / route.length; break; }
       }
       if (!sees) continue;
-      const sc = 10 * sees - dm + (info.degree[c] >= 3 ? (P.ambushSeen ? 1.5 : 1) : 0) - (P.ambushSeen ? 4 * this.seenBy(world, me, opp, p) : 0);
+      const sc = 10 * sees - dm + (info.degree[c] >= 3 ? 1 : 0);
       if (sc > bs) { bs = sc; best = { x: p.x, y: p.y, c }; }
     }
-    return best;
-  }
-
-  // Number of other live enemies with a straight line onto point p.
-  seenBy(world, me, opp, p) {
-    let n = 0;
-    for (const t of world.tanks) {
-      if (!t.alive || t.id === me.id || t.id === opp.id || (world.teams && world.teams[t.id] === world.teams[me.id])) continue;
-      if (Math.hypot(t.x - p.x, t.y - p.y) < 400 && segmentClear(t.x, t.y, p.x, p.y, world.walls, 2.5)) n++;
-    }
-    return n;
-  }
-
-  // A covered cell 2-4 cells from the target: hidden from every enemy, with two or more exits,
-  // and a neighbour cell that looks onto the target so the tank can step out and shoot.
-  perchSpot(world, me, opp, m, D, info, lo = 2, hi = 4, reach = 6, far = false) {
-    const key = (m.cellOf(opp.x, opp.y) * 4096 + m.cellOf(me.x, me.y)) * 16 + hi;
-    if (this.perchC && this.perchC.key === key && world.time - this.perchC.t < 0.6) return this.perchC.spot;
-    const myCell = m.cellOf(me.x, me.y), oppCell = m.cellOf(opp.x, opp.y);
-    let best = null, bs = -Infinity;
-    for (let c = 0; c < m.nCells; c++) {
-      const dm = D[myCell][c], doo = D[oppCell][c];
-      if (dm > reach || doo < lo || doo > hi || info.pocketSize[c] || info.degree[c] < 2) continue;
-      const p = m.center(c);
-      if (segmentClear(opp.x, opp.y, p.x, p.y, world.walls, 2.5)) continue;
-      let peek = 0;
-      const cc = c % m.cols, cr = (c / m.cols) | 0;
-      for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
-        const nc = cc + dx, nr = cr + dy;
-        if (peek || nc < 0 || nr < 0 || nc >= m.cols || nr >= m.rows || D[c][m.idx(nc, nr)] !== 1) continue;
-        const q = m.center(m.idx(nc, nr));
-        if (segmentClear(q.x, q.y, opp.x, opp.y, world.walls, 2.5)) peek = 1;
-      }
-      const sc = 3 * peek - 0.6 * dm - (far ? -0.8 * doo : Math.abs(doo - 3)) + (info.degree[c] >= 3 ? 1.5 : 0) - 3 * this.seenBy(world, me, opp, p);
-      if (sc > bs) { bs = sc; best = { x: p.x, y: p.y, c }; }
-    }
-    this.perchC = { key, t: world.time, spot: best };
     return best;
   }
 

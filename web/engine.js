@@ -5,12 +5,11 @@ import { hashSeed, Rng } from '../src/sim/rng.js';
 import { segmentClear, advanceBouncing } from '../src/sim/geometry.js';
 import { MAP_STYLES } from '../src/sim/maze.js';
 import { Agent, STYLES } from '../src/bots/agent/index.js';
-import { MazeInfo } from '../src/bots/agent/mazeinfo.js';
 
 export const DIFFICULTY = {
-  rookie: { label: 'Rookie', delay: 26, p: { aimNoise: 0.16, fireMul: 1.5, gapTiming: false, stormHold: false, wHeat: 0, foresee: 60, longTicks: 60, maxIdle: 45, pressureDelay: 14 }, light: true },
-  normal: { label: 'Normal', delay: 15, p: { aimNoise: 0.08, fireMul: 1.25, foresee: 100, longTicks: 90, pressureDelay: 8 }, light: true },
-  hard: { label: 'Hard', delay: 6, p: { aimNoise: 0.03, fireMul: 1.08 } },
+  rookie: { label: 'Rookie', delay: 26, p: { aimNoise: 0.13, fireMul: 1.35, foresee: 90, longTicks: 90, pressureDelay: 10 }, light: true },
+  normal: { label: 'Normal', delay: 15, p: { aimNoise: 0.07, fireMul: 1.2, foresee: 120, longTicks: 120, pressureDelay: 6 }, light: true },
+  hard: { label: 'Hard', delay: 8, p: { aimNoise: 0.035, fireMul: 1.08, foresee: 140 } },
   insane: { label: 'Insane', delay: 0, p: {} },
   untouchable: { label: 'Untouchable', delay: 0, p: {}, untouchable: true },
 };
@@ -32,17 +31,27 @@ export const MODS = {
 const SIZES = { 2: [8, 6], 3: [9, 6], 4: [10, 7], 5: [11, 7], 6: [12, 8], 7: [13, 8], 8: [14, 9] };
 export const MAX_WATCH = 8;
 export const MAX_TANKS = 8;
-export const MAP_NAMES = { classic: 'Classic maze', labyrinth: 'Labyrinth', open: 'Open maze', rooms: 'Rooms', arena: 'Arena', mirror: 'Mirror', fortress: 'Fortress', braid: 'Braid', spiral: 'Spiral', quarters: 'Quarters', corridors: 'Corridors', islands: 'Islands', procedural: 'Random maze' };
+export const MAP_NAMES = { classic: 'Classic maze', labyrinth: 'Labyrinth', open: 'Open maze', rooms: 'Rooms', arena: 'Arena', mirror: 'Mirror', fortress: 'Fortress' };
 export const GAME_MODES = ['classic', 'koth', 'fog', 'teams', 'zone', 'lives'];
 const LIVES = 3;
 const FOG = { near: 110, sight: 420, shells: 260 };
+// Untouchable = Insane with the deepest look-ahead and the sharpest aim. Skill only: every
+// personality keeps its own play style (Flexer still dives, Attack still charges).
 const UNTOUCHABLE = {
-  maxTracks: 200, emergencySamples: 500, beam: 10, reactTicks: 0, noLighten: true, horizon: 60, tail: 30, k1: [3, 8, 16, 28, 45], k2: [6, 14, 26],
-  longTicks: 240, foresee: 240, longBeam: 20, deepBeam: 150, escapeTop: 10, stormCount: 3,
-  wHeat: 35, comfort: 12, wClear: 0.8, pressShots: false, maxOwnNear: 1, wExposureAttack: 70, standoff: 200,
-  fireThr: [0.45, 0.6, 0.75], wSpace: 120, spaceDist: 170,
-  attackBias: 0, retreatBias: 0.3, minStandoff: 150, tooCloseCost: 6, armedAttack: 0.2, wGoal: 1, pressureDelay: 10, aimMaxT: 3,
+  noLighten: true,
+  hypTicks: 240, aimEvery: 2, emergencySamples: 400,
 };
+// Raise search settings to at least the Untouchable level, never lower what a personality already has.
+function maxSkill(params) {
+  const out = { ...params };
+  for (const [k, v] of Object.entries(UNTOUCHABLE)) {
+    if (k === 'aimEvery') out[k] = Math.min(out[k] ?? v, v);
+    else if (typeof v === 'number' && typeof out[k] === 'number') out[k] = Math.max(out[k], v);
+    else if (Array.isArray(v) && Array.isArray(out[k])) out[k] = out[k].length >= v.length ? out[k] : v;
+    else out[k] = v;
+  }
+  return out;
+}
 export const MOD_NAMES = { frenzy: 'Bullet frenzy', fast: 'Very fast shells', momentum: 'Momentum', turbo: 'Turbo tanks', longlife: 'Long-life shells', big: 'Big shells', rain: 'Power-up rain', tiny: 'Tiny shells', slowmo: 'Heavy shells', swarm: 'Swarm' };
 export const CUSTOM_KEYS = ['bulletSpeed', 'maxBullets', 'fireCooldown', 'bulletLife', 'tankSpeed', 'tankTurnRate'];
 const KIND = { bullet: 0, double: 0, pellet: 1, missile: 2, gatling: 3, frag: 4, shard: 5, rc: 6 };
@@ -67,7 +76,7 @@ export class Match {
     this.watch = watch;
     this.humans = watch ? 0 : Math.max(1, Math.min(MAX_TANKS, humans | 0 || 1));
     this.n = watch ? Math.max(2, Math.min(MAX_WATCH, tanks)) : Math.max(2, Math.min(MAX_TANKS, this.humans + Math.max(0, ais | 0)));
-    this.map = map === 'random' || map === 'mix' || map === 'cycle' || MAP_STYLES.includes(map) ? map : 'classic';
+    this.map = map === 'random' || map === 'cycle' || MAP_STYLES.includes(map) ? map : 'classic';
     this.view = -1;
     this.diff = DIFFICULTY[untouchable ? 'untouchable' : watch && difficulty !== 'untouchable' ? 'insane' : difficulty] || DIFFICULTY.hard;
     untouchable = untouchable || !!this.diff.untouchable;
@@ -106,18 +115,16 @@ export class Match {
 
   newRound() {
     this.round++;
-    if (this.roulette) {
-      // Chaos every round, never a power-up mode, always at least one shell-storm mode.
+    if (this.roulette && this.round > 1) {
       const rng = hashSeed(this.seed, this.round, 77);
-      const storms = ['frenzy', 'swarm'], keys = Object.keys(MODS).filter((k) => !MODS[k].powerups && !storms.includes(k));
-      const pick = [storms[rng % storms.length]];
-      const count = 1 + (rng % 2 === 0 ? 1 : 0) + (rng % 5 === 0 ? 1 : 0);
+      const keys = Object.keys(MODS), pick = [];
+      const count = 1 + (rng % 3 === 0 ? 1 : 0) + (rng % 7 === 0 ? 1 : 0);
       for (let j = 0; pick.length < count && j < 20; j++) {
         const k = keys[hashSeed(rng, j) % keys.length];
         if (!pick.includes(k)) pick.push(k);
       }
       this.activeMods = pick;
-      this.cfg = this.buildCfg([...new Set([...this.userMods, ...pick.slice(1), pick[0]])]);
+      this.cfg = this.buildCfg([...new Set([...this.userMods, ...pick])]);
       this.note('Chaos roulette: ' + pick.map((k) => MOD_NAMES[k]).join(' + '), -1);
       this.fx.push({ type: 'chaos', text: pick.map((k) => MOD_NAMES[k]).join(' + ') });
     }
@@ -125,16 +132,15 @@ export class Match {
     this.roundSeed = hashSeed(this.seed, this.round);
     this.quietT = 0; this.otPhase = 0; this.cfgVersion = (this.cfgVersion || 0) + 1;
     const styles = MAP_STYLES;
-    this.mapStyle = this.map === 'random' ? 'procedural' : this.map === 'mix' ? styles[hashSeed(this.seed, this.round, 5) % styles.length] : this.map === 'cycle' ? styles[(this.round - 1) % styles.length] : this.map;
+    this.mapStyle = this.map === 'random' ? styles[hashSeed(this.seed, this.round, 5) % styles.length] : this.map === 'cycle' ? styles[(this.round - 1) % styles.length] : this.map;
     const cfg = this.mapStyle === 'classic' ? this.cfg : makeConfig({ ...this.cfg, mapStyle: this.mapStyle });
     this.world = new World({ cfg, seed: this.roundSeed, cols, rows, nTanks: this.n });
     if (this.mode === 'fog') this.world.fog = FOG;
     if (this.teams) this.world.teams = this.teams;
-    this.world.scores = this.scores;
     this.lives.fill(LIVES);
     if (this.mode === 'lives') this.world.lives = this.lives; this.respawnAt = new Array(this.n).fill(-1);
     if (this.mode === 'zone') { const m = this.world.maze; this.world.zone = { x: m.width / 2, y: m.height / 2, r: Math.hypot(m.width, m.height) / 2 + 20, r0: Math.hypot(m.width, m.height) / 2 + 20 }; this.outside = new Array(this.n).fill(0); }
-    this.endBase = null; this.weave = Array.from({ length: this.n }, () => new Map()); this.lastNearT = new Array(this.n).fill(-9); this.clutch = new Array(this.n).fill(0); this.dodgeT = Array.from({ length: this.n }, () => []); this.lastHl = new Array(this.n).fill(-99); this.lastAnyHl = -99; this.hlCount = new Array(this.n).fill(0); this.anchor = Array.from({ length: this.n }, () => null); this.pwKills = Array.from({ length: this.n }, () => new Set()); this.pwDone = [];
+    this.endBase = null; this.weave = Array.from({ length: this.n }, () => new Map()); this.lastNearT = new Array(this.n).fill(-9); this.clutch = new Array(this.n).fill(0); this.dodgeT = Array.from({ length: this.n }, () => []); this.lastHl = new Array(this.n).fill(-99); this.lastAnyHl = -99;
     this.streak = new Array(this.n).fill(0); this.lastKillT = new Array(this.n).fill(-9); this.roundKills = new Array(this.n).fill(0);
     this.meta = new Array(this.n).fill(null);
     this.lastHoldNote = new Array(this.n).fill(0);
@@ -144,7 +150,10 @@ export class Match {
       if (i < this.humans) { this.bots.push(null); continue; }
       const s = hashSeed(this.seed, this.round, i);
       const st = this.styles[i] || 'balanced';
-      const params = { reactTicks: this.diff.delay, ...(this.n >= this.lightAt || this.diff.light ? LIGHT : {}), ...(STYLES[st] || {}), ...(this.flex ? STYLES.flex : {}), ...this.diff.p, ...(this.untouchable ? UNTOUCHABLE : {}), ...(this.activeMods.length || this.roulette ? CHAOS_FIRE : {}), ...(this.dev.lighten ? { noLighten: false } : {}) };
+      const diff = (this.seatDiff && DIFFICULTY[this.seatDiff[i]]) || this.diff, top = this.seatDiff ? !!diff.untouchable : this.untouchable;
+      let params = { reactTicks: diff.delay, ...(this.n >= this.lightAt || diff.light ? LIGHT : {}), ...(STYLES[st] || {}), ...(this.flex ? STYLES.flex : {}), ...diff.p };
+      if (top) params = { ...maxSkill(params), fireMul: 0.9 };
+      params = { ...params, ...(this.activeMods.length || this.roulette ? CHAOS_FIRE : {}), ...(this.dev.lighten ? { noLighten: false } : {}) };
       this.bots.push(new Agent(i, params, s));
       this.botSpecs.push({ i, params, seed: s });
     }
@@ -346,9 +355,7 @@ export class Match {
 
   highlight(who, label, w, minor = false, score = minor ? 1 : 3, span = 4.5) {
     if (w.time - this.lastHl[who] < (minor ? 10 : 3)) return;
-    if (this.hlCount && this.hlCount[who] >= 2) return;
     if (w.time - (this.lastAnyHl ?? -99) < (minor ? 15 : 1.5)) return;
-    if (this.hlCount) this.hlCount[who]++;
     this.lastHl[who] = w.time; this.lastAnyHl = w.time;
     this.fx.push({ type: 'hl', who, label, name: this.name(who), score, span, round: this.round });
   }
@@ -364,9 +371,7 @@ export class Match {
         if (Math.hypot(p.x - t.x, p.y - t.y) < R + 38) m.set(p.id, w.time);
       }
       for (const [id, tt] of m) if (w.time - tt > 4) m.delete(id);
-      const an = this.anchor[i];
-      if (!an || Math.hypot(t.x - an.x, t.y - an.y) > 20) this.anchor[i] = { x: t.x, y: t.y, t: w.time };
-      const need = Math.max(35, Math.round(w.cfg.maxBullets * this.n * 0.42));
+      const need = Math.max(25, Math.round(w.cfg.maxBullets * this.n * 0.3));
       if (m.size >= need) { this.highlight(i, `weaved through ${m.size} shells`, w, false, 5 + Math.min(4, (m.size - need) / 4), 5.5); m.clear(); }
     }
     const alive = w.tanks.filter((q) => q.alive);
@@ -374,32 +379,6 @@ export class Match {
     if (this.teams) for (const t of alive) {
       const mine = alive.filter((q) => this.teams[q.id] === this.teams[t.id]).length, foes = alive.length - mine;
       if (mine === 1 && foes >= 2) this.clutch[t.id] = Math.max(this.clutch[t.id], foes);
-    }
-  }
-
-  // Each personality's own (rare) highlight, judged from the kill that just happened.
-  signature(w, e, by, v) {
-    const st = this.styles[by], kt = w.tanks[by], vt = w.tanks[v];
-    const direct = !e.bounces && e.sx !== null && e.sx !== undefined;
-    const dist = direct ? Math.hypot(e.x - e.sx, e.y - e.sy) : 0;
-    const pk = e.kind === 'shard' ? (e.src === 'mine' ? 'mine' : 'frag') : e.kind === 'double' ? '' : e.kind;
-    if (pk && pk !== 'bullet') this.pwKills[by].add(pk);
-    switch (st) {
-      case 'sniper': return direct && e.kind === 'bullet' && dist >= 400 ? `long shot, ${Math.round(dist)} px, no bounce` : '';
-      case 'vulture': return this.vicKillT !== undefined && w.time - this.vicKillT < 1.5 ? 'swooped on the winner' : '';
-      case 'hunter': return this.vicRound >= 2 && this.vicRound >= Math.max(...this.roundKills.filter((_, i) => i !== by && i !== v), 0) ? `hunted down the leader (${this.vicRound} kills)` : '';
-      case 'trapper': {
-        if (e.src === 'mine') return 'booby trap';
-        const m = w.maze, info = this.mazeInfo && this.mazeInfo.maze === m ? this.mazeInfo : (this.mazeInfo = new MazeInfo(m));
-        return direct && info.degree[m.cellOf(e.x, e.y)] === 1 ? 'cornered in a dead end' : '';
-      }
-      case 'ambusher': { const an = this.anchor[by]; return direct && an && w.time - an.t >= 2.5 ? 'ambush' : ''; }
-      case 'defense': return Math.hypot(kt.x - e.x, kt.y - e.y) < 120 && w.time - this.lastNearT[by] < 0.6 && this.dodgeT[by].filter((t) => w.time - t < 1.5).length >= 3 ? 'repelled the charge' : '';
-      case 'attack': return this.streak[by] === 2 && w.time - (this.prevKillT ?? -9) < 2.5 ? 'blitz: two kills in 2.5 s' : '';
-      case 'collector': return this.pwKills[by].size >= 2 && !this.pwDone?.[by] ? ((this.pwDone || (this.pwDone = []))[by] = true, `arsenal: ${[...this.pwKills[by]].map((k) => (k === 'mine' ? 'booby trap' : label(k))).join(' + ')} kills`) : '';
-      case 'trickster': return e.bounces >= 4 ? `${e.bounces}-bounce trick shot` : '';
-      case 'ghost': return e.bounces >= 2 && !segmentClear(vt.x, vt.y, kt.x, kt.y, w.walls, 1) ? 'from the shadows' : '';
-      default: return '';
     }
   }
 
@@ -426,7 +405,6 @@ export class Match {
         else if (by >= 0) {
           const trick = e.bounces >= 2 ? ` (${e.bounces}-bounce trick shot)` : e.bounces === 1 ? ' off the wall' : '';
           this.note(`${this.name(by)} got ${this.name(v) === 'You' ? 'you' : this.name(v)} with a ${label(e.kind)}${trick}`, by);
-          this.vicKillT = this.lastKillT[v]; this.vicRound = this.roundKills[v]; this.prevKillT = this.lastKillT[by];
           const quick = w.time - this.lastKillT[by] < 4;
           this.lastKillT[by] = w.time;
           this.streak[by] = quick ? this.streak[by] + 1 : 1;
@@ -438,12 +416,9 @@ export class Match {
           const hl = this.streak[by] >= 3 ? call.toLowerCase() : '';
           const ek = this.endBase ? this.roundKills[by] - this.endBase[by] : 0;
           const cl = w.over && !this.teams && ek >= 2 ? 2 : w.over && this.teams && this.clutch[by] >= 2 ? this.clutch[by] : 0;
-          const sig = this.signature(w, e, by, v);
           if (cl) this.highlight(by, `clutch 1v${cl}`, w, false, 6 + cl, 7);
           else if (hl) this.highlight(by, hl, w, false, 4 + this.streak[by]);
-          else if (sig) this.highlight(by, sig, w, false, 6);
-          else if (e.bounces >= 7) this.highlight(by, `${e.bounces}-bounce trick shot`, w, false, 4 + e.bounces);
-          else if (!e.bounces && w.time - this.lastNearT[by] < 0.4 && this.dodgeT[by].length >= Math.max(9, Math.ceil(w.cfg.maxBullets * this.n * 0.07))) this.highlight(by, 'counterattack', w, false, 5);
+          else if (w.time - this.lastNearT[by] < 0.8 && this.dodgeT[by].length >= 3) this.highlight(by, 'counterattack', w, false, 5);
         }
       } else if (e.type === 'pickup') this.note(`${this.name(e.tank)} picked up ${label(e.kind)}`, e.tank);
       else if (e.type === 'mineTrigger') this.note('A booby trap was triggered', -1);
@@ -455,7 +430,7 @@ export class Match {
         this.lastNearT[i] = w.time;
         const ts = this.dodgeT[i]; ts.push(w.time);
         while (ts.length && w.time - ts[0] > 2.5) ts.shift();
-        if (ts.length >= Math.max(16, Math.ceil(w.cfg.maxBullets * this.n * 0.11))) { this.highlight(i, `dodge chain ×${ts.length}`, w, false, 3 + ts.length / 4); ts.length = 0; }
+        if (ts.length >= Math.max(12, Math.ceil(w.cfg.maxBullets * this.n * 0.08))) { this.highlight(i, `dodge chain ×${ts.length}`, w, false, 3 + ts.length / 4); ts.length = 0; }
       }
       this.near[i] = t.stats.nearMisses;
       const b = this.bots[i], h = this.meta[i] ? !!this.meta[i].hold : !!(b && b.hold);

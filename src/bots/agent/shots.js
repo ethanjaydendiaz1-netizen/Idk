@@ -58,7 +58,8 @@ export function evaluateRay(ctx, x, y, angle, spec) {
       const d2 = (bx - H.xs[k]) ** 2 + (by - H.ys[k]) ** 2;
       if (d2 < hitR2) { hitAt[h] = k; remaining--; bSum += H.w * s[6]; bW += H.w; }
     }
-    if (remaining === 0 && k > self.n) break;
+    if (ctx.side) for (const S of ctx.side) if (S.hit < 0 && k < S.xs.length && (bx - S.xs[k]) ** 2 + (by - S.ys[k]) ** 2 < hitR2) S.hit = k;
+    if (remaining === 0 && k > self.n && !ctx.side) break;
   }
   const cov = ctx.covered;
   let p = 0, tSum = 0, pAll = 0;
@@ -66,6 +67,13 @@ export function evaluateRay(ctx, x, y, angle, spec) {
     const prior = cov && cov[h] >= 0 ? cov[h] : -1;
     if (hitAt[h] >= 0 && (prior < 0 || hitAt[h] < prior)) { p += hyps[h].w; tSum += hyps[h].w * hitAt[h] * dt; }
     if (hitAt[h] >= 0 || prior >= 0) pAll += hyps[h].w;
+  }
+  // Other enemies the shell would run into also count, at the weight of their (rough) prediction.
+  if (ctx.side) {
+    let miss = 1, sT = 0, sW = 0;
+    for (const S of ctx.side) { if (S.hit >= 0) { miss *= 1 - S.w; sT += S.w * S.hit * dt; sW += S.w; } S.hit = -1; }
+    const ps = (1 - miss) * (1 - p);
+    if (ps > 0) { tSum += ps * (sT / sW); p += ps; }
   }
   const tHit = p > 0 ? tSum / p : Infinity;
   return { p, pAll, tHit, veto, risk, hitAt, bounces: bW > 0 ? bSum / bW : 0, clutter: near * dt, press: press * dt };

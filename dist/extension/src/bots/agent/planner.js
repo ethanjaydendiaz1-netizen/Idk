@@ -67,6 +67,15 @@ export class Planner {
       const d = Math.sqrt(d2) - rr;
       if (d < comfort) c += wc * (comfort - d) * (comfort - d);
     }
+    const rm = this.rams;
+    if (rm) {
+      // Ramming range: keep clear of other tanks (where they are heading, not only where they are).
+      const D = this.P.ramDist, kk = Math.min(k, 20) * this.cfg.dt, touch = 2 * R + 2;
+      for (let i = 0; i < rm.length; i++) {
+        const t = rm[i], d = Math.hypot(x - (t.x + t.vx * kk), y - (t.y + t.vy * kk));
+        if (d < D) c += this.P.wRam * (1 - d / D) * (1 - d / D) + (d < touch ? 4 * this.P.wRam : 0);
+      }
+    }
     const hz = this.hazards;
     if (hz) for (let i = 0; i < hz.length; i++) {
       const h = hz[i];
@@ -89,13 +98,13 @@ export class Planner {
 
   plan(ctx) {
     const { me, tracks, walls } = ctx;
-    if (!this.squeezing) this.deadline = this.P.planMs ? performance.now() + this.P.planMs : 0;
     const H = this.H, P = this.P;
     const frozen = ctx.frozenTicks || 0;
     this.nav = ctx.nav;
     this.walls = walls;
     if (!this.squeezing) { if (!this.expCache) this.expCache = new Map(); else this.expCache.clear(); }
-    this.hazards = ctx.hazards ? ctx.hazards.map((h) => { const d = Math.hypot(me.x - h.x, me.y - h.y); return d >= h.r ? h : { x: h.x, y: h.y, r: d - 1 }; }).filter((h) => h.r > 2) : null;
+    this.rams = this.P.ramDist && ctx.rams ? ctx.rams.map((t) => ({ x: t.x, y: t.y, vx: t.vx || 0, vy: t.vy || 0 })) : null;
+    this.hazards = ctx.hazards ? ctx.hazards.filter((h) => (me.x - h.x) ** 2 + (me.y - h.y) ** 2 >= h.r * h.r) : null;
     this.cull(me, tracks);
     const pick = this.pick = ctx.goal && ctx.goal.pickup;
     if (!this.pg) this.pg = new Float64Array(CONTROLS.length);
@@ -126,9 +135,6 @@ export class Planner {
     const pool = [];
     const consider = (i1, k1, i2) => {
       const r = this.evaluate(ctx, i1, k1, i2);
-      // Waiting first is free at the end of the horizon, so a plan could put a move off forever;
-      // when a move is due (ctx.delayCost), each tick of standing first costs something.
-      if (ctx.delayCost && CONTROLS[i1][0] === 0 && r.cost < C_COLL) r.cost += ctx.delayCost * k1;
       pool.push(r);
       if (!best || r.cost < best.cost) best = r;
     };
@@ -227,11 +233,6 @@ export class Planner {
       finally { P.safety = sf; P.deepBeam = w0; P.deepSeg = s0; }
     }
 
-    // How many different first moves still have a clean path: few left means the fire is closing in.
-    let mask = 0;
-    for (const r of pool) if (r.coll < 0 && r.cost < C_COLL) mask |= 1 << r.i1;
-    let opts = 0; for (; mask; mask &= mask - 1) opts++;
-    best.opts = opts;
     this.prev = { i1: best.i1, k1: best.k1, i2: best.i2 };
     this.chosen(ctx, best);
     return best;
@@ -316,7 +317,6 @@ export class Planner {
     let depth = kFrom;
     for (let k0 = kFrom; k0 < kTo; k0 += L) {
       const k1 = Math.min(kTo, k0 + L);
-      if (this.deadline && performance.now() > this.deadline) W = Math.min(W, 40);
       const next = new Map();
       for (const n of nodes) {
         for (let i = 0; i < CONTROLS.length; i++) {
@@ -339,16 +339,7 @@ export class Planner {
       }
       if (!next.size) break;
       nodes = [...next.values()];
-      if (nodes.length > W) {
-        nodes.sort((a, b) => a.c - b.c);
-        if (this.P.diverseBeam) {
-          // Keep the best path from each 12 px patch first, so the beam does not all crowd into one pocket.
-          const seen = new Set(), keep = [], rest = [];
-          for (const n of nodes) { const b = ((n.x / 12) | 0) * 1000 + ((n.y / 12) | 0); if (!seen.has(b) && keep.length < W) { seen.add(b); keep.push(n); } else rest.push(n); }
-          for (let i = 0; keep.length < W && i < rest.length; i++) keep.push(rest[i]);
-          nodes = keep;
-        } else nodes.length = W;
-      }
+      if (nodes.length > W) { nodes.sort((a, b) => a.c - b.c); nodes.length = W; }
       depth = k1;
     }
     return { depth, nodes };
@@ -389,7 +380,7 @@ export class Planner {
     }
     if (ctx.pocket) c += ctx.pocket(s.x, s.y);
     if (ctx.danger) c += ctx.danger(s.x, s.y);
-    if (ctx.heat) { const h = ctx.heat[ctx.nav.node(s.x, s.y)]; c += ctx.wHeat * (ctx.wHeat < 0 ? Math.min(h, P.heatCap ?? 2.5) : h); }
+    if (ctx.heat) { const h = ctx.heat[ctx.nav.node(s.x, s.y)]; c += ctx.wHeat * (ctx.wHeat < 0 ? Math.min(h, 2.5) : h); }
     if (ctx.zone) { const z = ctx.zone, d = Math.hypot(s.x - z.x, s.y - z.y) - z.r; if (d > 0) c += 1500 + z.w * 8 * ctx.nav.at(z.field, s.x, s.y); }
     if (ctx.crowd) {
       const D = P.spaceDist;

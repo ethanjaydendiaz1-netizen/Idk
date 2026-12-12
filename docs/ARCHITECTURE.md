@@ -365,3 +365,11 @@ Point-blank deaths came from fire around other tanks: shells are thickest next t
 - DEFAULT_PARAMS are 2a7891c's with two exceptions. blastPredict is on: shrapnel knowledge. maxIdle is 30: the stand-still fix.
 - Knowledge kept from later rounds: charged-laser timing, aim stability, frag/mine shrapnel prediction, safe frag detonation, mine-laying only while driving clear of walls, the mine-hazard fix. Movement fixes kept: the idle nudge, delay cost and gap-timing override against stand-stills. The Flexer reposition no longer seeks heat, as in 2a7891c.
 - Kept, because they do not change behaviour: strict highlights, kill metadata.
+
+## Round 24: back to the 41e1538 build (the user's favourite Flexer), with a skill-only ladder
+
+- Source restored from commit 41e1538: Round 5 personalities. Flexer dives into storms and backs off only when no way through exists.
+- Difficulty is skill only. Reaction delay, aim noise, fire strictness and planning depth change by level. Personalities are never overridden. Untouchable is Insane plus re-aiming every other tick, longer target prediction and no quality lightening.
+- Head-to-head checks (4 vs 4, 8 matches each): every level beats the one below. Insane vs Untouchable: 14/26 vs 28/19 kills/deaths.
+- Ramming buffer in the planner. Other tanks are kept 60 px away, using their predicted position, every tick. Close passes fell from 2.0% to 0.1% of the time.
+- Fire threshold ×0.85 outside chaos modes. Against the original code: 29/23 vs 24/31 kills/deaths, 49 vs 60 shots per kill.
