@@ -463,7 +463,15 @@ export class Match {
       case 'defense': return near >= 2 || storm >= 2 ? ['holds the line', 5] : null;
       case 'attack': return dist <= 70 ? ['point blank', 5] : null;
       case 'balanced': return shots <= 1 && dist >= 150 ? ['one shot, one kill', 5] : null;
-      case 'flexer': return storm >= 4 ? [`kill in the storm (${storm} shells)`, 6] : null;
+      case 'flexer': {
+        if (storm >= 4) return [`kill in the storm (${storm} shells)`, 6];
+        // Trick shots count as flexing too: a banked kill while facing away, a long bank, or a bank mid-dodge.
+        const off = Math.abs(Math.atan2(Math.sin(Math.atan2(e.y - k.y, e.x - k.x) - k.a), Math.cos(Math.atan2(e.y - k.y, e.x - k.x) - k.a)));
+        if (bn >= 1 && off > 2.2) return [`no-look trick shot ×${bn}`, 6];
+        if (bn >= 3) return [`trick shot ×${bn}`, 5 + Math.min(bn, 3) - 2];
+        if (bn >= 2 && storm >= 2) return ['trick shot mid-dodge', 6];
+        return null;
+      }
     }
     return null;
   }

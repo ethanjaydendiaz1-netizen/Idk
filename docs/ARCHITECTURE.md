@@ -435,3 +435,21 @@ Point-blank deaths came from fire around other tanks: shells are thickest next t
 - Mid device no longer lightens by match size (lightAt 99); Low still does, protected by the thinking budget. Rookie and Normal keep LIGHT (difficulty ladder).
 - Untouchable adds Flexer-grade dodge search and more: beam 10, 160 tracked shells, long beam 24, deep beam 160, escape top 10, foresee 180, re-plan every tick (no plan reuse, no calm skip).
 - Insane vs Untouchable (4 vs 4, 4 runs): Insane 19 kills / 47 deaths, Untouchable 56 / 33. Cost: 8 Untouchable bots in frenzy about 16 ms per tick single-threaded (helper threads split this on Mid and High).
+
+### Round 33: rule adapter, nudge fix, Flexer trick-shot highlights
+
+- **Rule adapter** (`src/bots/agent/rules.js`, on for every bot): reads the live rules (custom sliders, chaos
+  modifiers, chaos shifts) and computes a threat ratio, shell speed / tank speed (clamped 0.75–1.8). When the ratio
+  is above 1, the planner's last-resort escape search (doom boost) scales up by it. A/B over fast, railgun and
+  glacier, 8 runs × 8 matches: 304 kills / 298 deaths vs 245 / 315 without; Flexer 138 / 79 vs 82 / 101. No measured
+  CPU cost (railgun, 8 bots: 6.2 vs 6.4 ms per tick).
+- **Keeping more distance measured worse** in every form tried: linear, square root, distance-only, clearance-only,
+  and Flexer's point-blank zone alone. Kills fell by up to a third while deaths barely moved, because the planner
+  already simulates the real shell speed. It stays opt-in (`ruleDistance`).
+- **Nudge fix** (no rewards or penalties): a nudge now lasts its full time instead of ending on arrival. Arriving
+  counts as a hold, not a stand-still. Spots used in the last 8 s are skipped. Detours over 1.5 cells are skipped.
+  The random term is gone, and spots that peek at the opponent are preferred. Plain: nudges per bot-minute
+  17.0 → 10.7, back where it started after 3 s 29% → 22%, pointless stills 7.1% → 4.0%.
+- **Flexer trick shots:** about half of Flexer's kills are already 2+ bounce bank shots. An extra aim bonus did not
+  add more, so none was added. Flexer kills now get highlights: "no-look trick shot" (banked kill while facing away),
+  "trick shot ×N" (3+ bounces) and "trick shot mid-dodge" (bank with 2+ shells nearby), plus the storm kill.

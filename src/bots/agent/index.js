@@ -9,6 +9,7 @@ import { Planner, C_COLL } from './planner.js';
 import { Tactics } from './tactics.js';
 import { MazeInfo } from './mazeinfo.js';
 import { GapPlanner } from './gaps.js';
+import { adaptToRules, ruleBase } from './rules.js';
 
 export const DEFAULT_PARAMS = Object.freeze({
   horizon: 60, tail: 30, k1: [3, 8, 16, 28, 45], k1Calm: [3, 12, 30],
@@ -23,7 +24,7 @@ export const DEFAULT_PARAMS = Object.freeze({
   fireThr: [0.22, 0.32, 0.5], doubleThr: 0.25, shotgunThr: 0.5,
   shieldTrigger: 15, homingMaxCells: 2, wLaserDanger: 250,
   gatlingThr: 0.2, fragThr: 0.35, fragBlast: 75, deathrayThr: 0.55,
-  rcMaxCells: 6, sideTargets: 0, ramDist: 60, wRam: 400, wPB: 0, pbDist: 120, pbFacing: true, doomBoost: 6, trapFire: false, sureShot: 0, trapAim: 0, fireBase: 0.85, mineSpacing: 2, wBlastDanger: 400, blastPredict: true,
+  rcMaxCells: 6, sideTargets: 0, ramDist: 60, wRam: 400, wPB: 0, pbDist: 120, pbFacing: true, doomBoost: 6, ruleAdapt: true, ruleDistance: false, trapFire: false, sureShot: 0, trapAim: 0, fireBase: 0.85, mineSpacing: 2, wBlastDanger: 400, blastPredict: true,
   reactTicks: 0, maxTracks: 64, calmSkip: true, squeeze: true, deepBeam: 40, deepSeg: 5, longTicks: 150, longBeam: 10, longSeg: 10,
   wSpace: 60, spaceDist: 115, zoneMargin: 30, wZone: 4,
   gapTiming: true, gapCount: 6, gapEvery: 6, wSched: 2.5, replanEvery: 2, clearTicks: 15, wBump: 40, weaponPatience: 4, maxIdle: 30, idleQuick: 15,
@@ -180,6 +181,7 @@ export class Agent {
     if (!me.alive) return IDLE;
     if (this.maze !== world.maze) this.reset(world);
     if (this.planner.cfg !== world.cfg) this.planner.cfg = world.cfg;
+    if (this.P.ruleAdapt && this.ruleCfg !== world.cfg) { this.ruleCfg = world.cfg; if (!this.ruleBase) this.ruleBase = ruleBase(this.P); this.threat = adaptToRules(this.P, this.ruleBase, world.cfg); }
     const cfg = world.cfg, P = this.P, dt = cfg.dt;
     if (me.rcId >= 0) return this.steerRc(world, me);
 
@@ -260,7 +262,8 @@ export class Agent {
       this.nudge = this.reposition(world, me, opp, goal, zone ? { x: zone.x, y: zone.y, r: zoneSafe } : null);
       this.idle = 0;
     }
-    if (this.nudge && world.tick < this.nudge.until && Math.hypot(me.x - this.nudge.x, me.y - this.nudge.y) > 10) goal = this.nudge.goal; else this.nudge = null;
+    // A nudge lasts its full time: once there the bot holds the new spot instead of being pulled straight back.
+    if (this.nudge && world.tick < this.nudge.until) goal = this.nudge.goal; else this.nudge = null;
     const box = this.nearBox(world, me, opp);
     if (box && !this.hold) goal = box;
     const storm = this.stormCount(tracks, me);
@@ -360,6 +363,9 @@ export class Agent {
     const m = world.maze, nav = this.nav, D = m.cellDist(), mc = m.cellOf(me.x, me.y), P = this.P;
     const pocket = this.pocketCost(world), danger = this.weaponDanger(world, opp), off = m.cell * 0.28;
     let best = null, bs = Infinity;
+    const recent = (this.nudgeSpots || []).filter((q) => world.time - q.t < 8);
+    this.nudgeSpots = recent;
+    const here = goal ? goal.cost(nav.at(goal.field, me.x, me.y)) : 0;
     for (let c = 0; c < m.nCells; c++) {
       if (D[mc][c] > 2) continue;
       const p = m.center(c);
@@ -367,15 +373,21 @@ export class Agent {
         const x = p.x + ox * off, y = p.y + oy * off, n = nav.node(x, y);
         if (!nav.pass[n] || Math.hypot(x - me.x, y - me.y) < m.cell * 0.5) continue;
         if (zone && Math.hypot(x - zone.x, y - zone.y) > zone.r) continue;
-        let sc = (goal ? goal.cost(nav.at(goal.field, x, y)) : 0) + Math.abs(P.wHeat) * (this.heat ? this.heat[n] : 0) + P.wOpen * (1 - nav.open[n]) + this.rng.next() * 25;
+        if (recent.some((q) => Math.hypot(q.x - x, q.y - y) < m.cell * 0.5)) continue;
+        const gc = goal ? goal.cost(nav.at(goal.field, x, y)) : 0;
+        // A spot clearly worse for the current goal would only pull the bot back afterwards (a round trip).
+        if (goal && gc > here + 1.5 * m.cell) continue;
+        let sc = gc + Math.abs(P.wHeat) * (this.heat ? this.heat[n] : 0) + P.wOpen * (1 - nav.open[n]);
         if (pocket) sc += pocket(x, y);
         if (danger) sc += danger(x, y);
-        if (opp && world.ammo(opp) > 0 && segmentClear(opp.x, opp.y, x, y, world.walls, 2.5)) sc += 0.5 * (this.tactics.wExposure ?? P.wExposureAttack);
+        // Prefer a peek: a spot with a firing line to the opponent (when it has one, it can shoot from there).
+        if (opp && segmentClear(opp.x, opp.y, x, y, world.walls, 2.5)) sc -= m.cell * 0.8;
         if (sc < bs) { bs = sc; best = { x, y }; }
       }
     }
     if (!best) return null;
-    return { x: best.x, y: best.y, until: world.tick + 75, goal: { key: 'nudge', field: nav.field([best]), cost: (d) => 1.5 * d } };
+    this.nudgeSpots.push({ x: best.x, y: best.y, t: world.time });
+    return { x: best.x, y: best.y, until: world.tick + 120, goal: { key: 'nudge', field: nav.field([best]), cost: (d) => 1.5 * d } };
   }
 
   nearBox(world, me, opp) {
@@ -484,6 +496,7 @@ export class Agent {
   stillReason(world, me, tracks) {
     if (this.timing) return 'gap';
     if (this.hold) return 'hold';
+    if (this.nudge && Math.hypot(me.x - this.nudge.x, me.y - this.nudge.y) <= 14) return 'hold';
     const R = world.cfg.tankRadius, r2 = (R + this.P.safety + 18) ** 2;
     for (const t of tracks) {
       for (let k = Math.max(1, t.lethalFrom); k <= Math.min(t.end, 30); k += 2) if ((t.xs[k] - me.x) ** 2 + (t.ys[k] - me.y) ** 2 < r2) return 'dodge';
