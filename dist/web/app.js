@@ -53,7 +53,7 @@ function setTab(tab) {
 }
 const MODES = {
   balanced: ['Balanced', 'adapts to you: ambushes chasers, pushes campers, and takes sharp shots'],
-  attack: ['All-out attack', 'non-stop pressure from just outside ramming range; fires on thin chances'],
+  attack: ['All-out attack', 'reckless: charges through fire and fires on thin chances, only backs off when there is truly no way through; stays out of ramming range'],
   defense: ['Full defence', 'impenetrable: plans deepest, never over-commits shells, waits out every storm'],
   sniper: ['Sniper', 'patient long-range shots from far away; only fires on clean, high-chance lines'],
   trapper: ['Trapper', 'corners tanks in dead ends and covers the exit; lays mines'],

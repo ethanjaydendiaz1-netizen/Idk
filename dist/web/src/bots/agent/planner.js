@@ -125,6 +125,9 @@ export class Planner {
     const pool = [];
     const consider = (i1, k1, i2) => {
       const r = this.evaluate(ctx, i1, k1, i2);
+      // Waiting first is free at the end of the horizon, so a plan could put a move off forever;
+      // when a move is due (ctx.delayCost), each tick of standing first costs something.
+      if (ctx.delayCost && CONTROLS[i1][0] === 0 && r.cost < C_COLL) r.cost += ctx.delayCost * k1;
       pool.push(r);
       if (!best || r.cost < best.cost) best = r;
     };

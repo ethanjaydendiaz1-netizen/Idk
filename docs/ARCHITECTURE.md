@@ -291,3 +291,9 @@ Test: 8-tank Insane matches with power-up rain where every box is a frag or a mi
 - Overall in that test: 34 deaths in 24 matches before; 26 after the shrapnel prediction; 34 in 36 matches (0.94 per match vs 1.42) after the mine fix.
 - Thick fire: the planner cut the pull toward fire to 35% when more than 12 shells were near. Removing that cut for Flexer made it worse (frenzy 0.44 → 0.71 and 0.63 → 1.18 deaths/min on two seed sets, fewer kills). Kept instead: the cut is skipped only while the planner's best path is clean (`thickDive: 'clean'`). Frenzy, 4 seed sets: 0.86 vs 0.71 deaths/min (within noise), 61 vs 54 kills, 44.9% vs 43.1% of time with 4+ shells within 90 px. Plain, 2 seed sets: 1.12 vs 1.38 deaths/min.
 - Scripted storms unchanged (15/20, 14/20, 20/20); two-attacker hallway 12/20 (was 10/20).
+
+### Round 14: reckless attack, stand-still in Untouchable
+
+- Attack personality rewritten to be reckless: almost no exposure or fire-clearance cost, low comfort, lower fire thresholds, no pull away from shell heat. It only backs out of fire when the planner's best path still collides (`flexOnlyImpossible`). Minimum standoff 90 px is kept (out of ramming range).
+- Shrapnel prediction (`blastPredict`) is now on for every bot, not only Flexer.
+- Stand-still bug (worst in Untouchable): the planner scores a plan at the end of its horizon, so "wait, then move" cost the same as "move now" and the bot kept putting its reposition off (first control was "stand still" in every stalled case checked). While a reposition is due, each tick of waiting first now costs a little, and the reposition goal weight is at least 6 (Untouchable had 1, weaker than its exposure and crowding costs). Untouchable, 8 tanks, 2 matches: still (no move, no turn) 23% → 17%, stalls over 1 s 14 → 8; Insane is 16%. Remaining stalls are mostly ambush waits and shot timing.
