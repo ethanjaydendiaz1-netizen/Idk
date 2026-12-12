@@ -23,7 +23,7 @@ export const DEFAULT_PARAMS = Object.freeze({
   fireThr: [0.22, 0.32, 0.5], doubleThr: 0.25, shotgunThr: 0.5,
   shieldTrigger: 15, homingMaxCells: 2, wLaserDanger: 250,
   gatlingThr: 0.2, fragThr: 0.35, fragBlast: 75, deathrayThr: 0.55,
-  rcMaxCells: 6, sideTargets: 0, ramDist: 60, wRam: 400, doomBoost: 6, trapFire: false, sureShot: 0, trapAim: 0, fireBase: 0.85, mineSpacing: 2, wBlastDanger: 400, blastPredict: true,
+  rcMaxCells: 6, sideTargets: 0, ramDist: 60, wRam: 400, wPB: 0, pbDist: 120, pbFacing: true, doomBoost: 6, trapFire: false, sureShot: 0, trapAim: 0, fireBase: 0.85, mineSpacing: 2, wBlastDanger: 400, blastPredict: true,
   reactTicks: 0, maxTracks: 64, calmSkip: true, squeeze: true, deepBeam: 40, deepSeg: 5, longTicks: 150, longBeam: 10, longSeg: 10,
   wSpace: 60, spaceDist: 115, zoneMargin: 30, wZone: 4,
   gapTiming: true, gapCount: 6, gapEvery: 6, wSched: 2.5, replanEvery: 2, clearTicks: 15, wBump: 40, weaponPatience: 4, maxIdle: 30, idleQuick: 15,
@@ -79,7 +79,7 @@ export const STYLES = {
     wHeat: -75, comfort: 3, wClear: 0.1, safety: 0.5, stormHold: false, wMove: 0.02, wOpen: 5, wSpace: 30, spaceDist: 70,
     noLighten: true, horizon: 60, tail: 30, k1: [3, 8, 16, 28, 45], k2: [6, 14, 26], beam: 8, maxTracks: 120, emergencySamples: 300,
     longTicks: 200, longBeam: 16, deepBeam: 100, escapeTop: 8,
-    wExposureAttack: 6, attackBias: 0.4, retreatBias: -1, pressureDelay: 4, flexOnlyImpossible: true, flexRetreatHeat: 45,
+    wExposureAttack: 6, attackBias: 0.4, retreatBias: -1, pressureDelay: 4, flexOnlyImpossible: true, flexRetreatHeat: 45, wPB: 400,
   },
   ghost: {
     wExposureAttack: 70, wExposureRetreat: 150, trickBonus: 0.25, wMove: 0.04, comfort: 13, wClear: 0.8,
@@ -325,6 +325,8 @@ export class Agent {
       schedule, wSched: P.wSched,
       heat: P.wHeat ? this.heat : null, wHeat: (P.flexOnlyImpossible ? (this.planner.last && this.planner.last.coll >= 0 ? P.flexRetreatHeat : P.wHeat) : P.wHeat < 0 && storm >= (P.flexRetreat || Infinity) ? P.flexRetreatHeat : P.wHeat < 0 && storm >= (P.flexMax || Infinity) ? P.flexCalm : P.wHeat) * (tracks.length > 12 && !P.flexOnlyImpossible ? 0.35 : 1) * (this.tactics.mode === 'hill' && P.wHeat > 0 ? 0.4 : 1),
       zone: zone ? { x: zone.x, y: zone.y, r: zoneSafe, w: P.wZone, field: this.zoneGoal.goal.field } : null,
+      pb: P.wPB ? world.tanks.filter((t) => t.alive && t.id !== this.id && !(world.teams && world.teams[t.id] === world.teams[this.id]) && Math.abs(t.x - me.x) < 260 && Math.abs(t.y - me.y) < 260 && world.ammo(t) > 0)
+        .map((t) => ({ x: t.x, y: t.y, vx: t.vx, vy: t.vy, a: t.a, los: segmentClear(t.x, t.y, me.x, me.y, world.walls, 1) })) : null,
       rams: world.tanks.filter((t) => t.alive && t.id !== this.id && Math.abs(t.x - me.x) < 200 && Math.abs(t.y - me.y) < 200),
       crowd: P.wSpace && this.tactics.mode !== 'hill' ? world.tanks.filter((t) => t.alive && t.id !== this.id && Math.abs(t.x - me.x) < 300 && Math.abs(t.y - me.y) < 300) : null,
       hazards: world.mines.length ? world.mines.map((m) => ({ x: m.x, y: m.y, r: cfg.tankRadius + cfg.mineRadius + 1.5 })) : null,

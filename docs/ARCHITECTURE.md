@@ -404,3 +404,10 @@ Point-blank deaths came from fire around other tanks: shells are thickest next t
 - Vulture strikes back: when an enemy shell is about to pass close by, it remembers who fired, targets that tank for 3.5 s and fires more readily at it.
 - Personality highlights: sniper long shot / bank shot, vulture strikes back, trapper trap sprung / cornered, ambusher ambush (killing shell fired while still), ghost from the shadows, hunter hunted the leader, collector power play, trickster trick shot, defense holds the line, attack point blank, balanced one shot one kill, flexer kill in the storm. Every personality now gets highlights in test matches.
 - A/A test (identical sides) shows kill totals can differ by up to 15 in one 8-match run, so single A/B runs are noisy; conclusions above use 16–32 matches.
+
+## Round 29: Flexer point-blank zone
+
+- Flexer deaths: about half of the killing shells were fired from 110 px or closer, and Flexer spent about 20% of its time within 110 px of an enemy in line of sight.
+- New planner cost (Flexer only, wPB 400, 120 px): near an armed enemy (its predicted position), scaled by line of sight (1 or 0.4) and by where the enemy's barrel points ((1 + cos)/2 squared). In front of a barrel is avoided; behind or beside it is still the kill spot.
+- Plain, 32 matches with Flexer in seat 0: deaths/min 0.97 → 0.50, kills/min about 1.6 → 1.23, kills per death 1.7 → 2.6; time at point-blank range in sight 20% → 5%. Without the facing factor kills halved (0.74/min), so it was rejected. Frenzy (8 matches): 0.86 → 0.59 deaths/min, 1.35 → 1.55 kills/min.
+- Storm diving unchanged: time among 4+ shells 20% vs 21% plain, 38% vs 36% frenzy.

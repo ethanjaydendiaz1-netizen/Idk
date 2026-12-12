@@ -78,6 +78,14 @@ export class Planner {
         c += this.P.wRam * u * u + (d < touch ? 4 * this.P.wRam : 0);
       }
     }
+    const pb = this.pb;
+    if (pb) {
+      const D = this.P.pbDist, kk = Math.min(k, 20) * this.cfg.dt;
+      for (let i = 0; i < pb.length; i++) {
+        const t = pb[i], dx = x - (t.x + t.vx * kk), dy = y - (t.y + t.vy * kk), d2 = dx * dx + dy * dy;
+        if (d2 < D * D) { const u = 1 - Math.sqrt(d2) / D; c += t.w * u * u; }
+      }
+    }
     const hz = this.hazards;
     if (hz) for (let i = 0; i < hz.length; i++) {
       const h = hz[i];
@@ -105,6 +113,12 @@ export class Planner {
     this.nav = ctx.nav;
     this.walls = walls;
     if (!this.squeezing) { if (!this.expCache) this.expCache = new Map(); else this.expCache.clear(); }
+    // Point-blank zone: close to an armed enemy a fresh shot cannot be dodged.
+    this.pb = this.P.wPB && ctx.pb ? ctx.pb.map((t) => {
+      // Danger scales with where the barrel points: in front of it a fresh shot is inevitable, behind it is the kill spot.
+      const f = this.P.pbFacing ? Math.max(0.1, (1 + Math.cos(t.a - Math.atan2(me.y - t.y, me.x - t.x))) / 2) ** 2 : 1;
+      return { x: t.x, y: t.y, vx: t.vx || 0, vy: t.vy || 0, w: this.P.wPB * (t.los ? 1 : 0.4) * f };
+    }) : null;
     this.rams = this.P.ramDist && ctx.rams ? ctx.rams.map((t) => ({ x: t.x, y: t.y, vx: t.vx || 0, vy: t.vy || 0 })) : null;
     // Inside a mine's zone already: never get closer to it (rather than ignoring it).
     this.hazards = ctx.hazards ? ctx.hazards.map((h) => { const d = Math.hypot(me.x - h.x, me.y - h.y); return d >= h.r ? h : { x: h.x, y: h.y, r: d - 1 }; }).filter((h) => h.r > 2) : null;
