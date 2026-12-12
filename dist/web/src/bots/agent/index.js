@@ -1,5 +1,5 @@
 import { Rng } from '../../sim/rng.js';
-import { segmentClear, angleWrap } from '../../sim/geometry.js';
+import { segmentClear, angleWrap, resolveCircleWalls } from '../../sim/geometry.js';
 import { IDLE, traceProjectile, turnToward } from '../common.js';
 import { NavGrid } from './navgrid.js';
 import { predictThreats, filterNear, burst } from './threats.js';
@@ -77,12 +77,11 @@ export const STYLES = {
     fireThr: [0.3, 0.4, 0.55], pressureDelay: 12,
   },
   flexer: {
-    wHeat: -75, comfort: 3, wClear: 0.1, safety: 0.5, stormHold: false, wMove: 0.02, wOpen: 5, wSpace: 160, spaceDist: 140, minStandoff: 120, tooCloseCost: 4,
-    noLighten: true, horizon: 60, tail: 30, k1: [3, 8, 16, 28, 45], k2: [6, 14, 26], beam: 8, maxTracks: 120, emergencySamples: 300,
-    longTicks: 200, longBeam: 16, deepBeam: 100, escapeTop: 8,
+    wHeat: -75, comfort: 3, wClear: 0.1, safety: 0.5, stormHold: false, wMove: 0.02, wOpen: 5, wSpace: 30, spaceDist: 70,
+    noLighten: true, horizon: 60, tail: 30, k1: [3, 8, 16, 28, 45], k2: [6, 14, 26], beam: 8, maxTracks: 200, emergencySamples: 500,
+    longTicks: 200, longBeam: 20, deepBeam: 150, escapeTop: 8,
     wExposureAttack: 6, attackBias: 0.4, retreatBias: -1, pressureDelay: 4, flexOnlyImpossible: true, flexRetreatHeat: 45,
-    stormSeek: true, stormMin: 4, stormSeekBusy: 6, stormSeekDist: 600, heatCap: 6, flexMinOpts: 2, ownCap: 3,
-    emergencySamples: 500, deepBeam: 150, longBeam: 20, maxTracks: 200,
+    stormSeek: true, stormMin: 4, stormSeekBusy: 12, stormSeekDist: 600, heatCap: 6, ownCap: 3,
   },
   ghost: {
     wExposureAttack: 70, wExposureRetreat: 150, trickBonus: 0.25, wMove: 0.04, comfort: 13, wClear: 0.8,
@@ -846,6 +845,12 @@ export class Agent {
     const info = MazeInfo.of(m);
     for (const k of world.mines) if (k.owner === this.id && D[mc][m.cellOf(k.x, k.y)] < this.P.mineSpacing) return false;
     const mx = me.x - Math.cos(me.a) * (cfg.tankRadius + cfg.mineRadius + 2), my = me.y - Math.sin(me.a) * (cfg.tankRadius + cfg.mineRadius + 2);
+    // Only drop it while driving forward at speed and where no wall nudges it toward the tank;
+    // otherwise the tank sits on its own mine while it arms.
+    if ((me.sp || 0) < 0.6 * cfg.tankSpeed || me.lastDrive !== 1) return false;
+    const probe = { x: mx, y: my };
+    resolveCircleWalls(probe, cfg.mineRadius + 2, world.walls);
+    if (Math.hypot(probe.x - mx, probe.y - my) > 0.5) return false;
     const cell = m.cellOf(mx, my);
     const corridor = info.degree[cell] <= 2;
     const onRoute = D[oc][cell] < dc && D[oc][cell] + D[cell][mc] <= dc + 1;

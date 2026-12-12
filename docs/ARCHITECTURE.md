@@ -328,3 +328,9 @@ Death audit (what the planner believed the tick before each death, 8 tanks, Flex
 - The planner counts how many different first moves still have a clean path (`opts`); with 2 or fewer left Flexer backs out of the heat and drops the storm goal, instead of waiting for no path at all.
 - Own-shell limit (`ownCap: 3`) that chaos fire does not lift; wider last-ditch search for Flexer (500 emergency samples, deep beam 150, long beam 20, 200 tracks, same as Untouchable).
 - Frenzy, 4 seed sets: 4+ shells within 90 px 56% → 64.5%, 8+ 21% → 27%, deaths 1.61 → 0.90/min. Plain: 4+ 40% → 25.5% (fewer close fights), deaths 1.04 → 1.60/min (one seed set 3.42). Death audit: 21 → 16 (plain), 18 → 18 (frenzy). Scripted storms 16 shells 15 → 16/20, 24 shells 14 → 15/20 (first change to move these), hallway 20/20, two attackers in a hallway 8/20 (was 10–12).
+
+### Round 19: Flexer back in the storms, mine-laying fix
+
+- Undone from Round 18 (they pulled Flexer away from storms): the large crowd/standoff distance and the early back-out on few escape routes. Kept: own-shell limit in chaos and the wider last-ditch search. Flexer now keeps heading for thicker storms until 12 shells are around (was 6).
+- Mine-laying bug (all bots): a mine is dropped 2 px outside the trigger range; when the bot was reversing or the mine was pushed off a wall it ended up next to the tank, the hazard rule stopped the tank getting closer, it stalled while the mine armed under it and set it off when it left. Mines are now only laid while driving forward at 60%+ speed with the drop spot clear of walls. Frag/mine-only rain test, 24 matches: 0 shrapnel deaths.
+- 2 seed sets × 4 matches: frenzy 4+ shells within 90 px 65%, 8+ 26.5%, deaths 0.97/min; plain 4+ 37.5%, 8+ 4%, deaths 1.72/min.
