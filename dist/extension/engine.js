@@ -149,7 +149,7 @@ export class Match {
     this.lives.fill(LIVES);
     if (this.mode === 'lives') this.world.lives = this.lives; this.respawnAt = new Array(this.n).fill(-1);
     if (this.mode === 'zone') { const m = this.world.maze; this.world.zone = { x: m.width / 2, y: m.height / 2, r: Math.hypot(m.width, m.height) / 2 + 20, r0: Math.hypot(m.width, m.height) / 2 + 20 }; this.outside = new Array(this.n).fill(0); }
-    this.endBase = null; this.weave = Array.from({ length: this.n }, () => new Map()); this.lastNearT = new Array(this.n).fill(-9); this.clutch = new Array(this.n).fill(0); this.dodgeT = Array.from({ length: this.n }, () => []); this.lastHl = new Array(this.n).fill(-99); this.lastAnyHl = -99;
+    this.endBase = null; this.weave = Array.from({ length: this.n }, () => new Map()); this.lastNearT = new Array(this.n).fill(-9); this.clutch = new Array(this.n).fill(0); this.dodgeT = Array.from({ length: this.n }, () => []); this.lastHl = new Array(this.n).fill(-99); this.lastAnyHl = -99; this.xf = new Array(this.n).fill(0);
     this.streak = new Array(this.n).fill(0); this.shotT = Array.from({ length: this.n }, () => []); this.shotStill = []; this.lastKillT = new Array(this.n).fill(-9); this.roundKills = new Array(this.n).fill(0);
     this.meta = new Array(this.n).fill(null);
     this.lastHoldNote = new Array(this.n).fill(0);
@@ -454,6 +454,26 @@ export class Match {
     return null;
   }
 
+  // Crossing a duel: shells from two different enemies close by, fired from opposite sides.
+  crossfire(i, t, w) {
+    const owners = new Map();
+    for (const p of w.projectiles) {
+      if (p.owner < 0 || p.owner === i || (this.teams && this.teams[p.owner] === this.teams[i])) continue;
+      if (Math.hypot(p.x - t.x, p.y - t.y) > 70) continue;
+      owners.set(p.owner, (owners.get(p.owner) || 0) + 1);
+    }
+    if (owners.size < 2) { this.xf[i] = 0; return; }
+    const ids = [...owners.keys()].filter((id) => w.tanks[id].alive);
+    let opposite = false;
+    for (let a = 0; a < ids.length && !opposite; a++) for (let b = a + 1; b < ids.length; b++) {
+      const A = w.tanks[ids[a]], B = w.tanks[ids[b]];
+      const ang = Math.abs(Math.atan2(Math.sin(Math.atan2(A.y - t.y, A.x - t.x) - Math.atan2(B.y - t.y, B.x - t.x)), Math.cos(Math.atan2(A.y - t.y, A.x - t.x) - Math.atan2(B.y - t.y, B.x - t.x))));
+      if (ang > 2.2) { opposite = true; break; }
+    }
+    this.xf[i] = opposite ? (this.xf[i] || 0) + 1 : 0;
+    if (this.xf[i] === 3) { this.xfCount = (this.xfCount || 0) + 1; this.highlight(i, 'through the crossfire', w, false, 6); }
+  }
+
   events(w) {
     for (const e of w.events) {
       if (e.type === 'fire' && e.tank >= 0 && this.shotT[e.tank]) { const a = this.shotT[e.tank], t = w.tanks[e.tank]; a.push(w.time); if (a.length > 12) a.shift(); (this.shotStill[e.tank] ||= []).push({ t: w.time, still: Math.abs(t.sp || 0) < 3 }); if (this.shotStill[e.tank].length > 12) this.shotStill[e.tank].shift(); continue; }
@@ -494,6 +514,7 @@ export class Match {
         if (ts.length >= Math.max(12, Math.ceil(w.cfg.maxBullets * this.n * 0.08))) { this.highlight(i, `dodge chain ×${ts.length}`, w, false, 3 + ts.length / 4); ts.length = 0; }
       }
       this.near[i] = t.stats.nearMisses;
+      if (t.alive && w.tick % 6 === 0) this.crossfire(i, t, w);
       const b = this.bots[i], h = this.meta[i] ? !!this.meta[i].hold : !!(b && b.hold);
       if (h && !this.holding[i] && t.alive && (!this.lastHoldNote[i] || w.time - this.lastHoldNote[i] > 15)) { this.lastHoldNote[i] = w.time; this.note(`${this.name(i)} holds back: waiting for a gap in the storm`, i); }
       this.holding[i] = h;

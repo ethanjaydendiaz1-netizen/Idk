@@ -79,7 +79,7 @@ export const STYLES = {
     wHeat: -75, comfort: 3, wClear: 0.1, safety: 0.5, stormHold: false, wMove: 0.02, wOpen: 5, wSpace: 30, spaceDist: 70,
     noLighten: true, horizon: 60, tail: 30, k1: [3, 8, 16, 28, 45], k2: [6, 14, 26], beam: 8, maxTracks: 120, emergencySamples: 300,
     longTicks: 200, longBeam: 16, deepBeam: 100, escapeTop: 8,
-    wExposureAttack: 6, attackBias: 0.4, retreatBias: -1, pressureDelay: 4, flexOnlyImpossible: true, flexRetreatHeat: 45, wPB: 400,
+    wExposureAttack: 6, attackBias: 0.4, retreatBias: -1, pressureDelay: 4, flexOnlyImpossible: true, flexRetreatHeat: 45, wPB: 400, pbDist: 100, pbBusy: 0.2, duelHeat: 1.5,
   },
   ghost: {
     wExposureAttack: 70, wExposureRetreat: 150, trickBonus: 0.25, wMove: 0.04, comfort: 13, wClear: 0.8,
@@ -326,7 +326,7 @@ export class Agent {
       heat: P.wHeat ? this.heat : null, wHeat: (P.flexOnlyImpossible ? (this.planner.last && this.planner.last.coll >= 0 ? P.flexRetreatHeat : P.wHeat) : P.wHeat < 0 && storm >= (P.flexRetreat || Infinity) ? P.flexRetreatHeat : P.wHeat < 0 && storm >= (P.flexMax || Infinity) ? P.flexCalm : P.wHeat) * (tracks.length > 12 && !P.flexOnlyImpossible ? 0.35 : 1) * (this.tactics.mode === 'hill' && P.wHeat > 0 ? 0.4 : 1),
       zone: zone ? { x: zone.x, y: zone.y, r: zoneSafe, w: P.wZone, field: this.zoneGoal.goal.field } : null,
       pb: P.wPB ? world.tanks.filter((t) => t.alive && t.id !== this.id && !(world.teams && world.teams[t.id] === world.teams[this.id]) && Math.abs(t.x - me.x) < 260 && Math.abs(t.y - me.y) < 260 && world.ammo(t) > 0)
-        .map((t) => ({ x: t.x, y: t.y, vx: t.vx, vy: t.vy, a: t.a, los: segmentClear(t.x, t.y, me.x, me.y, world.walls, 1) })) : null,
+        .map((t) => ({ x: t.x, y: t.y, vx: t.vx, vy: t.vy, a: t.a, los: segmentClear(t.x, t.y, me.x, me.y, world.walls, 1), busy: this.dueling(world, t) })) : null,
       rams: world.tanks.filter((t) => t.alive && t.id !== this.id && Math.abs(t.x - me.x) < 200 && Math.abs(t.y - me.y) < 200),
       crowd: P.wSpace && this.tactics.mode !== 'hill' ? world.tanks.filter((t) => t.alive && t.id !== this.id && Math.abs(t.x - me.x) < 300 && Math.abs(t.y - me.y) < 300) : null,
       hazards: world.mines.length ? world.mines.map((m) => ({ x: m.x, y: m.y, r: cfg.tankRadius + cfg.mineRadius + 1.5 })) : null,
@@ -422,6 +422,26 @@ export class Agent {
           for (let i = Math.max(0, ci - rad); i <= Math.min(nx - 1, ci + rad); i++) {
             const d2 = (i - ci) * (i - ci) + dj;
             if (d2 <= rr) heat[row + i] += w * (1 - d2 / (rr + 1));
+          }
+        }
+      }
+    }
+    if (P.duelHeat) {
+      // Duel lanes: two enemies with a barrel lined up on each other. The lane between them is crossfire.
+      const ts = world.tanks.filter((t) => t.alive && t.id !== this.id && world.ammo(t) > 0), rad = Math.ceil((cfg.tankRadius + 10) / res), rr = rad * rad;
+      for (let a = 0; a < ts.length; a++) for (let b = a + 1; b < ts.length; b++) {
+        const A = ts[a], B = ts[b], dx = B.x - A.x, dy = B.y - A.y, d = Math.hypot(dx, dy);
+        if (d < 120 || d > 420) continue;
+        const ang = Math.atan2(dy, dx);
+        if (Math.abs(angleWrap(ang - A.a)) > 0.35 && Math.abs(angleWrap(ang + Math.PI - B.a)) > 0.35) continue;
+        if (!segmentClear(A.x, A.y, B.x, B.y, world.walls, 1)) continue;
+        for (let u = 0.15; u <= 0.85; u += res / d) {
+          const x = A.x + dx * u, y = A.y + dy * u;
+          if ((x - me.x) ** 2 + (y - me.y) ** 2 > R2) continue;
+          const ci = Math.floor(x / res), cj = Math.floor(y / res);
+          for (let j = Math.max(0, cj - rad); j <= Math.min(ny - 1, cj + rad); j++) for (let i = Math.max(0, ci - rad); i <= Math.min(nx - 1, ci + rad); i++) {
+            const d2 = (i - ci) ** 2 + (j - cj) ** 2;
+            if (d2 <= rr) heat[j * nx + i] += P.duelHeat * (1 - d2 / (rr + 1));
           }
         }
       }
@@ -619,6 +639,18 @@ export class Agent {
       if (ok && ++found >= stopAt) return found;
     }
     return found;
+  }
+
+  // Is enemy t locked in a duel: its barrel lined up on another tank it can see? Its shots are meant for them.
+  dueling(world, t) {
+    for (const o of world.tanks) {
+      if (!o.alive || o.id === t.id || o.id === this.id) continue;
+      const dx = o.x - t.x, dy = o.y - t.y, d = Math.hypot(dx, dy);
+      if (d > 420 || d < 30) continue;
+      if (Math.abs(angleWrap(Math.atan2(dy, dx) - t.a)) > 0.35) continue;
+      if (segmentClear(t.x, t.y, o.x, o.y, world.walls, 1)) return true;
+    }
+    return false;
   }
 
   pocketCost(world) {

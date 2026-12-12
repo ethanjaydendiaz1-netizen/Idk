@@ -411,3 +411,11 @@ Point-blank deaths came from fire around other tanks: shells are thickest next t
 - New planner cost (Flexer only, wPB 400, 120 px): near an armed enemy (its predicted position), scaled by line of sight (1 or 0.4) and by where the enemy's barrel points ((1 + cos)/2 squared). In front of a barrel is avoided; behind or beside it is still the kill spot.
 - Plain, 32 matches with Flexer in seat 0: deaths/min 0.97 → 0.50, kills/min about 1.6 → 1.23, kills per death 1.7 → 2.6; time at point-blank range in sight 20% → 5%. Without the facing factor kills halved (0.74/min), so it was rejected. Frenzy (8 matches): 0.86 → 0.59 deaths/min, 1.35 → 1.55 kills/min.
 - Storm diving unchanged: time among 4+ shells 20% vs 21% plain, 38% vs 36% frenzy.
+
+## Round 30: Flexer through the crossfire
+
+- Point-blank zone made smaller: 120 → 100 px.
+- Enemies locked in a duel (barrel lined up on another tank they can see) count only 20% in the zone: their shots are meant for someone else.
+- Duel lanes (the middle 70% of the line between two dueling enemies) are added to Flexer's heat map (duelHeat 1.5), so it is drawn into crossfire like it is drawn into thick fire.
+- New highlight "through the crossfire": shells from two enemies on opposite sides within 70 px for about 0.3 s.
+- Crossfire crossings per minute (Flexer, 16 plain matches per setting): Round 29 zone 3.4, smaller zone without lanes 4.1, with lanes 5.0. Deaths/min within noise.
