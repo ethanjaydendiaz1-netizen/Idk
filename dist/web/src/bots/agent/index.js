@@ -77,9 +77,10 @@ export const STYLES = {
     fireThr: [0.3, 0.4, 0.55], pressureDelay: 12,
   },
   flexer: {
-    wHeat: -26, comfort: 5, wClear: 0.15, safety: 0.9, stormHold: false, wMove: 0.02, wOpen: 5,
-    escapeTop: 8, wExposureAttack: 6, attackBias: 0.4, retreatBias: -1, pressureDelay: 4,
-    noLighten: true, thickDive: 'clean', horizon: 60, tail: 30, k1: [3, 8, 16, 28, 45], k2: [6, 14, 26], beam: 8, maxTracks: 120, emergencySamples: 300, longTicks: 200, longBeam: 16, deepBeam: 100,
+    wHeat: -75, comfort: 3, wClear: 0.1, safety: 0.5, stormHold: false, wMove: 0.02, wOpen: 5, wSpace: 30, spaceDist: 70,
+    noLighten: true, horizon: 60, tail: 30, k1: [3, 8, 16, 28, 45], k2: [6, 14, 26], beam: 8, maxTracks: 120, emergencySamples: 300,
+    longTicks: 200, longBeam: 16, deepBeam: 100, escapeTop: 8,
+    wExposureAttack: 6, attackBias: 0.4, retreatBias: -1, pressureDelay: 4, flexOnlyImpossible: true, flexRetreatHeat: 45,
   },
   ghost: {
     wExposureAttack: 70, wExposureRetreat: 150, trickBonus: 0.25, wMove: 0.04, comfort: 13, wClear: 0.8,

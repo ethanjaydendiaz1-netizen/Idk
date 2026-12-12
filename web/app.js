@@ -63,7 +63,7 @@ const MODES = {
   hunter: ['Hunter', 'goes after the leader and keeps the pressure on'],
   vulture: ['Vulture', 'picks on the weakest tank and finishes off wounded fights'],
   ghost: ['Ghost', 'never stays in a line of fire; bank shots from cover'],
-  flexer: ['Flexer', 'daring: weaves through shell storms and thick fire with the deepest dodge search'],
+  flexer: ['Flexer', 'no limits: dives through thick fire and every storm, only backs out when there is no way through'],
 };
 const DIFF_NOTES = {
   rookie: 'Slow to react, aims loosely. Good for learning.',
