@@ -343,3 +343,10 @@ Tracing a survivable storm Flexer lost: for about 45 ticks before it was trapped
 
 - Flexer: long-range search 60 candidates every 6 ticks, deep search 1000 candidates every 4 ticks, beam kept spread out (best per 12 px patch first, `diverseBeam`), with a 60 ms per-decision budget (past it the beam narrows to 40 so it still finishes; `planMs`).
 - 40 storms each, old → new: 16 shells 32 → 33, 24 shells 25 → 28 (30 possible; 30 without a time limit, slowest decision 841 ms), 32 shells 13 → 15. Slowest decision 137 → 133 ms; mean 8 → 12 ms at 24 shells. Hallway storm 20/20.
+
+### Round 21: Flexer keeps its distance but still dives
+
+Point-blank deaths came from fire around other tanks: shells are thickest next to the tank firing them, so the heat pull led Flexer to barrels. Now:
+- Storm targets within 100 px of another tank are skipped, and heat within 100 px of another tank no longer attracts Flexer (fire, not barrels).
+- Moderate keep-away while moving: crowd cost 180 within 110 px, minimum standoff 100 px.
+- 2 seed sets × 4 matches vs the previous build: plain 4+ shells within 90 px 37.5% → 32%, deaths 1.72 → ~0.9/min; frenzy 65%/26.5% → 62.5%/25% (4+/8+), deaths 0.97 → ~1.1/min. Death audit: plain killers within 75 px 2 of 8. A 130 px gap halved storm time in plain, so 100 px was kept. Storm test, 24 shells: 29/40 (30 possible).

@@ -77,11 +77,11 @@ export const STYLES = {
     fireThr: [0.3, 0.4, 0.55], pressureDelay: 12,
   },
   flexer: {
-    wHeat: -75, comfort: 3, wClear: 0.1, safety: 0.5, stormHold: false, wMove: 0.02, wOpen: 5, wSpace: 30, spaceDist: 70,
+    wHeat: -75, comfort: 3, wClear: 0.1, safety: 0.5, stormHold: false, wMove: 0.02, wOpen: 5, wSpace: 180, spaceDist: 110, minStandoff: 100, tooCloseCost: 3,
     noLighten: true, horizon: 60, tail: 30, k1: [3, 8, 16, 28, 45], k2: [6, 14, 26], beam: 8, maxTracks: 200, emergencySamples: 500,
     longTicks: 200, longBeam: 60, longSeg: 6, deepBeam: 1000, deepSeg: 4, escapeTop: 8, diverseBeam: true, planMs: 60,
     wExposureAttack: 6, attackBias: 0.4, retreatBias: -1, pressureDelay: 4, flexOnlyImpossible: true, flexRetreatHeat: 45,
-    stormSeek: true, stormMin: 4, stormSeekBusy: 12, stormSeekDist: 600, heatCap: 6, ownCap: 3,
+    stormSeek: true, stormMin: 4, stormSeekBusy: 12, stormSeekDist: 600, heatCap: 6, ownCap: 3, stormTankGap: 100,
   },
   ghost: {
     wExposureAttack: 70, wExposureRetreat: 150, trickBonus: 0.25, wMove: 0.04, comfort: 13, wClear: 0.8,
@@ -239,7 +239,7 @@ export class Agent {
     if (this.nudge && world.tick < this.nudge.until && Math.hypot(me.x - this.nudge.x, me.y - this.nudge.y) > 10) goal = this.nudge.goal; else this.nudge = null;
     const storm = this.stormCount(tracks, me);
     if (P.stormSeek && this.heat && this.tactics.mode !== 'hill' && !(this.zoneGoal && goal === this.zoneGoal.goal)) {
-      if (world.tick >= (this.stormT || 0)) { this.stormT = world.tick + 15; this.stormGoal = this.findStorm(me, all); }
+      if (world.tick >= (this.stormT || 0)) { this.stormT = world.tick + 15; this.stormGoal = this.findStorm(me, all, world); }
       if (this.stormGoal && storm < P.stormSeekBusy && !(this.planner.last && (this.planner.last.coll >= 0 || (this.planner.last.opts ?? 9) <= (P.flexMinOpts || 0)))) goal = this.stormGoal;
     }
     const box = this.nearBox(world, me, opp);
@@ -432,12 +432,21 @@ export class Agent {
         }
       }
     }
+    if (P.wHeat < 0 && P.stormTankGap) {
+      // Fire right next to another tank is a barrel, not a storm: it no longer pulls Flexer in.
+      const g = Math.ceil(P.stormTankGap / res);
+      for (const t of world.tanks) {
+        if (!t.alive || t.id === this.id) continue;
+        const ci = Math.floor(t.x / res), cj = Math.floor(t.y / res);
+        for (let j = Math.max(0, cj - g); j <= Math.min(ny - 1, cj + g); j++) for (let i = Math.max(0, ci - g); i <= Math.min(nx - 1, ci + g); i++) if ((i - ci) ** 2 + (j - cj) ** 2 <= g * g) heat[j * nx + i] = 0;
+      }
+    }
     return heat;
   }
 
   // Flexer: head for the thickest storm in reach right now (enemy shells near a spot over the next quarter
   // second), re-picked every quarter second, so once one thins out it moves on to the next.
-  findStorm(me, all) {
+  findStorm(me, all, world) {
     const P = this.P, nav = this.nav, C = 40, R = P.stormSeekDist, gx = Math.ceil(nav.nx * nav.res / C), gy = Math.ceil(nav.ny * nav.res / C);
     const cnt = this.stormBuf && this.stormBuf.length === gx * gy ? this.stormBuf.fill(0) : (this.stormBuf = new Uint16Array(gx * gy));
     for (const t of all) {
@@ -453,6 +462,8 @@ export class Agent {
       if (c < P.stormMin) continue;
       const x = (i + 0.5) * C, y = (j + 0.5) * C, d = Math.hypot(x - me.x, y - me.y);
       if (d > R || !nav.pass[nav.node(x, y)]) continue;
+      // Fire, not barrels: skip storms that sit next to another tank.
+      if (P.stormTankGap && world.tanks.some((t) => t.alive && t.id !== this.id && Math.hypot(t.x - x, t.y - y) < P.stormTankGap)) continue;
       const sc = c - d / 120;
       if (sc > bs) { bs = sc; best = j * gx + i; }
     }
