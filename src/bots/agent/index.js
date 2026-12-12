@@ -353,7 +353,7 @@ export class Agent {
         if (!nav.pass[n] || Math.hypot(x - me.x, y - me.y) < m.cell * 0.5) continue;
         if (zone && Math.hypot(x - zone.x, y - zone.y) > zone.r) continue;
         const h = this.heat ? this.heat[n] : 0;
-        let sc = (goal ? goal.cost(nav.at(goal.field, x, y)) : 0) + Math.abs(P.wHeat) * h + P.wOpen * (1 - nav.open[n]) + this.rng.next() * 25;
+        let sc = (goal ? goal.cost(nav.at(goal.field, x, y)) : 0) + (P.wHeat < 0 && !P.repoAvoid ? P.wHeat * Math.min(h, 2.5) : Math.abs(P.wHeat) * h) + P.wOpen * (1 - nav.open[n]) + this.rng.next() * 25;
         if (pocket) sc += pocket(x, y);
         if (danger) sc += danger(x, y);
         if (opp && world.ammo(opp) > 0 && segmentClear(opp.x, opp.y, x, y, world.walls, 2.5)) sc += 0.5 * (this.tactics.wExposure ?? P.wExposureAttack);
