@@ -104,7 +104,8 @@ export class Planner {
     this.walls = walls;
     if (!this.squeezing) { if (!this.expCache) this.expCache = new Map(); else this.expCache.clear(); }
     this.rams = this.P.ramDist && ctx.rams ? ctx.rams.map((t) => ({ x: t.x, y: t.y, vx: t.vx || 0, vy: t.vy || 0 })) : null;
-    this.hazards = ctx.hazards ? ctx.hazards.filter((h) => (me.x - h.x) ** 2 + (me.y - h.y) ** 2 >= h.r * h.r) : null;
+    // Inside a mine's zone already: never get closer to it (rather than ignoring it).
+    this.hazards = ctx.hazards ? ctx.hazards.map((h) => { const d = Math.hypot(me.x - h.x, me.y - h.y); return d >= h.r ? h : { x: h.x, y: h.y, r: d - 1 }; }).filter((h) => h.r > 2) : null;
     this.cull(me, tracks);
     const pick = this.pick = ctx.goal && ctx.goal.pickup;
     if (!this.pg) this.pg = new Float64Array(CONTROLS.length);
