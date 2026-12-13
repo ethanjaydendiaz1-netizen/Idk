@@ -1,35 +1,27 @@
 // The rewards page in Chromium: the ways to earn without engine work, what is free and what is a perk, and paying for an item.
-// Payments run against a local stand-in for Stripe's checkout API; the webhook is signed here as Stripe signs it. The browser is
-// stopped at the checkout address (it never leaves the machine), and the item appears only after the signed event.
+// Nothing stands in for Stripe. Pay asks the real Stripe API: with STRIPE_TEST_SECRET_KEY (test mode) the browser must be sent to
+// Stripe's checkout page; without one the page must show the provider's failure. The paid event is then signed with the webhook
+// secret as Stripe signs it and sent to the real endpoint, and the item must appear on the page.
 import { chromium } from 'playwright';
 import assert from 'node:assert/strict';
 import { createHmac } from 'node:crypto';
-import { createServer } from 'node:http';
 import { mkdirSync } from 'node:fs';
 import { migrate, newState, remove, sql, start, SECRETS } from './server.mjs';
 
 mkdirSync('tests/shots', { recursive: true });
 const WHSEC = 'whsec_e2e_0123456789abcdef';
-let n = 0;
-const stripe = createServer((req, res) => {
-  req.resume();
-  req.on('end', () => {
-    const id = `cs_e2e_${++n}`;
-    res.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify({ id, url: `https://checkout.example/${id}` }));
-  });
-});
-await new Promise(r => stripe.listen(8996, '127.0.0.1', r));
+const REAL_KEY = process.env.STRIPE_TEST_SECRET_KEY?.startsWith('sk_test_') ? process.env.STRIPE_TEST_SECRET_KEY : undefined;
 const dirOff = newState(), dir = newState();
 migrate(dirOff); migrate(dir);
 const off = await start(dirOff, 8994, { ...SECRETS, ENVIRONMENT: 'development' });
-const srv = await start(dir, 8992, { ...SECRETS, ENVIRONMENT: 'development', STRIPE_SECRET_KEY: 'sk_test_fake', STRIPE_WEBHOOK_SECRET: WHSEC, STRIPE_API: 'http://127.0.0.1:8996' });
+const srv = await start(dir, 8992, { ...SECRETS, ENVIRONMENT: 'development', STRIPE_SECRET_KEY: REAL_KEY ?? 'sk_test_not_a_real_key', STRIPE_WEBHOOK_SECRET: WHSEC });
 const browser = await chromium.launch();
 const problems = [];
 const step = name => console.log(`  ok  ${name}`);
 try {
   const page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
   page.on('pageerror', e => problems.push(String(e)));
-  page.on('console', m => m.type() === 'error' && !/status of 4\d\d/.test(m.text()) && problems.push(m.text()));
+  page.on('console', m => m.type() === 'error' && !/status of (4\d\d|502)/.test(m.text()) && problems.push(m.text()));
 
   // Payments off (the default): the page explains how to earn and what is free, and offers no money.
   await page.goto(`${off.url}/#/rewards`);
@@ -54,11 +46,21 @@ try {
   await page.getByText(/premoves cannot/).waitFor();
   await page.screenshot({ path: 'tests/shots/rewards-pay.png', fullPage: false });
 
-  await page.route('https://checkout.example/**', r => r.fulfill({ status: 200, contentType: 'text/html', body: '<title>Fake checkout</title><p>Fake checkout</p>' }));
-  await deep.getByRole('button', { name: 'Pay $4.99' }).click();
-  await page.waitForURL(/checkout\.example\/cs_e2e_\d+/);
-  const session = page.url().split('/').pop();
-  step('payments on: Pay buttons with prices, premoves excluded; Pay goes to the checkout address');
+  let session;
+  if (REAL_KEY) {
+    await deep.getByRole('button', { name: 'Pay $4.99' }).click();
+    await page.waitForURL(/^https:\/\/checkout\.stripe\.com\//, { timeout: 30_000 });
+    session = sql(dir, "SELECT session_id FROM payments ORDER BY created_at DESC LIMIT 1")[0].results[0].session_id;
+    step('payments on: Pay buttons with prices, premoves excluded; Pay goes to Stripe checkout (test mode)');
+  } else {
+    await deep.getByRole('button', { name: 'Pay $4.99' }).click();
+    await deep.getByRole('alert').getByText(/payment provider did not start a checkout/).waitFor({ timeout: 30_000 });
+    console.log('  skip  Stripe checkout itself (set STRIPE_TEST_SECRET_KEY to a test-mode key to run it)');
+    const acct = sql(dir, 'SELECT id FROM reward_accounts ORDER BY created_at DESC, rowid DESC LIMIT 1')[0].results[0].id;
+    session = `cs_test_db_${Date.now()}`;
+    sql(dir, `INSERT INTO payments(session_id,account_id,item_id,amount,currency,status,created_at) VALUES('${session}','${acct}','feature-deep-review',499,'usd','open',${Date.now()})`);
+    step('payments on: Pay buttons with prices, premoves excluded; a provider failure is shown, not hidden');
+  }
 
   // Back from checkout before the webhook: a notice, no item.
   await page.goto(`${srv.url}/#/rewards?paid=1`);
@@ -79,5 +81,5 @@ try {
   assert.deepEqual(problems, []);
   console.log('e2e-pay passed');
 } finally {
-  await browser.close(); srv.stop(); off.stop(); stripe.close(); remove(dir); remove(dirOff);
+  await browser.close(); srv.stop(); off.stop(); remove(dir); remove(dirOff);
 }

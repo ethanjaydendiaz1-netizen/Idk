@@ -5,7 +5,7 @@
 // the endpoint's secret, reports the checkout paid, and taken back when Stripe reports the payment refunded in full.
 import { buyInput } from '../shared/schemas.ts';
 import { itemById, NEVER_PAID, PAID_CURRENCY, PAID_DEFAULT_PRICES } from '../shared/rewards.ts';
-import { ApiError, json, readBody, type Env } from './http.ts';
+import { ApiError, json, rateLimit, readBody, type Env } from './http.ts';
 import { authAccount, state } from './rewards.ts';
 
 const TOLERANCE_S = 300;
@@ -31,31 +31,46 @@ export function config(env: Env) {
   return json(paymentsOn(env) ? { enabled: true, currency: currency(env), prices: paidPrices(env) } : { enabled: false, currency: currency(env), prices: {} });
 }
 
-/** Starts a Stripe Checkout for one item; the browser is sent to the returned address. */
-export async function checkout(req: Request, env: Env) {
-  if (!paymentsOn(env)) throw new ApiError(404, 'payments_off', 'This site does not take payments.');
-  const account = await authAccount(req, env);
-  const { itemId } = await readBody(req, buyInput);
-  const item = itemById(itemId), amount = paidPrices(env)[itemId];
-  if (!item || amount === undefined) throw new ApiError(404, 'not_for_sale', 'That item cannot be bought with money.');
-  if ((await state(env, account)).owned.includes(itemId)) throw new ApiError(409, 'already_owned', `You already own ${item.name}.`);
-  const origin = new URL(req.url).origin, cur = currency(env);
-  const form = new URLSearchParams({
+/** The form Stripe's Checkout Sessions API takes for one item at a fixed price, paid once. */
+export function checkoutForm(account: string, item: { id: string; name: string; description: string }, amount: number, cur: string, origin: string) {
+  return new URLSearchParams({
     mode: 'payment', client_reference_id: account,
     success_url: `${origin}/#/rewards?paid=1`, cancel_url: `${origin}/#/rewards?paid=0`,
     'line_items[0][quantity]': '1', 'line_items[0][price_data][currency]': cur, 'line_items[0][price_data][unit_amount]': String(amount),
     'line_items[0][price_data][product_data][name]': `${item.name} (UCRN)`,
     'line_items[0][price_data][product_data][description]': item.description.slice(0, 500),
-    'metadata[item]': itemId, 'metadata[account]': account,
+    'metadata[item]': item.id, 'metadata[account]': account,
   });
-  const res = await fetch(`${env.STRIPE_API ?? 'https://api.stripe.com'}/v1/checkout/sessions`, {
-    method: 'POST', body: form, headers: { authorization: `Bearer ${env.STRIPE_SECRET_KEY}`, 'content-type': 'application/x-www-form-urlencoded' },
-  });
-  const body = await res.json().catch(() => null) as { id?: string; url?: string; error?: { message?: string } } | null;
-  if (!res.ok || !body?.id || !body.url) {
-    console.error(JSON.stringify({ event: 'payments.checkout_failed', status: res.status, error: body?.error?.message ?? null }));
+}
+
+type Started = { id: string; url: string } | { error: string | null; status: number };
+async function startCheckout(secret: string, form: URLSearchParams): Promise<Started> {
+  try {
+    const res = await fetch('https://api.stripe.com/v1/checkout/sessions', {
+      method: 'POST', body: form, headers: { authorization: `Bearer ${secret}`, 'content-type': 'application/x-www-form-urlencoded' },
+    });
+    const body = await res.json().catch(() => null) as { id?: unknown; url?: unknown; error?: { message?: string } } | null;
+    if (res.ok && typeof body?.id === 'string' && typeof body.url === 'string') return { id: body.id, url: body.url };
+    return { error: body?.error?.message ?? null, status: res.status };
+  } catch (e) { return { error: (e as Error).message, status: 0 }; }
+}
+
+/** Starts a Stripe Checkout for one item; the browser is sent to the returned address. */
+export async function checkout(req: Request, env: Env) {
+  if (!paymentsOn(env)) throw new ApiError(404, 'payments_off', 'This site does not take payments.');
+  const account = await authAccount(req, env);
+  rateLimit(`pay-checkout:${account}`, 10);
+  const { itemId } = await readBody(req, buyInput);
+  const item = itemById(itemId), amount = paidPrices(env)[itemId];
+  if (!item || amount === undefined) throw new ApiError(404, 'not_for_sale', 'That item cannot be bought with money.');
+  if ((await state(env, account)).owned.includes(itemId)) throw new ApiError(409, 'already_owned', `You already own ${item.name}.`);
+  const cur = currency(env);
+  const started = await startCheckout(env.STRIPE_SECRET_KEY!, checkoutForm(account, item, amount, cur, new URL(req.url).origin));
+  if ('error' in started) {
+    console.error(JSON.stringify({ event: 'payments.checkout_failed', status: started.status, error: started.error }));
     throw new ApiError(502, 'payment_provider', 'The payment provider did not start a checkout. Try again later.');
   }
+  const body = started;
   await env.DB.prepare(`INSERT INTO payments(session_id,account_id,item_id,amount,currency,status,created_at) VALUES(?,?,?,?,?,'open',?)`)
     .bind(body.id, account, itemId, amount, cur, Date.now()).run();
   return json({ url: body.url }, 201);
@@ -82,7 +97,8 @@ export async function webhook(req: Request, env: Env) {
   const body = await req.text();
   if (body.length > 256_000) throw new ApiError(413, 'too_large', 'Event too large.');
   if (!(await verifyStripeSignature(req.headers.get('stripe-signature'), body, env.STRIPE_WEBHOOK_SECRET!))) throw new ApiError(400, 'bad_signature', 'The signature does not match.');
-  const event = JSON.parse(body) as { type?: string; data?: { object?: Row } };
+  let event: { type?: string; data?: { object?: Row } };
+  try { event = JSON.parse(body); } catch { throw new ApiError(400, 'invalid_request', 'The event is not valid JSON.'); }
   const o = event.data?.object ?? {};
   const now = Date.now();
   if ((event.type === 'checkout.session.completed' || event.type === 'checkout.session.async_payment_succeeded') && o.payment_status === 'paid') {

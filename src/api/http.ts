@@ -12,8 +12,6 @@ export interface Env {
   /** Optional: JSON {itemId: price in cents} replacing the default money prices, and the currency (default usd). */
   PAID_PRICES?: string;
   PAID_CURRENCY?: string;
-  /** Test only: where the Stripe API is. */
-  STRIPE_API?: string;
   /** Test and development overrides; ignored in production. */
   LEASE_SECONDS?: string;
   REGISTER_PER_MINUTE?: string;

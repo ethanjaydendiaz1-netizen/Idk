@@ -1,13 +1,14 @@
 // Buying perks with money, and earning points without engine work, through the real server.
-// Stripe is replaced by a local server that answers checkout requests the way Stripe does and records them; webhook events are
-// signed here with the same scheme Stripe uses. Nothing here talks to the real Stripe.
+// Nothing stands in for Stripe. Webhook events are signed with the endpoint secret exactly as Stripe signs them, and sent to the
+// real endpoint; the payments row a checkout would create is written to the database directly. Starting a checkout talks to the
+// real Stripe API: with STRIPE_TEST_SECRET_KEY (a test-mode key) it must succeed, without one it must fail cleanly.
 import { createHmac } from 'node:crypto';
-import { createServer, type Server } from 'node:http';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 // @ts-expect-error plain JS helper
 import { migrate, newState, remove, SECRETS, sql, start } from './server.mjs';
 import { newRewardKey, ACTIVITY, MILESTONES, milestonesReached, PAID_DEFAULT_PRICES } from '../src/shared/rewards.ts';
-import { paidPrices, verifyStripeSignature } from '../src/api/pay.ts';
+import { checkoutForm, paidPrices, verifyStripeSignature } from '../src/api/pay.ts';
+import { itemById } from '../src/shared/rewards.ts';
 
 const WHSEC = 'whsec_test_0123456789abcdef';
 const sign = (body: string, t = Math.floor(Date.now() / 1000), secret = WHSEC) =>
@@ -31,6 +32,17 @@ describe('verifyStripeSignature and paidPrices', () => {
     expect(paidPrices({ PAID_PRICES: 'not json' } as any)).toEqual({});
     expect(PAID_DEFAULT_PRICES).not.toHaveProperty('feature-premove');
   });
+  it('builds the Checkout form for one item at our price', () => {
+    const f = checkoutForm('acct1', itemById('feature-deep-review')!, 499, 'usd', 'https://site.example');
+    expect(f.get('mode')).toBe('payment');
+    expect(f.get('client_reference_id')).toBe('acct1');
+    expect(f.get('line_items[0][quantity]')).toBe('1');
+    expect(f.get('line_items[0][price_data][unit_amount]')).toBe('499');
+    expect(f.get('line_items[0][price_data][currency]')).toBe('usd');
+    expect(f.get('success_url')).toBe('https://site.example/#/rewards?paid=1');
+    expect(f.get('cancel_url')).toBe('https://site.example/#/rewards?paid=0');
+    expect(f.get('metadata[item]')).toBe('feature-deep-review');
+  });
   it('lists milestones reached', () => {
     expect(milestonesReached(0, 0)).toEqual([]);
     expect(milestonesReached(10, 150).map(m => m.id).sort()).toEqual(['games-1', 'games-10', 'results-100']);
@@ -38,27 +50,14 @@ describe('verifyStripeSignature and paidPrices', () => {
   });
 });
 
-let dir: string, srv: any, off: any, stripe: Server;
-const checkouts: { auth: string | undefined; form: URLSearchParams }[] = [];
-let nextSession = 0, stripeFails = false;
+const REAL_KEY = process.env.STRIPE_TEST_SECRET_KEY?.startsWith('sk_test_') ? process.env.STRIPE_TEST_SECRET_KEY : undefined;
+let dir: string, srv: any, off: any;
 beforeAll(async () => {
-  stripe = createServer((req, res) => {
-    let data = '';
-    req.on('data', c => { data += c; });
-    req.on('end', () => {
-      if (req.method !== 'POST' || req.url !== '/v1/checkout/sessions') { res.writeHead(404).end('{}'); return; }
-      checkouts.push({ auth: req.headers.authorization, form: new URLSearchParams(data) });
-      if (stripeFails) { res.writeHead(500, { 'content-type': 'application/json' }).end(JSON.stringify({ error: { message: 'down' } })); return; }
-      const id = `cs_test_${++nextSession}`;
-      res.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify({ id, url: `https://checkout.example/${id}` }));
-    });
-  });
-  await new Promise<void>(r => stripe.listen(8931, '127.0.0.1', r));
   dir = newState(); migrate(dir);
   srv = await start(dir, 8930, { ...SECRETS, ENVIRONMENT: 'development', PLAY_CREATE_PER_MINUTE: '100',
-    STRIPE_SECRET_KEY: 'sk_test_fake', STRIPE_WEBHOOK_SECRET: WHSEC, STRIPE_API: 'http://127.0.0.1:8931' });
+    STRIPE_SECRET_KEY: REAL_KEY ?? 'sk_test_not_a_real_key', STRIPE_WEBHOOK_SECRET: WHSEC });
 }, 120_000);
-afterAll(() => { srv?.stop(); off?.stop(); stripe?.close(); remove(dir); });
+afterAll(() => { srv?.stop(); off?.stop(); remove(dir); });
 
 async function call(base: string, path: string, body?: object, token?: string, headers: Record<string, string> = {}) {
   const res = await fetch(`${base}/api${path}`, { method: body ? 'POST' : 'GET', body: body && JSON.stringify(body),
@@ -71,6 +70,13 @@ async function account() {
   await api('/rewards/me', {}, key);
   const id = sql(dir, 'SELECT id FROM reward_accounts ORDER BY created_at DESC, rowid DESC LIMIT 1')[0].results[0].id as string;
   return { key, id };
+}
+let n = 0;
+/** The row a started checkout leaves: who is buying what, for how much. */
+function opened(acct: string, item: string, amount: number) {
+  const id = `cs_test_db_${++n}_${Date.now()}`;
+  sql(dir, `INSERT INTO payments(session_id,account_id,item_id,amount,currency,status,created_at) VALUES('${id}','${acct}','${item}',${amount},'usd','open',${Date.now()})`);
+  return id;
 }
 const hook = (event: object, signature?: string) => {
   const body = JSON.stringify(event);
@@ -92,48 +98,56 @@ describe('payments', () => {
     } finally { off?.stop(); off = undefined; remove(d2); }
   }, 120_000);
 
-  it('sells an item, grants it only on a signed paid event, and takes it back on a full refund', async () => {
+  it('refuses what is not for sale and checks who is buying', async () => {
     const cfg = (await api('/pay/config')).body;
     expect(cfg).toMatchObject({ enabled: true, currency: 'usd' });
     expect(cfg.prices['feature-deep-review']).toBe(499);
     expect(cfg.prices).not.toHaveProperty('feature-premove');
-
     const a = await account();
     expect((await api('/pay/checkout', { itemId: 'feature-premove' }, a.key)).status).toBe(404);
+    expect((await api('/pay/checkout', { itemId: 'title-site-grandmaster' }, a.key)).status).toBe(404);
     expect((await api('/pay/checkout', { itemId: 'feature-deep-review' })).status).toBe(401);
+  });
 
-    const start1 = await api('/pay/checkout', { itemId: 'feature-deep-review' }, a.key);
-    expect(start1.status, JSON.stringify(start1.body)).toBe(201);
-    expect(start1.body.url).toMatch(/^https:\/\/checkout\.example\/cs_test_\d+$/);
-    const sent = checkouts[checkouts.length - 1]!;
-    expect(sent.auth).toBe('Bearer sk_test_fake');
-    expect(sent.form.get('mode')).toBe('payment');
-    expect(sent.form.get('client_reference_id')).toBe(a.id);
-    expect(sent.form.get('line_items[0][price_data][unit_amount]')).toBe('499');
-    expect(sent.form.get('success_url')).toBe(`${srv.url}/#/rewards?paid=1`);
-    const session = start1.body.url.split('/').pop() as string;
+  it.runIf(!REAL_KEY)('without a working Stripe key, a checkout fails cleanly and records nothing', async () => {
+    const a = await account();
+    const r = await api('/pay/checkout', { itemId: 'feature-coach' }, a.key);
+    expect(r.status, JSON.stringify(r.body)).toBe(502);
+    expect(r.body.error.code).toBe('payment_provider');
+    expect(sql(dir, `SELECT COUNT(*) c FROM payments WHERE account_id='${a.id}'`)[0].results[0].c).toBe(0);
+  }, 60_000);
 
-    // Starting a checkout gives nothing; neither does an unsigned, a wrongly signed, an unpaid or a mismatched event.
+  it.runIf(!!REAL_KEY)('with a Stripe test key, a checkout opens on Stripe and is recorded as open', async () => {
+    const a = await account();
+    const r = await api('/pay/checkout', { itemId: 'feature-coach' }, a.key);
+    expect(r.status, JSON.stringify(r.body)).toBe(201);
+    expect(r.body.url).toMatch(/^https:\/\/checkout\.stripe\.com\//);
+    expect(sql(dir, `SELECT status, amount FROM payments WHERE account_id='${a.id}'`)[0].results).toEqual([{ status: 'open', amount: 599 }]);
+  }, 60_000);
+
+  it('grants an item only on a signed paid event that matches, once, and takes it back on a full refund', async () => {
+    const a = await account();
+    const session = opened(a.id, 'feature-deep-review', 499);
     expect(await owned(a.key)).not.toContain('feature-deep-review');
     expect((await hook(completed(session, a.id, 499), 't=1,v1=00')).status).toBe(400);
     expect((await hook(completed(session, a.id, 499), sign(JSON.stringify(completed(session, a.id, 499)), undefined, 'whsec_wrong'))).status).toBe(400);
+    expect((await hook(completed(session, a.id, 499), sign(JSON.stringify(completed(session, a.id, 499)), Math.floor(Date.now() / 1000) - 600))).status).toBe(400);
+    const notJson = 'not json';
+    expect((await fetch(`${srv.url}/api/pay/webhook`, { method: 'POST', body: notJson, headers: { 'stripe-signature': sign(notJson) } })).status).toBe(400);
     expect((await hook(completed(session, a.id, 499, { payment_status: 'unpaid' }))).status).toBe(200);
     expect((await hook(completed(session, a.id, 1))).body.ignored).toBe('mismatch');
+    expect((await hook(completed(session, a.id, 499, { currency: 'eur' }))).body.ignored).toBe('mismatch');
     expect((await hook(completed(session, 'someone-else', 499))).body.ignored).toBe('mismatch');
     expect((await hook(completed('cs_unknown', a.id, 499))).body.ignored).toBe('unknown session');
     expect(await owned(a.key)).not.toContain('feature-deep-review');
 
-    // The real event grants the item, once, however many times Stripe sends it.
     expect((await hook(completed(session, a.id, 499))).body.granted).toBe('feature-deep-review');
     expect((await hook(completed(session, a.id, 499))).status).toBe(200);
     expect(await owned(a.key)).toContain('feature-deep-review');
-    expect((await api('/pay/checkout', { itemId: 'feature-deep-review' }, a.key)).status).toBe(409); // already owned
-    const mine = (await api('/pay/mine', {}, a.key)).body.items;
-    expect(mine).toEqual([expect.objectContaining({ itemId: 'feature-deep-review', amount: 499, currency: 'usd', status: 'paid' })]);
-    // Money buys the item, not points: the balance is unchanged.
+    expect((await api('/pay/checkout', { itemId: 'feature-deep-review' }, a.key)).status).toBe(409);
+    expect((await api('/pay/mine', {}, a.key)).body.items).toEqual([expect.objectContaining({ itemId: 'feature-deep-review', amount: 499, currency: 'usd', status: 'paid' })]);
     expect((await api('/rewards/me', {}, a.key)).body.balance).toBe(0);
 
-    // A partial refund changes nothing; a full refund takes the item back.
     expect((await hook({ type: 'charge.refunded', data: { object: { payment_intent: `pi_${session}`, refunded: false } } })).body.revoked).toBeUndefined();
     expect(await owned(a.key)).toContain('feature-deep-review');
     expect((await hook({ type: 'charge.refunded', data: { object: { payment_intent: `pi_${session}`, refunded: true } } })).body.revoked).toBe('feature-deep-review');
@@ -141,17 +155,13 @@ describe('payments', () => {
     expect((await api('/pay/mine', {}, a.key)).body.items[0].status).toBe('refunded');
   });
 
-  it('keeps an item bought with points when a money payment for it is refunded, and reports a provider failure', async () => {
+  it('keeps an item also bought with points when the money payment is refunded', async () => {
     const b = await account();
-    const s = (await api('/pay/checkout', { itemId: 'feature-history' }, b.key)).body.url.split('/').pop() as string;
+    const s = opened(b.id, 'feature-history', PAID_DEFAULT_PRICES['feature-history']!);
     expect((await hook(completed(s, b.id, PAID_DEFAULT_PRICES['feature-history']!))).body.granted).toBe('feature-history');
     sql(dir, `INSERT INTO reward_ledger(account_id,kind,points,ref,at) VALUES('${b.id}','purchase',-1,'feature-history',0)`);
     await hook({ type: 'charge.refunded', data: { object: { payment_intent: `pi_${s}`, refunded: true } } });
     expect(await owned(b.key)).toContain('feature-history');
-
-    stripeFails = true;
-    try { expect((await api('/pay/checkout', { itemId: 'feature-coach' }, b.key)).status).toBe(502); } finally { stripeFails = false; }
-    expect((await api('/pay/mine', {}, b.key)).body.items.every((x: any) => x.itemId !== 'feature-coach')).toBe(true);
   });
 });
 
