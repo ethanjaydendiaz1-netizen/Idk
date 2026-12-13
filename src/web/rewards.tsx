@@ -16,7 +16,11 @@ interface Me {
 }
 /** Whether this site takes money for items (the owner turned Stripe on), and the prices in the smallest unit of the currency. */
 interface PayConfig { enabled: boolean; currency: string; prices: Record<string, number> }
-const money = (cents: number, currency: string) => new Intl.NumberFormat('en', { style: 'currency', currency: currency.toUpperCase() }).format(cents / 100);
+/** A price in the currency's smallest unit (cents; yen have none), as Stripe charges it. */
+const money = (units: number, currency: string) => {
+  const f = new Intl.NumberFormat('en', { style: 'currency', currency: currency.toUpperCase() });
+  return f.format(units / 10 ** (f.resolvedOptions().maximumFractionDigits ?? 2));
+};
 interface History { items: { gameId: string; variant: string; color: string; opponent: string | null; opponentRating: number; score: number; before: number; after: number; points: number; at: number }[] }
 interface Catalog { earning: { perResult: number; perDayCap: number; patchPassed: number; upstreamAccepted: number; perRatedGame: number; ratedGamesPerDay: number; minPlies: number; minSecondsEach: number } }
 

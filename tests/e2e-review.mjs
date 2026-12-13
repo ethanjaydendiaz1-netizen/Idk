@@ -39,7 +39,7 @@ try {
   await page.goto(`${srv.url}/#/review/local`);
   await page.reload();
   const selects = page.locator('.review-settings select'), inputs = page.locator('.review-settings input');
-  await page.waitForFunction(() => document.querySelectorAll('.review-settings select option').length >= 4);
+  await page.waitForFunction(() => (document.querySelector('.review-settings select')?.options.length ?? 0) >= 4);
   assert.deepEqual(await selects.nth(0).locator('option').allTextContents(), ['Automatic (Stockfish 19 (Lite, multi-threaded))', 'Stockfish 19 (Lite, multi-threaded)', 'Stockfish 19 (Lite, single thread)', 'UCRN Student (material only, weak)']);
   await selects.nth(0).selectOption({ label: 'Stockfish 19 (Lite, single thread)' });
   assert.equal(await selects.nth(1).isDisabled(), true, 'a single-thread build cannot be given threads');
@@ -49,14 +49,17 @@ try {
   await selects.nth(1).selectOption('2');
   await selects.nth(2).selectOption('64');
   await selects.nth(3).selectOption('depth');
-  await inputs.nth(0).fill('99');
+  await inputs.nth(0).fill('5');
+  assert.equal(await inputs.nth(0).inputValue(), '5', 'what is typed stays while typing');
+  await inputs.nth(0).fill('99'); await inputs.nth(0).press('Tab');
   assert.equal(await inputs.nth(0).inputValue(), '20', 'without Deep review, depth stops at 20');
-  await inputs.nth(0).fill('12');
+  await inputs.nth(0).fill('12'); await inputs.nth(0).press('Tab');
   await page.screenshot({ path: 'tests/shots/60-review-settings.png' });
   step('the settings list every engine that can review; threads, hash, limit and lines stay inside the caps');
 
   await page.getByRole('button', { name: 'Start review' }).click();
-  const status = await page.locator('.muted', { hasText: 'positions ·' }).first().textContent();
+  assert.equal(await page.getByRole('button', { name: 'Start review' }).count(), 0, 'busy at once: no second start while the engine loads');
+  const status = await page.locator('.muted', { hasText: /positions · Stockfish/ }).first().textContent({ timeout: 60_000 });
   assert.match(status, /Stockfish 19 \(Lite, multi-threaded\) · depth 12 a position, 2 lines, 2 threads, 64 MB hash/);
   await page.locator('.review-counts').waitFor({ timeout: 180_000 });
   const moves = await page.locator('.review-moves, .movelist').first().textContent();
@@ -65,6 +68,30 @@ try {
   assert.deepEqual(JSON.parse(await page.evaluate(() => localStorage.getItem('ucrn-review-settings'))).limit, { type: 'depth', value: 12 });
   await page.screenshot({ path: 'tests/shots/61-review-stockfish.png', fullPage: true });
   step('a review runs on multi-threaded Stockfish with the chosen settings, which are kept for next time');
+
+  // The student engine searches in its own thread: a deep search leaves the page working, and Stop ends it without an error.
+  await page.getByText(/Reviewed by Stockfish 19 \(Lite, multi-threaded\) · depth 12/).waitFor();
+  await page.getByRole('button', { name: 'Review again with other settings' }).click();
+  await selects.nth(0).selectOption({ label: 'UCRN Student (material only, weak)' });
+  await selects.nth(3).selectOption('depth');
+  await inputs.nth(0).fill('20'); await inputs.nth(0).press('Tab');
+  await page.getByRole('button', { name: 'Start review' }).click();
+  await page.locator('.muted', { hasText: /positions · UCRN Student/ }).first().waitFor();
+  await page.waitForTimeout(1500);
+  const t0 = Date.now();
+  assert.equal(await page.evaluate(() => 1 + 1), 2);
+  assert.ok(Date.now() - t0 < 1000, 'the page answers while the student engine searches');
+  await page.getByRole('button', { name: 'Stop' }).click();
+  await page.getByRole('button', { name: 'Start review' }).waitFor();
+  assert.equal(await page.getByRole('alert').count(), 0, 'stopping is not an error');
+  await selects.nth(3).selectOption('nodes');
+  await inputs.nth(0).fill('2000'); await inputs.nth(0).press('Tab');
+  await page.getByRole('button', { name: 'Start review' }).click();
+  await page.locator('.review-counts').waitFor({ timeout: 120_000 });
+  await page.getByText(/Reviewed by UCRN Student/).waitFor();
+  step('the student engine reviews in its own thread; the page stays responsive and Stop is not an error');
+  await page.getByRole('button', { name: 'Review again with other settings' }).click();
+  await selects.nth(0).selectOption({ label: 'Stockfish 19 (Lite, multi-threaded)' });
 
   // Deep review: the higher caps, here 512 MB of hash and every core this machine reports (up to 8).
   const key = 'ucrn_rk_' + 'D'.repeat(43);
@@ -80,9 +107,10 @@ try {
   assert.deepEqual(await enabled(2), ['16 MB', '32 MB', '64 MB', '128 MB', '256 MB', '512 MB']);
   await selects.nth(1).selectOption('8');
   await selects.nth(2).selectOption('512');
-  await inputs.nth(0).fill('10');
+  await selects.nth(3).selectOption('depth');
+  await inputs.nth(0).fill('10'); await inputs.nth(0).press('Tab');
   await page.getByRole('button', { name: 'Start review' }).click();
-  assert.match(await page.locator('.muted', { hasText: 'positions ·' }).first().textContent(), /8 threads, 512 MB hash/);
+  assert.match(await page.locator('.muted', { hasText: /positions · Stockfish/ }).first().textContent({ timeout: 60_000 }), /8 threads, 512 MB hash/);
   await page.locator('.review-counts').waitFor({ timeout: 180_000 });
   step('with Deep review, the multi-threaded build reviews with 8 threads and 512 MB of hash');
 

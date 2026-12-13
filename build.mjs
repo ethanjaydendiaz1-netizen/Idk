@@ -48,6 +48,8 @@ for (const t of JSON.parse(readFileSync('assets/textures/manifest.json', 'utf8')
 
 // The 3D board: three.js and the board, a separate file loaded only when someone turns the 3D board on.
 await build({ ...common, write: true, entryPoints: ['src/web/play/board3d-entry.ts'], outfile: 'public/board3d.js' });
+// The student engine's search thread, for game review, the evaluation bar and the coach.
+await build({ ...common, write: true, entryPoints: ['src/web/student-worker.ts'], outfile: 'public/student.js' });
 // 3D piece sets (src/shared/models3d.ts), each checked against the SHA-256 recorded by scripts/add-model.mjs.
 mkdirSync('public/models', { recursive: true });
 for (const m of JSON.parse(readFileSync('assets/models/manifest.json', 'utf8'))) {

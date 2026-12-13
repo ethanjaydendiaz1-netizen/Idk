@@ -147,8 +147,12 @@ function LocalGame({ setup, onExit }: { setup: LocalSetup; onExit: () => void })
   useEffect(() => {
     if (!canEval || !(barOn || coach)) return;
     const ply = fens.length - 1, signal = gone.current.signal;
-    evaluator.current ??= startReviewEngine({ ...savedSettings(), limit: { type: 'nodes', value: 150_000 }, lines: 1 });
+    // The engine chosen for review; if it cannot start (revoked, or it needs an isolated page), the best one that can. A failure
+    // is not kept, so the next move tries again (after an online game ends in another tab, for one).
+    const bar = { limit: { type: 'nodes' as const, value: 150_000 }, lines: 1 };
+    evaluator.current ??= startReviewEngine({ ...savedSettings(), ...bar }).catch(() => startReviewEngine({ ...savedSettings(), engine: 'auto', ...bar }));
     const engine = evaluator.current;
+    engine.catch(() => { if (evaluator.current === engine) evaluator.current = null; });
     queue.current = queue.current.then(() => signal.aborted ? null : engine.then(e => e.evaluate(fen, signal)))
       .then(v => { if (v && !signal.aborted) setEvals(x => ({ ...x, [ply]: v })); }, () => {});
     setHint(false);

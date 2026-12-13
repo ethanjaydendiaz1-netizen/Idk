@@ -68,7 +68,6 @@ export function wallTimeout(s: ReviewSettings): number {
   return 300_000;
 }
 
-export const settingsKey = (s: ReviewSettings) => `${s.engine}|t${s.threads}|h${s.hashMb}|${s.limit.type}${s.limit.value}|l${s.lines}`;
 
 export function describeSettings(s: ReviewSettings, student: boolean): string {
   const limit = s.limit.type === 'nodes' ? `${s.limit.value.toLocaleString('en')} nodes` : s.limit.type === 'depth' ? `depth ${s.limit.value}` : `${(s.limit.value / 1000).toLocaleString('en')} s`;

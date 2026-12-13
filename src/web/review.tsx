@@ -10,7 +10,7 @@ import { api } from './lib.tsx';
 import { PlayBoard } from './play/board.tsx';
 import { useOwned } from './play.tsx';
 import { cores, resolveEngine, reviewEngines, savedSettings, saveSettings, startReviewEngine, type ReviewChoice, type ReviewEngine } from './review-engine.ts';
-import { clampSettings, HASH_CHOICES, REVIEW_CAPS, THREAD_CHOICES, REVIEW_DEFAULTS, settingsKey, type ReviewLimitType, type ReviewSettings } from '../shared/review-settings.ts';
+import { clampSettings, HASH_CHOICES, REVIEW_CAPS, THREAD_CHOICES, REVIEW_DEFAULTS, type ReviewLimitType, type ReviewSettings } from '../shared/review-settings.ts';
 
 export interface GameForReview { id: string; startFen: string; moves: string[]; white: string; black: string; result: string | null; you: 'white' | 'black' | null }
 const LOCAL = 'ucrn-review-local';
@@ -98,6 +98,11 @@ function ReviewSettingsForm({ settings, onChange, deep, disabled }: { settings: 
   const [choices, setChoices] = useState<ReviewChoice[] | null>(null);
   const [engine, setEngine] = useState<ReviewChoice | null>(null);
   useEffect(() => { reviewEngines().then(setChoices); }, []);
+  // A saved engine that is no longer offered: back to automatic, and say so, rather than showing one engine and using another.
+  const [gone, setGone] = useState(false);
+  useEffect(() => {
+    if (choices && settings.engine !== 'auto' && !choices.some(c => c.id === settings.engine)) { setGone(true); onChange({ ...settings, engine: 'auto' }); }
+  }, [choices, settings.engine]);
   useEffect(() => { resolveEngine(settings.engine).then(setEngine, () => setEngine(null)); }, [settings.engine, choices]);
   const caps = REVIEW_CAPS[deep ? 'deep' : 'standard'];
   const facts = { threaded: !!engine?.threaded, cores: cores(), student: !!engine?.student };
@@ -106,6 +111,14 @@ function ReviewSettingsForm({ settings, onChange, deep, disabled }: { settings: 
   const set = (p: Partial<ReviewSettings>) => onChange({ ...settings, ...p });
   const maxThreads = facts.student || !facts.threaded ? 1 : caps.threads;
   const limitMax = caps[shown.limit.type];
+  // The limit as typed: brought within its range when you leave the box (and again when the engine starts), not on each key.
+  const [limitText, setLimitText] = useState(String(shown.limit.value));
+  useEffect(() => { setLimitText(String(shown.limit.value)); }, [shown.limit.type, shown.limit.value]);
+  const commitLimit = () => {
+    const limit = { type: shown.limit.type, value: Number(limitText) };
+    setLimitText(String(clampSettings({ ...settings, limit }, caps, facts).limit.value));
+    set({ limit });
+  };
   return (
     <details className="review-settings" open>
       <summary>Engine settings</summary>
@@ -114,7 +127,8 @@ function ReviewSettingsForm({ settings, onChange, deep, disabled }: { settings: 
           <select value={settings.engine} disabled={disabled} onChange={e => set({ engine: e.target.value })}>
             <option value="auto">Automatic{engine ? ` (${engine.name})` : ''}</option>
             {choices?.map(c => <option key={c.id} value={c.id} disabled={!c.usable}>{c.name}{c.usable ? '' : ` (${c.why})`}</option>)}
-          </select></label>
+          </select>
+          {gone && <small className="muted">The engine you chose before is no longer available here; Automatic is used instead.</small>}</label>
         <label className="field"><span>Threads</span>
           <select value={shown.threads} disabled={disabled || maxThreads === 1} onChange={e => set({ threads: Number(e.target.value) })}>
             {THREAD_CHOICES.map(t => <option key={t} value={t} disabled={t > maxThreads}>{t} thread{t === 1 ? '' : 's'}{t > maxThreads && facts.threaded && !facts.student ? ' (Deep review)' : ''}</option>)}
@@ -130,7 +144,9 @@ function ReviewSettingsForm({ settings, onChange, deep, disabled }: { settings: 
             <option value="nodes">Nodes</option><option value="depth">Depth</option><option value="movetime">Time</option>
           </select></label>
         <label className="field"><span>{LIMIT_LABEL[shown.limit.type]}</span>
-          <input type="number" min={1} max={limitMax} value={shown.limit.value} disabled={disabled} onChange={e => set({ limit: { type: shown.limit.type, value: Number(e.target.value) } })} />
+          <input type="number" min={1} max={limitMax} value={limitText} disabled={disabled}
+            onChange={e => setLimitText(e.target.value)}
+            onBlur={commitLimit} onKeyDown={e => { if (e.key === 'Enter') commitLimit(); }} />
           <small className="muted">Up to {limitMax.toLocaleString('en')}.</small></label>
         <label className="field"><span>Lines</span>
           <input type="number" min={1} max={caps.lines} value={shown.lines} disabled={disabled || facts.student} onChange={e => set({ lines: Number(e.target.value) })} />
@@ -143,14 +159,23 @@ function ReviewSettingsForm({ settings, onChange, deep, disabled }: { settings: 
   );
 }
 
+interface SavedReview { review: Review; deep: boolean; engine: string; budget: string }
+
 function Reviewer({ game }: { game: GameForReview }) {
   const owned = useOwned();
   const locked = useRatedLock();
   const deepOwned = owned.includes('feature-deep-review');
   const [settings, setSettingsState] = useState<ReviewSettings>(() => ({ ...REVIEW_DEFAULTS, ...savedSettings() }) as ReviewSettings);
   const setSettings = (s: ReviewSettings) => { setSettingsState(s); saveSettings(s); };
-  const cacheKey = `ucrn-review:${game.id}:${game.moves.length}:${settingsKey(settings)}`;
-  const [review, setReview] = useState<Review | null>(() => { try { return game.id === 'local' ? null : JSON.parse(sessionStorage.getItem(cacheKey) ?? 'null'); } catch { return null; } });
+  // The last review of this game in this tab, with the engine and limits it was made with. One made with Deep review is shown
+  // only while Deep review is yours.
+  const cacheKey = `ucrn-review:${game.id}:${game.moves.length}`;
+  const [saved, setSaved] = useState<SavedReview | null>(() => {
+    if (game.id === 'local') return null;
+    try { const v = JSON.parse(sessionStorage.getItem(cacheKey) ?? 'null'); return v?.review ? v : null; } catch { return null; }
+  });
+  const review = saved && (!saved.deep || deepOwned) ? saved.review : null;
+  const userStop = useRef(false);
   const [progress, setProgress] = useState<{ done: number; of: number; engine: string; budget: string } | null>(null);
   const [error, setError] = useState('');
   const [at, setAt] = useState(0); // positions: 0 is the start, k is after move k
@@ -163,24 +188,29 @@ function Reviewer({ game }: { game: GameForReview }) {
 
   async function run() {
     setError(''); abort.current?.abort();
-    const ac = new AbortController(); abort.current = ac;
+    const ac = new AbortController(); abort.current = ac; userStop.current = false;
+    // Busy from the first moment: loading the engine can take a while, and a second click would start a second review.
+    setProgress({ done: 0, of: fens.length, engine: 'Starting the engine…', budget: '' });
     let engine: ReviewEngine | null = null;
     try {
       engine = await startReviewEngine(settings, deepOwned);
+      if (ac.signal.aborted) throw new Error('Stopped.');
       const evals: PositionEval[] = [];
       setProgress({ done: 0, of: fens.length, engine: engine.name, budget: engine.budget });
       for (const fen of fens) {
-        if (ac.signal.aborted) throw new EnginesLocked('Stopped.');
+        if (ac.signal.aborted) throw new Error('Stopped.');
         evals.push(await engine.evaluate(fen, ac.signal));
         setProgress(p => p && { ...p, done: evals.length });
       }
       const r = reviewGame(game.startFen, game.moves, evals, { twoLines: engine.twoLines });
-      setReview(r); setAt(0);
-      try { sessionStorage.setItem(cacheKey, JSON.stringify(r)); } catch { /* too large: fine */ }
+      const s: SavedReview = { review: r, deep: deepOwned, engine: engine.name, budget: engine.budget };
+      setSaved(s); setAt(0);
+      try { sessionStorage.setItem(cacheKey, JSON.stringify(s)); } catch { /* too large: fine */ }
       saveMistakes(game, r);
     } catch (x) {
-      setError(x instanceof EnginesLocked ? 'Review stopped: an online game is being played in this browser, and the site’s engines stay off until it ends.' : (x as Error).message);
-    } finally { engine?.dispose(); setProgress(null); }
+      if (abort.current !== ac || userStop.current) return;
+      setError(x instanceof EnginesLocked || ac.signal.aborted ? 'Review stopped: an online game is being played in this browser, and the site’s engines stay off until it ends.' : (x as Error).message);
+    } finally { engine?.dispose(); if (abort.current === ac) setProgress(null); }
   }
 
   useEffect(() => {
@@ -204,7 +234,7 @@ function Reviewer({ game }: { game: GameForReview }) {
         <p>The engine analyses every position on this device and then classifies each move: brilliant, great, best, excellent, good, book, inaccuracy, mistake, miss or blunder, with a short explanation.</p>
         <ReviewSettingsForm settings={settings} onChange={setSettings} deep={deepOwned} disabled={!!progress} />
         {progress ? <><progress value={progress.done} max={progress.of} /> <span className="muted">{progress.done} of {progress.of} positions · {progress.engine} · {progress.budget}</span>
-          <button onClick={() => abort.current?.abort()}>Stop</button></>
+          <button onClick={() => { userStop.current = true; abort.current?.abort(); }}>Stop</button></>
           : <button className="primary" onClick={run}>Start review</button>}
       </>}
       {error && <p className="notice bad" role="alert">{error}</p>}
@@ -220,6 +250,8 @@ function Reviewer({ game }: { game: GameForReview }) {
     <>
       <section className="panel review-summary" aria-label="Summary">
         {head}
+        <p className="muted small">Reviewed by {saved!.engine}{saved!.budget ? ` · ${saved!.budget}` : ''} ·{' '}
+          <button type="button" className="link" onClick={() => { setSaved(null); try { sessionStorage.removeItem(cacheKey); } catch { /* storage off */ } }}>Review again with other settings</button></p>
         {review.opening && <p>Opening: <b>{review.opening}</b>{review.bookPlies ? ` (book for ${review.bookPlies} ${review.bookPlies === 1 ? "half-move" : "half-moves"})` : ''}</p>}
         <table className="review-counts">
           <thead><tr><th></th><th>{game.white}</th><th>{game.black}</th></tr></thead>

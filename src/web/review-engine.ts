@@ -5,8 +5,7 @@ import { parseFen } from 'chessops/fen';
 import { Chess } from 'chessops/chess';
 import { loadEngine } from '../engine/load.ts';
 import type { UciEngine } from '../engine/uci-engine.ts';
-import { compile, materialModel } from '../mini/model.ts';
-import { MATE, MATE_BOUND, Searcher } from '../mini/search.ts';
+import { MATE, MATE_BOUND, type SearchLimits } from '../mini/search.ts';
 import { matchPackage } from '../shared/release.ts';
 import { terminalEval, type PositionEval } from '../shared/review.ts';
 import { summarise } from '../shared/uci.ts';
@@ -31,10 +30,14 @@ export function saveSettings(s: ReviewSettings) { try { localStorage.setItem(SAV
 
 const STUDENT: ReviewChoice = { id: 'student', name: 'UCRN Student (material only, weak)', threaded: false, student: true, usable: true };
 
-let builds: Promise<{ choices: ReviewChoice[]; items: BuildItem[] }> | null = null;
-/** Every engine that can review on this page, best first. */
+let builds: Promise<{ choices: ReviewChoice[]; items: BuildItem[] }> | null = null, fetchedAt = 0;
+/**
+ * Every engine that can review on this page, best first. The list is asked for again after a minute (builds are approved and
+ * revoked by the administrator), and after a failed request, which offers the student engine for now and is not kept.
+ */
 export function reviewEngines(): Promise<ReviewChoice[]> {
-  builds ??= api<{ items: BuildItem[] }>('/builds').then(({ items }) => {
+  if (Date.now() - fetchedAt > 60_000) builds = null;
+  builds ??= (fetchedAt = Date.now(), api<{ items: BuildItem[] }>('/builds').then(({ items }) => {
     const ok = items.filter(x => x.status === 'approved' && x.runtime && (() => { const p = matchPackage(x.runtime.files); return p?.family === 'stockfish-js' && !p.humanModel; })());
     const choices = ok.map(x => {
       const pkg = matchPackage(x.runtime!.files)!;
@@ -43,7 +46,7 @@ export function reviewEngines(): Promise<ReviewChoice[]> {
       return { id: x.id, name: `${x.engine} ${x.version} (${x.label})`, threaded, student: false, usable, ...(usable ? {} : { why: 'needs a cross-origin isolated page' }) };
     }).sort((a, b) => Number(b.usable) - Number(a.usable) || Number(b.threaded) - Number(a.threaded));
     return { choices: [...choices, STUDENT], items };
-  }, () => ({ choices: [STUDENT], items: [] }));
+  }, () => { builds = null; return { choices: [STUDENT], items: [] }; }));
   return builds.then(b => b.choices);
 }
 
@@ -63,7 +66,8 @@ export async function startReviewEngine(wanted: Partial<ReviewSettings>, deep = 
   const choice = await resolveEngine(wanted.engine ?? 'auto');
   const settings = clampSettings(wanted, REVIEW_CAPS[deep ? 'deep' : 'standard'], { threaded: choice.threaded, cores: cores(), student: choice.student });
   if (choice.student) return student(settings);
-  const b = (await builds!).items.find(x => x.id === choice.id)!;
+  const b = (await (builds ?? Promise.resolve({ items: [] as BuildItem[] }))).items.find(x => x.id === choice.id);
+  if (!b) throw new Error('That engine is no longer approved on this server. Choose another in the review settings.');
   return stockfish(b, settings);
 }
 
@@ -89,22 +93,35 @@ async function stockfish(b: BuildItem, settings: ReviewSettings): Promise<Review
   };
 }
 
+/** The student engine, searching in its own thread (public/student.js); aborting ends that thread and the next search starts a new one. */
 function student(settings: ReviewSettings): ReviewEngine {
-  const searcher = new Searcher(compile(materialModel()));
   const l = settings.limit;
-  const limits = l.type === 'nodes' ? { nodes: l.value } : l.type === 'depth' ? { depth: l.value } : { movetimeMs: l.value };
+  const limits: SearchLimits = l.type === 'nodes' ? { nodes: l.value } : l.type === 'depth' ? { depth: l.value } : { movetimeMs: l.value };
+  let worker: Worker | null = null, next = 0;
+  const end = () => { worker?.terminate(); worker = null; };
   return {
     name: STUDENT.name, twoLines: false, settings, budget: describeSettings(settings, true),
-    async evaluate(fen) {
+    async evaluate(fen, signal) {
       assertEnginesAllowed(); noteEngineUse();
       const pos = Chess.fromSetup(parseFen(fen).unwrap()).unwrap();
-      const end = terminalEval(pos);
-      if (end) return end;
-      await new Promise(r => setTimeout(r, 0)); // keep the page responsive between positions
-      const r = searcher.go(pos, [], limits);
+      const over = terminalEval(pos);
+      if (over) return over;
+      if (signal.aborted) throw new Error('Stopped.');
+      const w = (worker ??= new Worker('/student.js', { type: 'module' })), id = ++next;
+      const r = await new Promise<{ score: number; best: string | null; pv: string[] }>((resolve, reject) => {
+        const stop = () => { end(); reject(new Error('Stopped.')); };
+        signal.addEventListener('abort', stop, { once: true });
+        w.onmessage = (e: MessageEvent) => {
+          if (e.data.id !== id) return;
+          signal.removeEventListener('abort', stop);
+          if (e.data.error) reject(new Error(e.data.error)); else resolve(e.data);
+        };
+        w.onerror = e => { signal.removeEventListener('abort', stop); end(); reject(new Error(`The student engine failed: ${e.message}`)); };
+        w.postMessage({ id, fen, limits });
+      });
       const mate = Math.abs(r.score) >= MATE_BOUND ? Math.sign(r.score) * Math.ceil((MATE - Math.abs(r.score)) / 2) : null;
       return { cp: mate === null ? r.score : 0, mate, best: r.best, pv: r.pv };
     },
-    dispose() {},
+    dispose: end,
   };
 }
