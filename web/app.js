@@ -1,6 +1,14 @@
 import { RULESETS } from '../src/sim/rulesets.js';
 import { Online, onlinePossible } from './online.js';
 
+// Older browsers (Safari before 16, e.g. on macOS Monterey) have no canvas roundRect: draw it by hand.
+for (const C of [window.CanvasRenderingContext2D, window.Path2D]) {
+  if (C && !C.prototype.roundRect) C.prototype.roundRect = function (x, y, w, h, r) {
+    r = Math.max(0, Math.min(Array.isArray(r) ? r[0] || 0 : +r || 0, Math.abs(w) / 2, Math.abs(h) / 2));
+    this.moveTo(x + r, y); this.arcTo(x + w, y, x + w, y + h, r); this.arcTo(x + w, y + h, x, y + h, r);
+    this.arcTo(x, y + h, x, y, r); this.arcTo(x, y, x + w, y, r); this.closePath();
+  };
+}
 const $ = (id) => document.getElementById(id);
 const cv = $('cv'), ctx = cv.getContext('2d');
 const TEAM = ['#7fa2ff', '#ff9a6b'];
@@ -561,10 +569,12 @@ function renderSide(s) {
   $('hud').innerHTML = chips.join('');
 }
 
+let drawErr = 0;
 function draw() {
   requestAnimationFrame(draw);
-  drawFrame();
-  drawOverlay();
+  // A drawing error must not leave the canvas half-transformed or stop later frames.
+  try { drawFrame(); drawOverlay(); }
+  catch (e) { ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.globalAlpha = 1; if (drawErr++ < 3) console.error('draw error', e); }
 }
 function drawFrame() {
   pollPads();

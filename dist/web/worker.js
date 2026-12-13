@@ -87,10 +87,12 @@ async function loop() {
     let n = 0;
     if (acc > 3 * DT / sp) acc = 3 * DT / sp;
     const t0 = performance.now();
-    while (match && acc >= DT / sp && n < 4 * Math.max(1, sp) && (n === 0 || performance.now() - t0 < 12)) {
-      await stepOnce();
-      acc -= DT / sp; n++;
-    }
+    try {
+      while (match && acc >= DT / sp && n < 4 * Math.max(1, sp) && (n === 0 || performance.now() - t0 < 12)) {
+        await stepOnce();
+        acc -= DT / sp; n++;
+      }
+    } catch (err) { lastErr = String(err && err.stack || err); acc = 0; } // report it, keep the loop alive
     if (n && match) {
       const s = match.snapshot(thoughts);
       if (lastErr) { s.err = lastErr; lastErr = null; }
