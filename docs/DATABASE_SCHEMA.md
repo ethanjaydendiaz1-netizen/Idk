@@ -482,6 +482,10 @@ New table `fairplay_flags(game_id, seat CHECK IN ('white','black'), reporter_acc
 
 `reward_ledger` is rebuilt (rows copied unchanged) to allow the kinds `activity_game` (points for a finished rated game; `ref` is the game id, so once per game and player) and `milestone` (`ref` is the milestone id, so once per account), with a new index `reward_ledger_kind_at(account_id, kind, at)` for the daily cap. New table `payments(session_id PRIMARY KEY, account_id, item_id, amount, currency, status CHECK IN ('open','paid','refunded'), payment_intent, created_at, paid_at, refunded_at)`, indexed by account and by payment intent: one row per Stripe Checkout started. Money never creates ledger rows; a paid row gives a `reward_items` row. Schema version 15.
 
+## Migration 0016: resumable checkouts (built; see `migrations/0016_payment_sessions.sql`)
+
+`payments` gains `url TEXT` (the Stripe Checkout address) and `expires_at INTEGER` (milliseconds; 30 minutes after the checkout was made). Checkout reuses an open, unexpired row with a url for the same account and item. Older rows have neither and are never reused. Schema version 16.
+
 ## Retention (proposed)
 
 Expired or stopped workers with no results: delete after 7 days. Rejected raw output: 30 days. Accepted results, games and analyses: kept. Review when the database passes 300 MB of the 500 MB free limit.
