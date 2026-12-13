@@ -13,11 +13,12 @@ def test_tiers_grow_with_cores_and_keep_every_core_busy():
     assert hardware.auto_tier(1).key == "laptop2" and hardware.auto_tier(2).key == "laptop2"
     assert hardware.auto_tier(4).key == "quad" and hardware.auto_tier(12).key == "desktop8" and hardware.auto_tier(64).key == "server32"
     pops = [t.popsize for t in hardware.TIERS.values()]
-    assert pops == sorted(pops)
+    assert pops == sorted(pops) and max(pops) == 384                # 768 was no faster than 384 (runs/experiments/bigpop)
+    workers = [t.workers for t in hardware.TIERS.values()]
+    assert workers == sorted(workers)
     for t in hardware.TIERS.values():
         assert 4 * t.chunks >= t.workers, t.key                     # default 4 tracks per generation
         assert t.popsize // t.chunks >= 2 and t.popsize % 2 == 0
-    assert "untested" in hardware.TIERS["workstation16"].tested
 
 
 def test_chunks_1_is_unchanged_and_chunked_results_do_not_depend_on_workers():

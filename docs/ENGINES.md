@@ -256,3 +256,26 @@ Verdict:
 - The two seeds disagree. Seed 1 is faster on harsh walls only. Seed 0 lost three tracks.
 - What helps when training from scratch (efficiency round 3) did not carry over to fine-tuning an already-trained
   policy with these settings.
+
+## Bigger populations for stronger PCs (simulator only) - `runs/experiments/bigpop/`
+Setup:
+- Same harness and held-out evaluation as efficiency round 3: from scratch, 150 generations, 2 seeds.
+- Paired over (track, seed). Negative = the first arm is faster.
+
+| comparison | nominal (s) | harsh walls (s) | latency (s) |
+|---|---|---|---|
+| pop768 - pop96 | -0.98 [-1.78, -0.37] | -1.87 [-4.03, +0.25] | -0.86 [-1.66, -0.24] |
+| pop768 - pop384 | +0.11 [-0.22, +0.40] | -0.79 [-2.83, +1.09] | +0.15 [-0.06, +0.37] |
+| pop384 + wide walls - pop96 | -0.71 [-1.66, +0.09] | **-3.28 [-5.48, -1.36]** | -0.62 [-1.54, +0.20] |
+| pop384 + wide walls - pop384 | +0.30 [-0.25, +0.87] | **-2.63 [-4.48, -0.98]** | +0.46 [+0.08, +0.94] |
+| pop384 + wide walls - wide walls (pop96) | -0.46 [-1.00, +0.27] | -0.49 [-1.34, +0.39] | -0.49 [-0.99, +0.17] |
+
+What this shows:
+- **Population 768 is no faster than 384.** It uses twice the laps, and its validation score peaked at generation 40-50
+  and then got worse (one seed's training finish rate fell to 15% by generation 150; selection by validation kept the
+  generation-40 weights).
+  - So the presets for 16 and 32 cores keep population 384 and use the extra cores to finish sooner.
+  - Bigger populations probably need a different learning rate or sigma to pay off. That is untested.
+- **Population 384 + wide walls** is the strongest combination on harsh walls: 2.6 s faster than population 384 alone.
+  - It costs a little under added latency: +0.46 s [+0.08, +0.94] vs population 384.
+  - Against wide walls at population 96, no condition is significantly different.

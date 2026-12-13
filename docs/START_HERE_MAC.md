@@ -115,8 +115,8 @@ python -m velocity learn2 --pc auto --mode digital --reverse 8 --recover --exact
 | laptop2 | 2 | 96 | 2 | 1 | baseline (recipe C) |
 | quad | 4 | 192 | 4 | 1 | faster than 96 on held-out tracks |
 | desktop8 | 8 | 384 | 8 | 2 | faster than 96 on held-out tracks |
-| workstation16 | 16 | 768 | 16 | 4 | being tested (`runs/experiments/bigpop/`) |
-| server32 | 32 | 1536 | 32 | 8 | untested extrapolation |
+| workstation16 | 16 | 384 | 16 | 4 | population 768 was no faster than 384, so extra cores make training finish sooner |
+| server32 | 32 | 384 | 32 | 8 | same, with more overhead per core |
 
 Notes:
 - "Chunks" splits each track's population into parallel tasks, so more than 4 cores can work at once. It costs about
