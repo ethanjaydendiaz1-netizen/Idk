@@ -1,4 +1,4 @@
--- Milestone 14: points staked on online games, and piece finishes as their own look.
+-- Points staked on online games, and piece finishes as their own look.
 -- Rated online games: both players stake the same points when the game starts (escrow), the winner takes both stakes, a draw or
 -- an aborted game returns them. Points move between players; none are created, and they do not count toward a rank.
 -- SQLite cannot change a CHECK constraint, so the ledger is rebuilt with the new kinds; ids and rows are copied unchanged.

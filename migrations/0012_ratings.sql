@@ -1,4 +1,4 @@
--- Milestone 15: Elo ratings for online games between reward keys, stakes weighted by rating, fair matchmaking, titles.
+-- Elo ratings for online games between reward keys, stakes weighted by rating, fair matchmaking, titles.
 -- A reward key's rating starts at 1500 and changes only through rated games (src/shared/rating.ts).
 ALTER TABLE reward_accounts ADD COLUMN rating REAL NOT NULL DEFAULT 1500;
 ALTER TABLE reward_accounts ADD COLUMN rated_games INTEGER NOT NULL DEFAULT 0;

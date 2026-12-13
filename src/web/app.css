@@ -103,7 +103,7 @@ a.button:hover { border-color:var(--brass); }
 .badge { font-size:12px; border:1px solid var(--brass); color:var(--brass); border-radius:99px; padding:0 8px; margin-left:4px; white-space:nowrap; }
 .key { font-family:ui-monospace, monospace; font-size:12.5px; word-break:break-all; }
 .board.look-board-midnight .black { text-shadow:0 0 1px #c9d1e0, 0 0 2px #c9d1e0; }
-/* Milestone 13: drawn piece sets, luxury and royal boards, frame and 3D table. */
+/* Drawn piece sets, luxury and royal boards, frame and 3D table. */
 .board img { width:88%; height:88%; object-fit:contain; pointer-events:none; user-select:none; }
 .board.look-board-ivory .light { background:linear-gradient(135deg,#fffaf0,#efe4cf); } .board.look-board-ivory .dark { background:linear-gradient(135deg,#2b2622,#14110f); }
 .board.look-board-royal .light { background:linear-gradient(135deg,#f6dc8a,#d9b45a); } .board.look-board-royal .dark { background:radial-gradient(circle at 30% 30%,#6c3aa0,#3b1763); }

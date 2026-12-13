@@ -1,4 +1,4 @@
--- Milestone 13: games between people on the Play page. Every move is checked on the server with src/shared/variants.ts.
+-- Games between people on the Play page. Every move is checked on the server with src/shared/variants.ts.
 -- Players are anonymous: each seat is a random token held by the player's browser; only its SHA-256 is stored.
 CREATE TABLE play_games (
   id TEXT PRIMARY KEY,

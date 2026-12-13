@@ -1,5 +1,5 @@
 // The pinned engine catalogue and the script that fetches it. The download server here is a local stand-in serving small files;
-// the real downloads were checked by running the script against GitHub (see the milestone report).
+// the real downloads were checked by running the script against GitHub.
 import { spawn, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { createServer, type Server } from 'node:http';

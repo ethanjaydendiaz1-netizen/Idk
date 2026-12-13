@@ -1,10 +1,9 @@
--- Milestone 12b: engine patches from forks, tested automatically, handed to the engine's own project, and rewarded.
+-- Engine patches from forks, tested automatically, handed to the engine's own project, and rewarded.
 --
 -- A proposal is a commit in someone's fork (only its address, commit id and declared bench are stored). Opted-in desktop workers
 -- fetch the source, check that it changes only C++ files under src/ relative to the main line, build it inside a sandbox, check the
 -- bench and play it against the main line in a strict two-stage test. A change that passes goes back to its author to submit
 -- upstream; if the engine's project merges it, the author is rewarded. Reviewers approve each new fork owner once.
--- (This file replaced an earlier 0009 that existed only on the development branch and was never deployed.)
 
 CREATE TABLE reviewers (
   id TEXT PRIMARY KEY, name TEXT NOT NULL CHECK (length(name) BETWEEN 1 AND 60),

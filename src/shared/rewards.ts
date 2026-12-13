@@ -7,9 +7,9 @@ import { MODEL_SETS } from './models3d.ts';
 /** Points for each accepted result (a game or an analysis), counted at most this many a day per reward account. */
 export const GAME_POINTS = 1;
 export const GAME_POINTS_PER_DAY = 300;
-/** For the author of a change that passed both stages of the site's test. Raised from 200 in milestone 14: improving an engine is the hardest work here. */
+/** For the author of a change that passed both stages of the site's test. Large, because improving an engine is the hardest work here. */
 export const PATCH_PASSED_POINTS = 2500;
-/** For the author of a change that the engine's own project merged (raised from 2000). */
+/** For the author of a change that the engine's own project merged. */
 export const UPSTREAM_ACCEPTED_POINTS = 15000;
 /** Stakes a rated online game may have. Points move from the loser to the winner; none are created. */
 export const PLAY_STAKES = [10, 25, 50, 100] as const;
@@ -68,7 +68,7 @@ export const SHOP: ShopItem[] = [
   { id: 'mod-shadows', kind: 'mod', name: 'Piece shadows', price: 100, description: 'A drop shadow under every piece.' },
   { id: 'mod-flat', kind: 'mod', name: 'Flat pieces', price: 0, description: 'Drawn pieces are lit as solids, with a bevel and a sheen. This turns that off, for the flat look.' },
   { id: 'badge-supporter', kind: 'badge', name: 'Supporter', price: 1000, description: 'A badge shown with your proposals.' },
-  // Milestone 13: luxury and royal looks, a 3D view, and piece sets by other artists (src/shared/piece-sets.ts).
+  // Luxury and royal looks, a 3D view, and piece sets by other artists (src/shared/piece-sets.ts).
   { id: 'board-ivory', kind: 'board', name: 'Ivory and ebony', price: 600, description: 'Polished ivory and black ebony.' },
   { id: 'board-royal', kind: 'board', name: 'Royal velvet', price: 900, description: 'Purple velvet and gold leaf.' },
   { id: 'board-throne', kind: 'board', name: 'Throne room', price: 1200, description: 'Crimson and gold, fit for a coronation.' },
@@ -100,7 +100,7 @@ export const SHOP: ShopItem[] = [
   { id: 'mod-finish-ruby', kind: 'finish', name: 'Ruby finish', price: 0, unlock: { badge: 'patch-author' }, description: 'Ivory against deep ruby, for authors of a change that passed. For drawn piece sets.' },
 ];
 
-// Milestone 14: tens more looks. Boards use the textures in src/web/looks/ (scripts/gen-looks.mjs); finishes are CSS treatments.
+// More looks. Boards use the textures in src/web/looks/ (scripts/gen-looks.mjs); finishes are CSS treatments.
 const board = (id: string, name: string, price: number, category: string, description: string): ShopItem => ({ id: `board-lux-${id}`, kind: 'board', name, price, category, description });
 const finish = (id: string, name: string, price: number, category: string, description: string): ShopItem => ({ id: `mod-finish-${id}`, kind: 'finish', name, price, category, description });
 SHOP.push(
@@ -156,12 +156,12 @@ SHOP.push(
   finish('frost', 'Frost', 650, 'Glow', 'An icy blue glow.'),
   finish('shadow', 'Shadow', 550, 'Glow', 'A dark smoke around every piece.'),
   finish('holo', 'Holographic', 2000, 'Glow', 'Faceted holographic foil whose rainbow shifts as you watch. Still with reduced motion.'),
-  // Milestone 15: material finishes, textures made inside each piece and lit as a solid (src/web/piece-filters.ts).
+  // Material finishes, textures made inside each piece and lit as a solid (src/web/piece-filters.ts).
   finish('carved', 'Carved boxwood and ebony', 2400, 'Sculpted materials', 'Hand-carved look: pale boxwood with grain, against dark ebony. For drawn piece sets.'),
   finish('stone', 'Carrara and Nero marble', 2800, 'Sculpted materials', 'Polished white Carrara with grey veins, against black Nero Marquina with white veins. For drawn piece sets.'),
   finish('cast', 'Cast silver and iron', 2600, 'Sculpted materials', 'Brushed cast silver against blackened iron, with hard highlights. For drawn piece sets.'),
 );
-// Milestone 15: titles and features, the big perks. A title is shown next to your name in online games and on the rating list;
+// Titles and features, the big perks. A title is shown next to your name in online games and on the rating list;
 // the server checks you own it when you sit down. A feature is something the site does for you. Prices are set against what
 // points take to earn: results give at most 300 a day, a change that passes the test 2,500, a merge upstream 15,000.
 const title = (id: string, name: string, price: number, category: string, description: string, unlock?: Unlock): ShopItem =>

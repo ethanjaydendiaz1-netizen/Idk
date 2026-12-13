@@ -1,4 +1,4 @@
--- Milestone 16: fair play. The server records what it needs to look for engine use in rated games, and the owner's analysis
+-- Fair play. The server records what it needs to look for engine use in rated games, and the owner's analysis
 -- (dist/ucrn-train.mjs fairplay) adds an engine report for each player of each rated game. Accounts whose play is unlike people
 -- of their rating are put up for review; only the administrator closes an account (src/api/fairplay.ts).
 

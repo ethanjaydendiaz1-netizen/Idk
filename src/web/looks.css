@@ -78,7 +78,7 @@
 .chips small { opacity:.65; }
 .shop-section h3 small { font-weight:400; }
 
-/* ---- Milestone 14: more luxury boards (textures from scripts/gen-looks.mjs) ---- */
+/* ---- More luxury boards (textures from scripts/gen-looks.mjs) ---- */
 .board.look-board-lux-ebony .light { background:url(looks/boxwood.svg); } .board.look-board-lux-ebony .dark { background:url(looks/ebony.svg); }
 .board.look-board-lux-zebra .light { background:url(looks/zebra.svg); } .board.look-board-lux-zebra .dark { background:url(looks/ebony.svg); }
 .board.look-board-lux-olive .light { background:url(looks/olive.svg); } .board.look-board-lux-olive .dark { background:url(looks/walnut.svg); }
@@ -125,7 +125,7 @@
 .board.look-board-lux-travertine .black img, .board.look-board-lux-sandstone .black img, .board.look-board-lux-terrazzo .black img, .board.look-board-lux-washi .black img,
 .board.look-board-lux-navy .black img, .board.look-board-lux-denim .black img { filter:var(--sculpt) drop-shadow(0 0 .25cqw rgba(255,240,215,.75)); }
 
-/* ---- Milestone 14: more piece finishes ---- */
+/* ---- More piece finishes ---- */
 .board.look-fw-bronze .white img { filter:brightness(.7) sepia(1) saturate(1.6) hue-rotate(-20deg) brightness(.92) contrast(1.1) var(--sculpt); } .board.look-fb-bronze .black img { filter:sepia(1) saturate(2.4) hue-rotate(-22deg) brightness(.7) contrast(1.2) var(--sculpt) drop-shadow(0 0 .35cqw rgba(205,140,75,.6)); }
 .board.look-fw-bronze .white { color:#c48a52; text-shadow:0 0 1px #000, 0 1px 2px rgba(0,0,0,.7); } .board.look-fb-bronze .black { color:#3a2412; text-shadow:0 0 2px rgba(255,255,255,.7); }
 .board.look-fw-copper .white img { filter:brightness(.74) sepia(1) saturate(2.8) hue-rotate(-32deg) brightness(1.02) var(--sculpt); } .board.look-fb-copper .black img { filter:invert(.15) sepia(1) saturate(2) hue-rotate(110deg) brightness(.5) contrast(1.3) var(--sculpt) drop-shadow(0 0 .35cqw rgba(240,130,80,.6)); }

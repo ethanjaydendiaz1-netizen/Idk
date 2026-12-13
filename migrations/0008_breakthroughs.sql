@@ -1,4 +1,4 @@
--- Milestone 12: two-stage tests (screening, then an automatic confirmation at a larger budget) and credit for what they find.
+-- Two-stage tests (screening, then an automatic confirmation at a larger budget) and credit for what they find.
 -- A breakthrough is written only by the server, when the confirmation match's sequential test accepts H1. Nothing here is
 -- editable through the API; a wrong row would have to be withdrawn by an administrator, not changed.
 

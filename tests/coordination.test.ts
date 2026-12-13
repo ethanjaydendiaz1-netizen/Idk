@@ -280,7 +280,7 @@ describe('database guards', () => {
   });
 });
 
-describe('upgrading a Milestone 2 database', () => {
+describe('upgrading a schema version 2 database', () => {
   it('keeps the records and moves the schema from 1 to 3', async () => {
     const state = newState(), old = mkdtempSync(join(tmpdir(), 'ucrn-v1-'));
     try {

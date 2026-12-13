@@ -1,5 +1,5 @@
 // The worker side of the job protocol: register, claim, compute, submit. No Node or DOM APIs,
-// so the command-line worker and the browser contributor page (Milestone 4) share this one loop.
+// so the command-line worker and the browser contributor page share this one loop.
 import { canonicalJson, sha256Hex } from '../shared/canonical.ts';
 import { searchLimitValid, type SearchLimit } from './limits.ts';
 import type { UciEngine } from './uci-engine.ts';

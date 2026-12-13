@@ -80,7 +80,7 @@ try {
   await page.getByRole('link', { name: 'Italian Game replies' }).waitFor();
   await shot('5-overview');
 
-  // --- Milestone 2: real engine execution ---
+  // --- Real engine execution ---
   await page.getByRole('link', { name: 'Analyse', exact: true }).click();
   await page.getByText('No engine is approved to run').waitFor();
   await page.getByRole('navigation').getByRole('link', { name: 'Engines' }).click();
@@ -137,7 +137,7 @@ try {
     engine.dispose();
     return { slow: slow.completion, after: [after.completion, after.bestMove] };
   }, FEN);
-  assert.deepEqual(timed, { slow: 'timeout', after: ['complete', 'g8f6'] }, 'same move as the Milestone 0 measurement');
+  assert.deepEqual(timed, { slow: 'timeout', after: ['complete', 'g8f6'] }, 'same move as the reference measurement');
 
   // A file that does not match its hash must not run; a good retry must then work.
   await page.reload(); await fen.fill(FEN); await page.getByLabel('Limit value').fill('50000');
@@ -158,7 +158,7 @@ try {
   await page.getByText('Best move').waitFor({ timeout: 30_000 });
   assert.equal(await page.evaluate(() => window.__workers.length), 2, 'a fresh worker replaced the crashed one');
 
-  // --- Milestone 3: start, compute with the real worker, read the results ---
+  // --- Start, compute with the real worker, read the results ---
   await page.goto(`${srv.url}/#/experiments`);
   await page.getByRole('button', { name: 'New experiment' }).click();
   await page.getByLabel('Name').fill('Two runs of two positions');

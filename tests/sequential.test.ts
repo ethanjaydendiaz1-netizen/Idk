@@ -75,7 +75,7 @@ describe('configuring a sequential test', () => {
     const hash = async (id: string) => (await a.call(`/experiments/${id}`)).body.configHash;
     const [h0, h1, h2] = [await hash(plain.body.id), await hash(withIt.body.id), await hash(other.body.id)];
     expect(new Set([h0, h1, h2]).size).toBe(3);
-    // A match made without it is configured exactly as before this feature existed.
+    // A match made without it is configured as usual.
     expect((await a.call('/experiments', body)).body.status).toBe('configured');
   });
 });

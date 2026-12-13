@@ -103,7 +103,7 @@ export const experimentInput = z.strictObject({
   compare: z.boolean().default(false),
   /**
    * Match only: random legal moves played after each opening, fixed by the seed and the pair, so every pair is a different game.
-   * Absent means none, exactly as before this option existed (and the configuration hash is unchanged).
+   * Absent means none, and then the option is left out of the configuration hash.
    */
   randomPlies: z.number().int().min(1).max(8).optional(),
   /** Match only: a sequential test that may end the match before every game is played. */
@@ -330,7 +330,7 @@ export const patchPolicy = z.strictObject({
 }).refine(p => p.elo1 > p.elo0, { message: 'elo1 must be above elo0' });
 export type PatchPolicy = z.infer<typeof patchPolicy>;
 
-// ---- online play (milestone 13) ----
+// ---- online play ----
 
 const VARIANT_IDS = ['standard', 'chess960', 'kingofthehill', 'threecheck', 'atomic', 'antichess', 'horde', 'racingkings', 'crazyhouse', 'fog'] as const;
 const playerName = z.string().trim().min(1).max(32).regex(/^[\p{L}\p{N} ._-]+$/u, 'may use letters, digits, spaces, dots, dashes and underscores');

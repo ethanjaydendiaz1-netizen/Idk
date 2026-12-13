@@ -56,7 +56,7 @@ function anyFinished(payload: any) {
 }
 const CUSTOM = '4k1n1/7r/8/8/8/8/7R/4K1N1 w - - 0 1';
 
-describe('random opening moves (milestone 11)', () => {
+describe('random opening moves', () => {
   it('make every pair start differently, keep both games of a pair on one opening, and the server accepts games from them', async () => {
     // 60 games over 28 built-in openings: without random moves pairs 28 and up repeat earlier openings.
     const plain = await match({ games: 60 });

@@ -1,4 +1,4 @@
--- Milestone 11: a worker may hold several leases at once, up to the number of slots it registered (one unless it said otherwise).
+-- A worker may hold several leases at once, up to the number of slots it registered (one unless it said otherwise).
 -- The old index allowed exactly one open lease per worker. The trigger keeps the same guarantee in the database itself,
 -- but counted against the worker's own slots, so a bug in the coordinator still cannot hand one worker more jobs than it asked for.
 DROP INDEX one_open_lease_per_worker;

@@ -127,7 +127,7 @@ export async function createVersion(req: Request, env: Env, engineId: string) {
       conflict: 'That version already has a build with this label and environment.',
       statements: [
         ...(existing ? [] : [env.DB.prepare('INSERT INTO engine_versions(id,engine_id,version,created_at) VALUES(?,?,?,?)').bind(versionId, engineId, input.version, Date.now())]),
-        // Capabilities stay empty until the build is actually tested (Milestone 2).
+        // Capabilities stay empty until the build is actually tested.
         env.DB.prepare(`INSERT INTO engine_builds(id,version_id,build_label,environment,platforms,requirements,capabilities,provenance,status)
           VALUES(?,?,?,?,?,?,'{}',?,?)`).bind(buildId, versionId, b.label, b.environment, b.platforms, b.requirements, b.provenance, b.status),
         ...b.files.map(f => env.DB.prepare('INSERT INTO build_files(build_id,path,role,size_bytes,sha256) VALUES(?,?,?,?,?)').bind(buildId, f.path, f.role, f.sizeBytes, f.sha256)),
