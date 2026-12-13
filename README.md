@@ -160,10 +160,10 @@ Export is newline-delimited JSON (`seq`, `fen`, `key`, `note`), 500 lines a page
 The whole loop in one resumable command, after `npm run build` (no downloads needed):
 
 ```sh
-node dist/ucrn-train.mjs cycle --dir runs/c1 --cycles 3 --teacher shipped:stockfish-19-lite-single
+node dist/ucrn-train.mjs cycle --dir runs/c1 --cycles 3
 ```
 
-Each cycle plays the champion against itself, labels the positions, builds a dataset from the last three cycles, trains a candidate and promotes it only if it wins a two-stage SPRT match in real games. Run the same command again to resume. The separate steps, on a computer you control, after `npm run build` and `node scripts/fetch-engines.mjs`:
+Each cycle plays the champion against itself, labels the positions with the champion's own deeper search (or `--teacher shipped:stockfish-19-lite-single`, the WebAssembly Stockfish this release ships), builds a dataset from the last three cycles, trains a candidate and promotes it only if it wins a two-stage SPRT match in real games. Run the same command again to resume. On 4 cores two cycles took about 20 minutes, and both were promoted: the second cycle's model beat the first by +43 Elo [+11, +74] over 300 games (`docs/research/LOG.md`). The separate steps, on a computer you control, after `npm run build` and `node scripts/fetch-engines.mjs`:
 
 ```sh
 T=dist/ucrn-train.mjs

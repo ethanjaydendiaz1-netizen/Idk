@@ -239,14 +239,14 @@ export const commands: Record<string, Command> = {
   },
   cycle: {
     help: '--dir DIR [--cycles 1] [--self-play nodes:3000] [--pairs 150] [--teacher champion|SPEC] [--deep nodes:20000] [--shallow nodes:2000]\n'
-      + '            [--window 3] [--hold-out 0.1] [--no-quiet-best] [--model linear|mlp] [--lambda 0.5] [--anchor 0.002] [--select result|blended]\n'
+      + '            [--window 3] [--hold-out 0.1] [--quiet-best] [--model linear|mlp] [--lambda 0.75] [--anchor 0] [--select blended|result]\n'
       + '            [--gate-limit nodes:5000] [--gate-pairs 300] [--sprt 0,20] [--confirm-factor 2] [--slots N] [--seed 1]\n'
       + '            the whole loop, resumable: self-play, positions, labels, dataset (last --window cycles), train, gate',
     async run(args) {
       const { values: v } = parseArgs({ args, options: {
         dir: { type: 'string' }, cycles: { type: 'string', default: '1' }, seed: { type: 'string' }, slots: { type: 'string' },
         'self-play': { type: 'string' }, pairs: { type: 'string' }, 'random-plies': { type: 'string' },
-        teacher: { type: 'string' }, deep: { type: 'string' }, shallow: { type: 'string' }, window: { type: 'string' }, 'hold-out': { type: 'string' }, 'no-quiet-best': { type: 'boolean' },
+        teacher: { type: 'string' }, deep: { type: 'string' }, shallow: { type: 'string' }, window: { type: 'string' }, 'hold-out': { type: 'string' }, 'quiet-best': { type: 'boolean' },
         model: { type: 'string' }, hidden: { type: 'string' }, lambda: { type: 'string' }, anchor: { type: 'string' }, select: { type: 'string' }, epochs: { type: 'string' },
         'gate-limit': { type: 'string' }, 'gate-pairs': { type: 'string' }, sprt: { type: 'string' }, 'confirm-factor': { type: 'string' }, 'gate-random-plies': { type: 'string' },
       } });
@@ -258,7 +258,7 @@ export const commands: Record<string, Command> = {
         dir: v.dir, cycles: num(v.cycles, 1), seed: num(v.seed, d.seed), ...(v.slots ? { slots: Number(v.slots) } : {}),
         selfPlay: v['self-play'] ? limit(v['self-play']) : d.selfPlay, pairs: num(v.pairs, d.pairs), randomPlies: num(v['random-plies'], d.randomPlies),
         teacher: v.teacher ?? d.teacher, deep: v.deep ? limit(v.deep) : d.deep, shallow: v.shallow ? limit(v.shallow) : d.shallow,
-        window: num(v.window, d.window), holdOut: num(v['hold-out'], d.holdOut), quietBest: !v['no-quiet-best'],
+        window: num(v.window, d.window), holdOut: num(v['hold-out'], d.holdOut), quietBest: !!v['quiet-best'],
         train: { ...d.train, model: (v.model ?? d.train.model) as 'linear' | 'mlp', hidden: num(v.hidden, d.train.hidden), lambda: num(v.lambda, d.train.lambda),
           anchor: num(v.anchor, d.train.anchor ?? 0), select: (v.select ?? d.train.select) as 'blended' | 'result', epochs: num(v.epochs, d.train.epochs) },
         gate: { limit: v['gate-limit'] ? limit(v['gate-limit']) : d.gate.limit, pairs: num(v['gate-pairs'], d.gate.pairs), sprt: v.sprt ?? d.gate.sprt,

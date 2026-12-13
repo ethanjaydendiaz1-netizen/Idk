@@ -30,8 +30,10 @@ export interface CycleOptions {
 export const DEFAULT_CYCLE: Omit<CycleOptions, 'dir'> = {
   cycles: 1, seed: 1, selfPlay: { type: 'nodes', value: 3000 }, pairs: 150, randomPlies: 6,
   teacher: 'champion', deep: { type: 'nodes', value: 20000 }, shallow: { type: 'nodes', value: 2000 },
-  window: 3, quietBest: true, holdOut: 0.1,
-  train: { ...DEFAULT_TRAIN, lambda: 0.5, anchor: 0.002, select: 'result' },
+  window: 3, quietBest: false, holdOut: 0.1,
+  // Measured in games (docs/research/LOG.md, 2026-12-13): lambda 0.5 played worse; anchor, quiet-best and result-loss selection
+  // showed no reliable gain. The defaults are the settings that were promoted twice in a row.
+  train: { ...DEFAULT_TRAIN },
   gate: { limit: { type: 'nodes', value: 5000 }, pairs: 300, sprt: '0,20', randomPlies: 4, confirmFactor: 2 },
 };
 

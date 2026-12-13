@@ -338,3 +338,57 @@ Also: one shared exit hook for engine processes. A league keeps several engines 
 - What is locked did not change: Deep review and the other features stay perks; play, standard review, the eval bar where allowed and Analyse stay free.
 - Tests: `tests/pay.test.ts` (9 tests: signature checks, price validation, milestones, checkout against a local stand-in for Stripe, signed and forged webhooks, amount/account mismatch, idempotent grants, partial and full refunds, a refund not taking an item also bought with points, provider failure, payments off by default; points for playing with same network, too-short game, repeat opponent, daily cap and closed account) and `tests/e2e-pay.mjs` (Chromium: the rewards page with payments off and on, the item appears after the signed webhook). Full vitest: 404 passed, 5 skipped (environment-dependent, as before).
 - Later the same day: the local stand-in for Stripe was removed from the tests. Webhooks are tested with events signed by the endpoint secret against the real endpoint; starting a checkout is tested against the real Stripe API only when `STRIPE_TEST_SECRET_KEY` (a test-mode key) is set, and is otherwise reported as skipped. Without a key the tests check that a provider failure gives 502 `payment_provider` and records nothing. Checkout has not yet been run against Stripe test mode.
+
+## 2026-12-13: training cycles, and which training settings help
+
+Machine: one 4-core Linux container, shared. Student engine (`mini`) only, plus the shipped WebAssembly Stockfish 19 lite as an optional teacher; no native engine was run. Every Elo figure below comes from paired, colour-swapped games with seeded openings (4 random plies), never from losses.
+
+**The `cycle` command** runs self-play → positions → labels → dataset → train → two-stage SPRT gate, then repeats from the new champion. Seed 7, 150 self-play pairs (champion at 3000 vs 6000 nodes), labels from the champion's own search (deep 20000 / shallow 2000 nodes), dataset from the last 3 cycles, gate at 5000 nodes then 10000.
+
+Wall times are rough: the runs shared the four cores with each other and with browser tests.
+
+| Run | Cycle | Gate result | Wall time |
+|---|---|---|---|
+| Training settings λ 0.75, blended early stopping (the `train` defaults) | 1 | promoted: screen +81 [+38, +127], confirm +89 [+46, +134] | 21 min for both cycles |
+| same | 2 | promoted over cycle 1: confirm +66 [+30, +104] | |
+| λ 0.5, anchor 0.002, quiet-best, result-loss early stopping (first proposed as new defaults) | 1 | rejected: inconclusive after 300 pairs, +7 [−16, +30] | 17 min for both cycles |
+| same | 2 | rejected: H0 after 76 pairs, −85 [−134, −40] | |
+| λ 0.75 defaults, teacher `shipped:stockfish-19-lite-single` | 1 | promoted: screen +91 [+47, +137], confirm +153 [+101, +212] | 23 min |
+
+SPRT stops early when a run of games goes well, so the Elo it reports on stopping is biased upward. Every model was therefore also played at fixed length, on the same 150 opening pairs (seed 77, 5000 nodes, 300 games each):
+
+| Model | Opponent | Elo |
+|---|---|---|
+| cycle 1 (λ 0.75) | material | +23 [−9, +55] |
+| cycle 2 (λ 0.75) | material | +78 [+46, +112] |
+| cycle 2 | cycle 1 | **+43 [+11, +74]** |
+| cycle 1, Stockfish-lite teacher | material | +71 [+40, +103] |
+| cycle 1, Stockfish-lite teacher | cycle 1, self-taught | +2 [−30, +34] |
+| cycle 1 at 10000 nodes | material | +66 [+34, +100] |
+| cycle 2 at 10000 nodes | material | +113 [+81, +148] |
+
+**Ablation** on the cycle-1 labels (identical in both runs apart from the teacher's file path, checked field by field). Each change was applied alone to the λ 0.75 settings, then played against material on the same openings:
+
+| Change | Elo vs material |
+|---|---|
+| none | +23 [−9, +55] |
+| quiet-best datasets | +33 [+3, +64] |
+| anchor 0.002 | +66 [+35, +99] (but −21 [−53, +10] head-to-head against "none") |
+| quiet-best + anchor | +36 [+5, +67] (+29 [−5, +62] head-to-head against "none") |
+| λ 0.5 | −24 [−58, +10] |
+| result-loss early stopping | identical model to "none" (best epoch 1 either way) |
+| all four | −33 [−65, −1] |
+
+Conclusions:
+- Cycles compound: cycle 2 beat cycle 1 by +43 in a fixed-length match, and the gap to material grows with search depth (+78 at 5000 nodes, +113 at 10000).
+- λ 0.5 (more weight on game results) is the change that hurt. With about 300 games a cycle, each game's single result is shared by about 130 positions, so the result signal is mostly noise; validation and test result loss differed by 20% in cycle 2.
+- Anchor and quiet-best showed no reliable gain once played head-to-head. They stay as options, off by default; the `cycle` defaults went back to the `train` defaults.
+- No loss tracked strength. The Stockfish-taught candidate had a *worse* held-out result loss than material (0.0951 vs 0.0856) and still beat it; the old cycle-1 model's teacher loss was worse than material's too. Only games decide.
+- The shipped Stockfish lite teacher is not clearly better than self-labelling after one cycle (+2 head-to-head) and takes about twice as long, so the default teacher stays the champion itself.
+
+Bugs found while doing this, all fixed with tests:
+- The student engine could stop inside its first iteration under a small node limit and report no score, so 711 of 1,952 positions in a small cycle were silently dropped. Depth 1 now always finishes.
+- A cycle could not resume after a stop between the gate's decision and saving `cycle.json`.
+- A cycle could not resume with a different `--slots`.
+- Too small a hold-out was found only after labelling, and then blocked the folder for good.
+- The replay window kept the oldest label of a repeated position.

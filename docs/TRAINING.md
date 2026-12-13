@@ -110,16 +110,16 @@ Labelling is resumable and can label a seeded subsample (`--max`). Positions the
 - **Training** warm-starts from the champion when it is the same kind of model. The anchor applies only to a warm start (a given model, or material values for a linear model); a network trained from random weights is not anchored.
 - **The gate** is the same two-stage SPRT gate as `gate` (5000 nodes, then ×2).
 
-The defaults differ from the separate commands in three ways, each tested in `tests/train.test.ts`:
+Training uses the same defaults as `train` (λ 0.75, early stopping on the blended loss). Three options exist for experiments; each was measured in games, and none is on by default:
 
-| Setting | `cycle` default | Separate commands' default | Why |
-|---|---|---|---|
-| `--quiet-best` (build) | on | off | Drops positions where the teacher's best move captures or promotes. A static evaluation cannot see the tactic, so the label teaches it a wrong value for the quiet position. |
-| `--anchor` (train) | 0.002 | 0 | Each step pulls weights a little back toward the warm start (decoupled, like weight decay, but toward the champion instead of toward zero). The research log found that fitting the teacher more closely made play worse; this limits how far one cycle can drift. |
-| `--select` (train) | `result` | `blended` | Early stopping keeps the epoch with the lowest validation loss against game results, which tracked playing strength in the log, instead of the blended loss. |
-| `--lambda` (train) | 0.5 | 0.75 | More weight on game results, for the same reason. |
+| Option | What it does | Measured (cycle 1 labels, 150 paired games vs material, 5000 nodes) |
+|---|---|---|
+| `--quiet-best` | Drops positions where the teacher's best move captures or promotes, since a static evaluation cannot see the tactic | +33 [+3, +64] vs +23 [−9, +55] without: no reliable difference |
+| `--anchor 0.002` | Each step pulls the weights a little back toward the warm start (decoupled, like weight decay, but toward the champion instead of zero) | +66 [+35, +99] vs material, but −21 [−53, +10] head-to-head against the unanchored model: no reliable gain |
+| `--select result` | Early stopping on validation loss against game results instead of the blended loss | Chose the same epoch, so the same model, in cycle 1. Validation and test result loss disagreed by 20% in cycle 2: positions from one game share one result, so with a few hundred games this loss is noisy |
+| `--lambda 0.5` | More weight on game results in the target | −24 [−58, +10] vs material; with all three options above, −33 [−65, −1]: **worse** |
 
-Use `--no-quiet-best --anchor 0 --select blended --lambda 0.75` to get the separate commands' behaviour inside `cycle`. Whether the new defaults play better is measured in games, not assumed; see `docs/research/LOG.md` for the result.
+With the defaults, two cycles in a row were promoted (`docs/research/LOG.md`, 2026-12-13).
 
 ## Threat model for training data
 
