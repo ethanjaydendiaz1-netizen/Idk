@@ -6,6 +6,14 @@ export interface Env {
   ADMIN_SECRET?: string;
   SESSION_KEY?: string;
   RELEASE?: string;
+  /** Payments (optional; off unless both are set). Stripe's secret API key and the signing secret of the webhook endpoint. */
+  STRIPE_SECRET_KEY?: string;
+  STRIPE_WEBHOOK_SECRET?: string;
+  /** Optional: JSON {itemId: price in cents} replacing the default money prices, and the currency (default usd). */
+  PAID_PRICES?: string;
+  PAID_CURRENCY?: string;
+  /** Test only: where the Stripe API is. */
+  STRIPE_API?: string;
   /** Test and development overrides; ignored in production. */
   LEASE_SECONDS?: string;
   REGISTER_PER_MINUTE?: string;

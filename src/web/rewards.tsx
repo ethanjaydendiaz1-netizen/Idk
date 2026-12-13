@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { DEFAULT_EQUIPPED, EARNED_BADGES, priceAt, RANKS, SHOP, unlockText, type Equipped, type ShopItem } from '../shared/rewards.ts';
+import { DEFAULT_EQUIPPED, EARNED_BADGES, MILESTONES, priceAt, RANKS, SHOP, unlockText, type Equipped, type ShopItem } from '../shared/rewards.ts';
 import { pieceSetOf } from '../shared/piece-sets.ts';
 import { MistakeTrainer } from './review.tsx';
 import { createKey, finishOf, forgetKey, rewardKey, setEquipped, useCosmetics, useKey } from './cosmetics.ts';
@@ -11,9 +11,14 @@ interface Me {
   proposals: { id: string; title: string; status: string; updatedAt: number }[];
   rating: { value: number; games: number; peak: number; provisional: boolean };
   fairPlay?: 'ok' | 'closed';
+  earnedFromPlaying: number;
+  activity: { qualifyingGames: number; today: number; perDay: number; results: number; milestones: string[] };
 }
+/** Whether this site takes money for items (the owner turned Stripe on), and the prices in the smallest unit of the currency. */
+interface PayConfig { enabled: boolean; currency: string; prices: Record<string, number> }
+const money = (cents: number, currency: string) => new Intl.NumberFormat('en', { style: 'currency', currency: currency.toUpperCase() }).format(cents / 100);
 interface History { items: { gameId: string; variant: string; color: string; opponent: string | null; opponentRating: number; score: number; before: number; after: number; points: number; at: number }[] }
-interface Catalog { earning: { perResult: number; perDayCap: number; patchPassed: number; upstreamAccepted: number } }
+interface Catalog { earning: { perResult: number; perDayCap: number; patchPassed: number; upstreamAccepted: number; perRatedGame: number; ratedGamesPerDay: number; minPlies: number } }
 
 /** A position that shows every kind of piece, for previews. */
 const PREVIEW = 'r1bqkb1r/pppp1ppp/2n2n2/4p3/2B1P3/5N2/PPPP1PPP/RNBQK2R w KQkq - 4 4';
@@ -70,7 +75,7 @@ function wearFinish(e: Equipped, side: Side, id: string | null): Equipped {
   return w === b ? { ...e, finish: w, finishWhite: null, finishBlack: null } : { ...e, finish: null, finishWhite: w, finishBlack: b };
 }
 
-function Item({ item, me, onDone, side = 'both' }: { item: ShopItem; me: Me; onDone: (m: Me) => void; side?: Side }) {
+function Item({ item, me, onDone, side = 'both', pay }: { item: ShopItem; me: Me; onDone: (m: Me) => void; side?: Side; pay?: PayConfig | null }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const owned = me.owned.includes(item.id), price = priceAt(item, me.lifetime);
@@ -83,6 +88,12 @@ function Item({ item, me, onDone, side = 'both' }: { item: ShopItem; me: Me; onD
     : item.kind === 'finish' ? { ...wearFinish(e, side, item.id), pieces: pieceSetOf(e.pieces) ? e.pieces : 'pieces-set-cburnett' }
     : item.kind === 'mod' ? { ...e, mods: [...new Set([...e.mods, item.id])] } : e;
   async function act(fn: () => Promise<Me>) { setBusy(true); setError(''); try { onDone(await fn()); } catch (e) { setError((e as Error).message); } finally { setBusy(false); } }
+  /** Money: the server starts a Stripe Checkout and the browser goes there; the item arrives only once Stripe confirms payment. */
+  async function checkout(itemId: string) {
+    setBusy(true); setError('');
+    try { location.assign((await api<{ url: string }>('/pay/checkout', { method: 'POST', body: JSON.stringify({ itemId }), headers: { authorization: `Bearer ${rewardKey()}` } })).url); }
+    catch (e) { setError((e as Error).message); setBusy(false); }
+  }
   const toggle = () => {
     const next: Equipped = item.kind === 'board' ? { ...e, board: item.id } : item.kind === 'pieces' ? { ...e, pieces: item.id }
       : item.kind === 'finish' ? wearFinish(e, side, (side === 'white' ? onWhite : side === 'black' ? onBlack : onWhite && onBlack) ? null : item.id)
@@ -99,8 +110,9 @@ function Item({ item, me, onDone, side = 'both' }: { item: ShopItem; me: Me; onD
       <p className="muted">{item.description}</p>
       <div className="actions">
         {!owned && item.unlock ? <p className="locked">🔒 {unlockText(item.unlock)}</p>
-          : !owned ? <button className="primary" disabled={busy || me.balance < price} onClick={() => act(() => rewards<Me>('buy', { itemId: item.id }))}>
+          : !owned ? <><button className="primary" disabled={busy || me.balance < price} onClick={() => act(() => rewards<Me>('buy', { itemId: item.id }))}>
             Buy for {price}{price < item.price && <> <s className="muted">{item.price}</s></>}</button>
+            {pay?.enabled && pay.prices[item.id] !== undefined && <button disabled={busy} onClick={() => checkout(item.id)}>Pay {money(pay.prices[item.id]!, pay.currency)}</button>}</>
           : item.kind === 'badge' ? null
           : item.kind === 'feature' ? <p className="muted">{FEATURE_WHERE[item.id] ?? 'Yours.'}</p>
           : item.kind === 'title' ? <button disabled={busy} onClick={() => act(toggle)}>{on ? 'Take off' : 'Wear'}</button>
@@ -228,7 +240,7 @@ function RatingCard({ me, onDone }: { me: Me; onDone: (m: Me) => void }) {
 }
 
 /** One kind of item, with a row of category buttons to narrow it down. */
-function ShopSection({ kind, me, onDone }: { kind: ShopItem['kind']; me: Me; onDone: (m: Me) => void }) {
+function ShopSection({ kind, me, onDone, pay }: { kind: ShopItem['kind']; me: Me; onDone: (m: Me) => void; pay: PayConfig | null }) {
   const items = SHOP.filter(i => i.kind === kind);
   const cats = [...new Set(items.map(i => i.category ?? ''))].filter(Boolean);
   const [cat, setCat] = useState(() => sessionStorage.getItem(`ucrn-shop-cat:${kind}`) ?? '');
@@ -249,7 +261,7 @@ function ShopSection({ kind, me, onDone }: { kind: ShopItem['kind']; me: Me; onD
         <div className="chips" role="group" aria-label="Which pieces">
           {(['both', 'white', 'black'] as const).map(s => <button key={s} aria-pressed={side === s} onClick={() => setSide(s)}>{s === 'both' ? 'Both sides' : s === 'white' ? 'White pieces' : 'Black pieces'}</button>)}
         </div></>}
-      <div className="shop">{shown.map(i => <Item key={i.id} item={i} me={me} onDone={onDone} side={kind === 'finish' ? side : 'both'} />)}</div>
+      <div className="shop">{shown.map(i => <Item key={i.id} item={i} me={me} onDone={onDone} side={kind === 'finish' ? side : 'both'} pay={pay} />)}</div>
     </div>
   );
 }
@@ -288,18 +300,43 @@ export function Rewards() {
   }, []);
   useEffect(load, [load, key]);
   useEffect(() => { api<Catalog>('/rewards/catalog').then(setCatalog, () => {}); }, []);
+  const [pay, setPay] = useState<PayConfig | null>(null);
+  useEffect(() => { api<PayConfig>('/pay/config').then(setPay, () => {}); }, []);
+  // Back from Stripe. The page does not decide whether a payment went through: the item shows once Stripe has told the server.
+  const paidNow = () => new URLSearchParams(location.hash.split('?')[1] ?? '').get('paid');
+  const [paid, setPaid] = useState(paidNow);
+  useEffect(() => { const f = () => setPaid(paidNow()); addEventListener('hashchange', f); return () => removeEventListener('hashchange', f); }, []);
+  useEffect(() => {
+    if (paid !== '1') return;
+    const t = [3000, 8000, 20000].map(ms => setTimeout(load, ms));
+    return () => t.forEach(clearTimeout);
+  }, [paid, load]);
   const got = (m: Me) => { setMe(m); setEquipped(m.equipped); };
   const earn = catalog?.earning;
   return (
     <>
       <header className="page"><h1>Rewards</h1></header>
       <p className="lede">Points for helping: computing results, and changes to engines that pass the site’s test or get merged by the engine’s own project.
-        Spend them on boards, pieces and mods for this site. Points have no money value and buy nothing else.</p>
+        Spend them on boards, pieces, mods and features for this site. Points have no money value and buy nothing else.</p>
+      {paid === '1' && <p className="notice" role="status">Thank you. Your item appears here as soon as the payment provider confirms the payment, usually within a minute; this page checks again by itself.</p>}
+      {paid === '0' && <p className="notice" role="status">Payment cancelled. Nothing was charged.</p>}
+      <details className="panel free-vs-perks"><summary>What is free, and what is a perk</summary>
+        <p>Free for everyone, always: playing (computer, engines, online, rated games and stakes), the standard game review with its move classes and graph
+          (up to 2 engine threads and 64 MB hash), the evaluation bar where it is allowed, analysis, the engine pages and contributing.</p>
+        <p>Perks: Deep review (up to 8 threads, 512 MB, deeper limits and 5 lines), the mistake trainer, the coach, the accuracy report, the opening explorer,
+          rating history, the board designer, the Grandmaster bot and premoves, plus looks and badges. Every perk can be had with points.
+          {pay?.enabled ? ' Most can also be bought with money; premoves cannot, as they change how a rated game is played, and titles and looks earned by rank or rating are never sold. Money buys the item, never points.' : ''}</p>
+      </details>
+      {earn && <h2>Ways to earn points</h2>}
       {earn && <ul className="terms">
+        <li><b>Play.</b> {earn.perRatedGame} points for each finished rated online game of at least {earn.minPlies} plies, for both players, win or lose: up to {earn.ratedGamesPerDay} games a day, once a day per opponent, against someone on another network. They count toward your rank.</li>
+        <li><b>Milestones.</b> One-off points for reaching {MILESTONES.map(m => `${m.name.toLowerCase()} (${m.points.toLocaleString('en')})`).join(', ')}.</li>
+        <li><b>Lend your computer.</b> Leave the Contribute page open, or run the desktop worker: no chess or coding needed.</li>
+        <li><b>Improve an engine</b> (the hard way, and the biggest rewards):</li>
         <li>{earn.perResult} point for each accepted result from a browser or desktop worker using your key, up to {earn.perDayCap} a day.</li>
         <li>{earn.patchPassed.toLocaleString('en')} points when a change you proposed passes both stages of the site’s test.</li>
         <li>{earn.upstreamAccepted.toLocaleString('en')} points when the engine’s own project merges it, and the Upstream contributor badge.</li>
-        <li>Rated online games (Play, Online) change your Elo rating. They can also carry a stake: the pot is twice the stake, and each player puts in their expected share by rating, so the favourite risks more and wins less, the underdog the reverse. The winner takes the pot; a draw splits it. Game points move between players, so they do not count toward your rank.</li>
+        <li>Rated online games (Play, Online) change your Elo rating. They can also carry a stake: the pot is twice the stake, and each player puts in their expected share by rating, so the favourite risks more and wins less, the underdog the reverse. The winner takes the pot; a draw splits it. Staked points move between players, so they do not count toward your rank (the points for playing above do).</li>
         <li>Every point you earn counts toward your rank, and spending never lowers it. Higher ranks get up to 25% off in the shop and looks that are never sold.</li>
       </ul>}
       <KeyCard onChange={load} />
@@ -307,7 +344,14 @@ export function Rewards() {
       {key && me && <>
         <section aria-label="Your points" className="panel">
           <h2>{me.balance} points</h2>
-          <p className="muted">{me.earnedFromResults} from results, {me.earnedFromChanges} from changes{me.fromRatedGames ? `, ${me.fromRatedGames > 0 ? '+' : ''}${me.fromRatedGames} from rated games (held stakes included)` : ''}, {me.earnedFromResults + me.earnedFromChanges + me.fromRatedGames - me.balance} spent.</p>
+          <p className="muted">{me.earnedFromResults} from results, {me.earnedFromChanges} from changes, {me.earnedFromPlaying} from playing and milestones{me.fromRatedGames ? `, ${me.fromRatedGames > 0 ? '+' : ''}${me.fromRatedGames} from rated games (held stakes included)` : ''}, {me.earnedFromResults + me.earnedFromChanges + me.earnedFromPlaying + me.fromRatedGames - me.balance} spent.</p>
+          <p>Rated games that paid today: {me.activity.today} of {me.activity.perDay} · qualifying games in all: {me.activity.qualifyingGames} · accepted results: {me.activity.results}</p>
+          <details><summary>Milestones ({me.activity.milestones.length} of {MILESTONES.length})</summary>
+            <ul className="log">{MILESTONES.map(m => {
+              const got = me.activity.milestones.includes(m.id), have = m.games ? me.activity.qualifyingGames : me.activity.results, need = m.games ?? m.results ?? 0;
+              return <li key={m.id}>{got ? '✓' : '○'} <b>{m.name}</b> · {m.points.toLocaleString('en')} points · {m.description}{!got && <> <progress max={need} value={Math.min(have, need)} aria-label={`${m.name} progress`} /> {have}/{need}</>}</li>;
+            })}</ul>
+          </details>
           <RankCard me={me} />
           {me.badges.length > 0 && <p>Badges: {me.badges.map(b => <span key={b} className="badge" title={(EARNED_BADGES as Record<string, string>)[b] ?? ''}>{BADGE_NAMES[b] ?? b}</span>)}</p>}
           {me.proposals.length > 0 && <><h3>Your proposals</h3><ul className="log">{me.proposals.map(p => <li key={p.id}><a href="#/contribute">{p.title}</a> <span className={`status s-${p.status}`}>{p.status}</span> <small className="muted">{when(p.updatedAt)}</small></li>)}</ul></>}
@@ -315,7 +359,7 @@ export function Rewards() {
         <RatingCard me={me} onDone={got} />
         <section aria-label="Shop" className="panel">
           <h2>Shop</h2>
-          {(['feature', 'title', 'board', 'pieces', 'finish', 'mod', 'badge'] as const).map(kind => <ShopSection key={kind} kind={kind} me={me} onDone={got} />)}
+          {(['feature', 'title', 'board', 'pieces', 'finish', 'mod', 'badge'] as const).map(kind => <ShopSection key={kind} kind={kind} me={me} onDone={got} pay={pay} />)}
           <button onClick={() => rewards<Me>('equip', { ...DEFAULT_EQUIPPED, title: undefined, colors: null }).then(got, e => setError((e as Error).message))}>Back to the classic look</button>
         </section>
       </>}

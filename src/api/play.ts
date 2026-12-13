@@ -18,7 +18,7 @@
 import { recompute as fpRecompute } from './fairplay.ts';
 import { playCreateInput, playDrawInput, playJoinInput, playMoveInput, playQuickInput, playReportInput } from '../shared/schemas.ts';
 import { expected, kFactor, MAX_MATCH_WINDOW, payout, PROVISIONAL_GAMES, RATING_FLOOR, stakesFor } from '../shared/rating.ts';
-import { itemById } from '../shared/rewards.ts';
+import { ACTIVITY, itemById } from '../shared/rewards.ts';
 import { fogView, gameEnd, legalMoves, play, sideToMove, startFen, type VariantId } from '../shared/variants.ts';
 import { checkOrigin } from './auth.ts';
 import { ApiError, json, newId, rateLimit, readBody, sha256, type Env } from './http.ts';
@@ -83,6 +83,18 @@ async function settle(env: Env, g: Row): Promise<Row> {
       stmts.push(env.DB.prepare(`UPDATE reward_accounts SET rating=MAX(?4, rating + ?2), peak_rating=MAX(peak_rating, rating + ?2), rated_games=rated_games+1
         WHERE id=?1 AND ${open}`).bind(acct, d, g.id, RATING_FLOOR));
     }
+  }
+  // Points for playing (see ACTIVITY): a finished game long enough to be a real game, players on different networks, each
+  // player at most ACTIVITY.perDay such games a UTC day and once a day per opponent, and not for a closed fair-play account.
+  const plies = (JSON.parse(g.moves ?? '[]') as unknown[]).length;
+  if (g.status === 'finished' && w && b && w !== b && plies >= ACTIVITY.minPlies && !(g.white_net && g.white_net === g.black_net)) {
+    const day = now - (now % 86_400_000);
+    for (const [p, q] of [[1, 2], [2, 1]] as const)
+      stmts.push(env.DB.prepare(`INSERT OR IGNORE INTO reward_ledger(account_id,kind,points,ref,at) SELECT ?${p},'activity_game',?4,?3,?5
+        WHERE ${open} AND (SELECT fair_play FROM reward_accounts WHERE id=?${p})='ok'
+        AND (SELECT COUNT(*) FROM reward_ledger WHERE account_id=?${p} AND kind='activity_game' AND at >= ?6) < ?7
+        AND NOT EXISTS (SELECT 1 FROM reward_ledger l JOIN play_games x ON x.id=l.ref WHERE l.account_id=?${p} AND l.kind='activity_game' AND l.at >= ?6
+          AND (x.white_account=?${q} OR x.black_account=?${q}))`).bind(w, b, g.id, ACTIVITY.perGame, now, day, ACTIVITY.perDay));
   }
   stmts.push(env.DB.prepare('UPDATE play_games SET settled=1, white_delta=?2, black_delta=?3 WHERE id=?1 AND settled=0').bind(g.id, deltas?.[0] ?? null, deltas?.[1] ?? null));
   await env.DB.batch(stmts);

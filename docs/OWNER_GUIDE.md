@@ -109,6 +109,19 @@ Ranks, discounts and earned items are in `src/shared/rewards.ts` (`RANKS` and th
 - If you raise a threshold, some people's rank drops. Tell them first.
 
 
+## Points without engine work, and selling perks for money
+
+**Points for playing.** A finished rated game of at least 20 plies gives each player 20 points (`activity_game`), win or lose, at most 5 such games a UTC day, once a day per opponent, only when the two players' network hashes differ, and never to an account closed for fair play. One-off **milestones** pay for 1, 10, 50 and 200 such games and for 100, 1,000 and 10,000 accepted analysis results. Both count toward rank. The numbers are `ACTIVITY` and `MILESTONES` in `src/shared/rewards.ts`; changing them affects only later awards. Someone with several accounts on several networks can still farm about 100 points a day per account; the caps limit that, they do not stop it. Closing an account for fair play does not take back activity points already paid.
+
+**What stays free.** Playing (all modes, rated games, stakes), standard game review (2 threads, 64 MB), the eval bar where allowed, Analyse and contributing. Perks (Deep review, mistake trainer, coach, accuracy report, opening explorer, rating history, board designer, Grandmaster bot, premoves) and looks are bought with points or, if you turn it on, money.
+
+**Selling items for money (off by default, experimental).** Payments use Stripe Checkout. It has been tested only against a local stand-in for Stripe, never against Stripe itself: do a test-mode purchase and refund before going live.
+1. In Stripe, create a webhook endpoint at `https://YOUR-SITE/api/pay/webhook` for the events `checkout.session.completed`, `checkout.session.async_payment_succeeded` and `charge.refunded`.
+2. `wrangler secret put STRIPE_SECRET_KEY` (a restricted key that can create Checkout Sessions is enough) and `wrangler secret put STRIPE_WEBHOOK_SECRET` (the endpoint's `whsec_…`). Payments are on only when both are set. Use test keys first.
+3. Optional vars: `PAID_CURRENCY` (three letters, default `usd`) and `PAID_PRICES`, JSON of item id to price in the smallest unit, e.g. `{"feature-deep-review":499}`. It replaces the default list (`PAID_DEFAULT_PRICES`). Prices must be whole numbers from 50 to 100000; anything else, any earned item and `feature-premove` are dropped.
+
+Rules the code keeps: money buys an item, never points (points can be staked on rated games; bought points would turn stakes into betting with money). Premoves are never sold, because they change how a rated game is played. Earned titles and looks are never sold. An item is given only when Stripe's signed event says the checkout was paid, with the amount, currency and account matching the row made at checkout; a full refund takes it back unless the player also bought it with points. Before you sell anything: you are the merchant, so taxes, consumer law (refund rights, the right of withdrawal for digital content in the EU and UK), terms of sale and a privacy notice are yours to sort out. The site keeps no card data; Stripe has it. If you turn payments off, people keep what they bought.
+
 ## Fair play: how cheating is detected, and what a page can and cannot stop
 
 **What the site does during a rated game.** The site's own engines (the computer opponent, the Analyse page, the engine-vs-engine tab) refuse to start in any tab of that browser while a rated game is in progress, and a running one stops. The page reports, with each move: how long the tab was hidden or unfocused, whether the input came from a real user event, whether scripts, frames or foreign elements were added to the board, and whether the browser says it is automated. **None of this can stop an engine on a second device, or a determined person who edits the page.** That is why the server never trusts the page: the reports can only make their own player look worse, and the decision comes from the moves themselves.

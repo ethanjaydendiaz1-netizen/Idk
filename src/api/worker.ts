@@ -10,10 +10,11 @@ import * as pr from './proposals.ts';
 import * as rw from './rewards.ts';
 import * as fp from './fairplay.ts';
 import * as pl from './play.ts';
+import * as pay from './pay.ts';
 // Replaced at build time with the bundled interface, so deployment is a single file.
 import { APP_CSS, APP_HTML, APP_JS } from 'virtual:assets';
 
-const SCHEMA_VERSION = 14;
+const SCHEMA_VERSION = 15;
 const ID = '([a-z]+_[a-f0-9]+)';
 type Handler = (req: Request, env: Env, url: URL, id: string) => Promise<Response>;
 const routes: [method: string, path: RegExp, admin: boolean, handler: Handler][] = [
@@ -92,6 +93,11 @@ const routes: [method: string, path: RegExp, admin: boolean, handler: Handler][]
   ['POST', /^\/rewards\/me$/, false, (r, env) => rw.me(r, env)],
   ['POST', /^\/rewards\/buy$/, false, (r, env) => rw.buy(r, env)],
   ['POST', /^\/rewards\/equip$/, false, (r, env) => rw.equip(r, env)],
+  // Buying perks with money (off unless the owner sets the Stripe secrets). The webhook is called by Stripe and checks its signature.
+  ['GET', /^\/pay\/config$/, false, async (_r, env) => pay.config(env)],
+  ['POST', /^\/pay\/checkout$/, false, (r, env) => pay.checkout(r, env)],
+  ['POST', /^\/pay\/mine$/, false, (r, env) => pay.mine(r, env)],
+  ['POST', /^\/pay\/webhook$/, false, (r, env) => pay.webhook(r, env)],
   ['GET', new RegExp(`^/jobs/${ID}(?:/status)?$`), false, (_r, env, _u, id) => co.getJob(env, id)],
   ['POST', new RegExp(`^/jobs/${ID}/cancel$`), true, (_r, env, _u, id) => co.cancelJob(env, id)],
   // Worker routes authenticate with bearer tokens inside the handlers (no cookies, so no CSRF surface).

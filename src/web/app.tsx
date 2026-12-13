@@ -95,7 +95,7 @@ function Settings({ session, refresh }: { session: Session; refresh: () => void 
 interface Session { configured: boolean; admin: boolean }
 
 function App() {
-  const read = () => location.hash.replace(/^#\/?/, '').split('/');
+  const read = () => location.hash.replace(/^#\/?/, '').split('?')[0]!.split('/');
   const [[section, id], setRoute] = useState(read);
   const [session, setSession] = useState<Session>({ configured: true, admin: false });
   const [online, setOnline] = useState(navigator.onLine);

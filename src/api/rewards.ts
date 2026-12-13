@@ -4,7 +4,7 @@
 // Points for results are counted from accepted results when asked, at most GAME_POINTS_PER_DAY a day, so nothing on the busy
 // submit path changes. Other points, and purchases, are rows in reward_ledger, one per account, kind and reference.
 import { buyInput, equipInput } from '../shared/schemas.ts';
-import { DEFAULT_EQUIPPED, EARNED_BADGES, GAME_POINTS, GAME_POINTS_PER_DAY, isFinish, isUnlocked, normalizeEquipped, itemById, nextRank, PATCH_PASSED_POINTS, priceAt, RANKS, rankOf, SHOP, UPSTREAM_ACCEPTED_POINTS, type Equipped } from '../shared/rewards.ts';
+import { ACTIVITY, DEFAULT_EQUIPPED, EARNED_BADGES, MILESTONES, milestonesReached, GAME_POINTS, GAME_POINTS_PER_DAY, isFinish, isUnlocked, normalizeEquipped, itemById, nextRank, PATCH_PASSED_POINTS, priceAt, RANKS, rankOf, SHOP, UPSTREAM_ACCEPTED_POINTS, type Equipped } from '../shared/rewards.ts';
 import { PROVISIONAL_GAMES } from '../shared/rating.ts';
 import { ApiError, json, newId, rateLimit, readBody, sha256, type Env } from './http.ts';
 
@@ -34,6 +34,24 @@ const gamePoints = resultPointsOf(1);
 const ledgerPoints = `(SELECT COALESCE(SUM(points), 0) FROM reward_ledger WHERE account_id=?1)`;
 /** Kinds that count toward a rank: work for the project. Game winnings move between players and do not. */
 const CONTRIBUTION_KINDS = `('patch_passed','upstream_accepted')`;
+/** Points for playing and milestones: earned too, so they count toward a rank, but they are not engine work (no badges). */
+const ACTIVITY_KINDS = `('activity_game','milestone')`;
+/** Accepted analysis results from the account's workers, every one (the daily cap applies to points, not to milestones). */
+const resultCount = `(SELECT COUNT(*) FROM results r JOIN job_leases l ON l.id=r.lease_id JOIN workers w ON w.id=l.worker_id WHERE w.reward_account_id=?1 AND r.status='accepted')`;
+
+/** Writes any milestone the account has reached and not yet been given. Once each: the ledger is unique per account, kind and ref. */
+export async function grantMilestones(env: Env, id: string) {
+  const r = (await env.DB.prepare(`SELECT ${resultCount} results,
+      (SELECT COUNT(*) FROM reward_ledger WHERE account_id=?1 AND kind='activity_game') games,
+      (SELECT fair_play FROM reward_accounts WHERE id=?1) fair_play,
+      (SELECT json_group_array(ref) FROM reward_ledger WHERE account_id=?1 AND kind='milestone') have`).bind(id).first<Row>())!;
+  if (r.fair_play !== 'ok') return;
+  const have = new Set(JSON.parse(r.have) as string[]);
+  const due = milestonesReached(r.games, r.results).filter(m => !have.has(m.id));
+  if (!due.length) return;
+  const now = Date.now();
+  await env.DB.batch(due.map(m => env.DB.prepare(`INSERT OR IGNORE INTO reward_ledger(account_id,kind,points,ref,at) VALUES(?,'milestone',?,?,?)`).bind(id, m.points, m.id, now)));
+}
 
 /** The statement that awards points once. Does nothing for a proposal with no account. */
 export const award = (env: Env, accountId: string | null, kind: 'patch_passed' | 'upstream_accepted', ref: string, now = Date.now()) =>
@@ -58,7 +76,12 @@ export async function state(env: Env, id: string) {
   const [pts, items, acct, props] = await env.DB.batch<Row>([
     env.DB.prepare(`SELECT ${gamePoints} games, ${ledgerPoints} ledger,
       (SELECT COALESCE(SUM(points),0) FROM reward_ledger WHERE account_id=?1 AND kind IN ${CONTRIBUTION_KINDS}) earned,
-      (SELECT COALESCE(SUM(points),0) FROM reward_ledger WHERE account_id=?1 AND kind IN ('game_stake','game_payout','game_refund','fair_play_clawback','fair_play_refund')) games_net`).bind(id),
+      (SELECT COALESCE(SUM(points),0) FROM reward_ledger WHERE account_id=?1 AND kind IN ${ACTIVITY_KINDS}) activity,
+      (SELECT COUNT(*) FROM reward_ledger WHERE account_id=?1 AND kind='activity_game') qualifying,
+      (SELECT COUNT(*) FROM reward_ledger WHERE account_id=?1 AND kind='activity_game' AND at >= ?2) today,
+      (SELECT json_group_array(ref) FROM reward_ledger WHERE account_id=?1 AND kind='milestone') milestones,
+      ${resultCount} results,
+      (SELECT COALESCE(SUM(points),0) FROM reward_ledger WHERE account_id=?1 AND kind IN ('game_stake','game_payout','game_refund','fair_play_clawback','fair_play_refund')) games_net`).bind(id, Date.now() - (Date.now() % 86_400_000)),
     env.DB.prepare('SELECT item_id FROM reward_items WHERE account_id=?').bind(id),
     env.DB.prepare('SELECT equipped, rating, rated_games, peak_rating, fair_play FROM reward_accounts WHERE id=?').bind(id),
     env.DB.prepare('SELECT id, title, status, updated_at FROM proposals WHERE account_id=? ORDER BY created_at DESC LIMIT 50').bind(id),
@@ -66,7 +89,7 @@ export async function state(env: Env, id: string) {
   const p = pts!.results[0]!;
   const earned = (await badges(env, [id])).get(id)!.filter(b => b !== 'supporter' && b !== 'royal');
   // Every point ever earned; spending does not lower it. It sets the rank, the discount and the earned items.
-  const lifetime = p.games + p.earned, rank = rankOf(lifetime), next = nextRank(lifetime);
+  const lifetime = p.games + p.earned + p.activity, rank = rankOf(lifetime), next = nextRank(lifetime);
   const a = acct!.results[0]!;
   // Titles earned by rating are not held by an account closed for fair play.
   const peak = a.fair_play === 'closed' ? 0 : a.peak_rating;
@@ -75,7 +98,8 @@ export async function state(env: Env, id: string) {
   return {
     balance: p.games + p.ledger,
     lifetime, rank: { id: rank.id, name: rank.name, discount: rank.discount }, next: next && { id: next.id, name: next.name, at: next.at },
-    earnedFromResults: p.games, earnedFromChanges: p.earned, fromRatedGames: p.games_net,
+    earnedFromResults: p.games, earnedFromChanges: p.earned, earnedFromPlaying: p.activity, fromRatedGames: p.games_net,
+    activity: { qualifyingGames: p.qualifying, today: p.today, perDay: ACTIVITY.perDay, results: p.results, milestones: JSON.parse(p.milestones) as string[] },
     owned, equipped: normalizeEquipped(JSON.parse(a.equipped)),
     rating: { value: Math.round(a.rating), games: a.rated_games, peak: Math.round(a.peak_rating), provisional: a.rated_games < PROVISIONAL_GAMES },
     fairPlay: a.fair_play as 'ok' | 'closed',
@@ -86,12 +110,15 @@ export async function state(env: Env, id: string) {
 
 /** Public: the shop and how points are earned. */
 export function catalog() {
-  return json({ items: SHOP, badges: EARNED_BADGES, ranks: RANKS, earning: { perResult: GAME_POINTS, perDayCap: GAME_POINTS_PER_DAY, patchPassed: PATCH_PASSED_POINTS, upstreamAccepted: UPSTREAM_ACCEPTED_POINTS } });
+  return json({ items: SHOP, badges: EARNED_BADGES, ranks: RANKS, milestones: MILESTONES,
+    earning: { perResult: GAME_POINTS, perDayCap: GAME_POINTS_PER_DAY, patchPassed: PATCH_PASSED_POINTS, upstreamAccepted: UPSTREAM_ACCEPTED_POINTS, perRatedGame: ACTIVITY.perGame, ratedGamesPerDay: ACTIVITY.perDay, minPlies: ACTIVITY.minPlies } });
 }
 
 /** The key holder's balance, items, equipped looks, badges and proposals. Makes the account on first use. */
 export async function me(req: Request, env: Env) {
-  return json(await state(env, await authAccount(req, env)));
+  const id = await authAccount(req, env);
+  await grantMilestones(env, id);
+  return json(await state(env, id));
 }
 
 export async function buy(req: Request, env: Env) {

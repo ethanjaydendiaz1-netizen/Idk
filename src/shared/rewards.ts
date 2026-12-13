@@ -1,4 +1,5 @@
-// Rewards: points earned by contributing, spent on looks for this site. They buy nothing else and have no money value.
+// Rewards: points earned by contributing or playing, spent on looks and perks for this site. Points have no money value and cannot be bought;
+// some perks can also be bought with money directly (see PAID_DEFAULT_PRICES).
 import { PIECE_SETS } from './piece-sets.ts';
 import { TEXTURE_BOARDS } from './textures.ts';
 import { MODEL_SETS } from './models3d.ts';
@@ -243,3 +244,40 @@ export function newRewardKey(): string {
   const bytes = crypto.getRandomValues(new Uint8Array(32));
   return 'ucrn_rk_' + btoa(String.fromCharCode(...bytes)).replaceAll('+', '-').replaceAll('/', '_').replace(/=+$/, '');
 }
+
+// --- Earning without improving an engine ---
+//
+// Two ways, both counted by the server from what it saw happen; nothing the page says is trusted:
+// 1. Playing rated games: ACTIVITY.perGame points for a finished rated game of at least ACTIVITY.minPlies plies, against an
+//    opponent who has not already earned you this today, from a different network, at most ACTIVITY.perDay games a UTC day.
+//    The points are written in the same transaction that settles the game, once per game and player.
+// 2. Milestones, once each: qualifying rated games played and analysis results contributed (the worker on the Contribute page).
+// These points count toward your rank, like every point earned. Closed fair-play accounts earn none.
+export const ACTIVITY = { perGame: 20, perDay: 5, minPlies: 20 } as const;
+
+export interface Milestone { id: string; name: string; points: number; games?: number; results?: number; description: string }
+export const MILESTONES: Milestone[] = [
+  { id: 'games-1', name: 'First rated game', points: 100, games: 1, description: 'Finish a rated game of at least 20 plies.' },
+  { id: 'games-10', name: 'Regular', points: 400, games: 10, description: '10 qualifying rated games.' },
+  { id: 'games-50', name: 'Club player', points: 1500, games: 50, description: '50 qualifying rated games.' },
+  { id: 'games-200', name: 'Tournament hall', points: 5000, games: 200, description: '200 qualifying rated games.' },
+  { id: 'results-100', name: 'Helper', points: 300, results: 100, description: '100 accepted analysis results from your contributing worker.' },
+  { id: 'results-1000', name: 'Volunteer', points: 2000, results: 1000, description: '1,000 accepted analysis results.' },
+  { id: 'results-10000', name: 'Compute patron', points: 8000, results: 10000, description: '10,000 accepted analysis results.' },
+];
+export const milestonesReached = (games: number, results: number) =>
+  MILESTONES.filter(m => (m.games !== undefined && games >= m.games) || (m.results !== undefined && results >= m.results));
+
+// --- Buying with money ---
+//
+// Some perks can also be bought with money, as well as with points. Money buys the item itself, never points: points can be
+// staked on rated games, and points bought with money would turn those stakes into betting with money. Perks that change how a
+// rated game is played (premoves) are not sold, and nothing that is earned (titles from rating, ranks, milestones) is sold.
+// Prices are in the smallest unit of PAID_CURRENCY (cents); the site owner can replace this list with the PAID_PRICES secret.
+export const PAID_CURRENCY = 'usd';
+export const PAID_DEFAULT_PRICES: Record<string, number> = {
+  'feature-deep-review': 499, 'feature-mistake-trainer': 399, 'feature-coach': 599, 'feature-accuracy': 399, 'feature-openings': 299,
+  'feature-history': 199, 'feature-designer': 199, 'feature-gm-bot': 299, 'badge-supporter': 299, 'badge-royal': 799,
+};
+/** Items that may never be sold for money, whatever PAID_PRICES says. */
+export const NEVER_PAID = new Set(['feature-premove']);
