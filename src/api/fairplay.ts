@@ -154,6 +154,11 @@ export async function decide(req: Request, env: Env, id: string) {
       ON CONFLICT(account_id) DO UPDATE SET status='closed', decided_at=?3, decided_by='admin', note=?4`).bind(id, c.assessment.combined, now, note ?? null),
     audit,
   ];
+  // Points for playing were paid for games the account may not have played fairly: all of them go, with the game milestones.
+  // Milestones for contributed analysis results stay: they are not about games.
+  const play = (await env.DB.prepare(`SELECT kind, ref, points FROM reward_ledger WHERE account_id=? AND (kind='activity_game' OR (kind='milestone' AND ref LIKE 'games-%'))`).bind(id).all<Row>()).results;
+  for (const r of play)
+    stmts.push(env.DB.prepare(`INSERT OR IGNORE INTO reward_ledger(account_id,kind,points,ref,at) VALUES(?,'fair_play_clawback',?,?,?)`).bind(id, -r.points, `${r.kind === 'milestone' ? 'ms' : 'act'}:${r.ref}`, now));
   let points = 0;
   for (const g of games) if (g.net > 0 && g.opp) {
     points += g.net;
@@ -166,7 +171,7 @@ export async function decide(req: Request, env: Env, id: string) {
   }
   // Each batch is one transaction; every statement is idempotent, so a failure part-way can be repeated safely.
   for (let i = 0; i < stmts.length; i += 90) await env.DB.batch(stmts.slice(i, i + 90));
-  return json({ account: id, status: 'closed', returned: { points, ratings: lost.length } });
+  return json({ account: id, status: 'closed', returned: { points, ratings: lost.length }, playPointsTaken: play.reduce((t, r) => t + r.points, 0) });
 }
 
 /** The Accuracy report feature: your own analysed games, with accuracy and centipawn loss (not the engine-match numbers). */

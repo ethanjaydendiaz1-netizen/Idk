@@ -5,7 +5,7 @@
 import { createHmac } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 // @ts-expect-error plain JS helper
-import { migrate, newState, remove, SECRETS, sql, start } from './server.mjs';
+import { migrate, newState, remove, SECRET, SECRETS, sql, start } from './server.mjs';
 import { newRewardKey, ACTIVITY, MILESTONES, milestonesReached, PAID_DEFAULT_PRICES } from '../src/shared/rewards.ts';
 import { checkoutForm, paidPrices, verifyStripeSignature } from '../src/api/pay.ts';
 import { itemById } from '../src/shared/rewards.ts';
@@ -33,7 +33,7 @@ describe('verifyStripeSignature and paidPrices', () => {
     expect(PAID_DEFAULT_PRICES).not.toHaveProperty('feature-premove');
   });
   it('builds the Checkout form for one item at our price', () => {
-    const f = checkoutForm('acct1', itemById('feature-deep-review')!, 499, 'usd', 'https://site.example');
+    const f = checkoutForm('acct1', itemById('feature-deep-review')!, 499, 'usd', 'https://site.example', 1_800_001_800);
     expect(f.get('mode')).toBe('payment');
     expect(f.get('client_reference_id')).toBe('acct1');
     expect(f.get('line_items[0][quantity]')).toBe('1');
@@ -42,6 +42,7 @@ describe('verifyStripeSignature and paidPrices', () => {
     expect(f.get('success_url')).toBe('https://site.example/#/rewards?paid=1');
     expect(f.get('cancel_url')).toBe('https://site.example/#/rewards?paid=0');
     expect(f.get('metadata[item]')).toBe('feature-deep-review');
+    expect(f.get('expires_at')).toBe('1800001800');
   });
   it('lists milestones reached', () => {
     expect(milestonesReached(0, 0)).toEqual([]);
@@ -155,6 +156,24 @@ describe('payments', () => {
     expect((await api('/pay/mine', {}, a.key)).body.items[0].status).toBe('refunded');
   });
 
+  it('sends a second Pay to the checkout already open, and refunds a payment for an item already owned', async () => {
+    const c = await account();
+    const id = `cs_test_open_${Date.now()}`;
+    sql(dir, `INSERT INTO payments(session_id,account_id,item_id,amount,currency,status,created_at,url,expires_at)
+      VALUES('${id}','${c.id}','feature-openings',299,'usd','open',${Date.now()},'https://checkout.stripe.com/c/pay/${id}',${Date.now() + 20 * 60_000})`);
+    const again = await api('/pay/checkout', { itemId: 'feature-openings' }, c.key);
+    expect(again.status, JSON.stringify(again.body)).toBe(200);
+    expect(again.body).toEqual({ url: `https://checkout.stripe.com/c/pay/${id}`, resumed: true });
+
+    // Bought with points while the checkout was open, then the checkout is paid: the record says paid, and a refund is asked for.
+    sql(dir, `INSERT INTO reward_items(account_id,item_id,at) VALUES('${c.id}','feature-openings',0)`);
+    const r = await hook(completed(id, c.id, 299));
+    expect(r.body.duplicate).toBe('feature-openings');
+    // The payment intent here was never charged, so Stripe refuses the refund, with or without a real key; it is logged for the owner.
+    expect(r.body.refund).toBe('failed');
+    expect(await owned(c.key)).toContain('feature-openings');
+  }, 60_000);
+
   it('keeps an item also bought with points when the money payment is refunded', async () => {
     const b = await account();
     const s = opened(b.id, 'feature-history', PAID_DEFAULT_PRICES['feature-history']!);
@@ -166,7 +185,7 @@ describe('payments', () => {
 });
 
 const RUY = 'e2e4 e7e5 g1f3 b8c6 f1b5 a7a6 b5a4 g8f6 e1g1 f8e7 f1e1 b7b5 a4b3 d7d6 c2c3 e8g8 h2h3 c6a5 b3c2 c7c5 d2d4 d8c7'.split(' ');
-async function ratedGame(white: { key: string }, black: { key: string }, ipW: string, ipB: string, plies = RUY.length, beforeEnd?: () => void) {
+async function ratedGame(white: { key: string }, black: { key: string }, ipW: string, ipB: string, plies = RUY.length, beforeEnd?: () => void, thought = true) {
   const g = (await api('/play/games', { variant: 'standard', color: 'white', rated: true, rewardKey: white.key }, undefined, { 'cf-connecting-ip': ipW })).body;
   const j = (await api(`/play/games/${g.id}/join`, { rewardKey: black.key }, undefined, { 'cf-connecting-ip': ipB })).body;
   expect(j.seat, JSON.stringify(j)).toBe('black');
@@ -174,6 +193,8 @@ async function ratedGame(white: { key: string }, black: { key: string }, ipW: st
     const r = await api(`/play/games/${g.id}/move`, { uci: RUY[i], ply: i }, i % 2 === 0 ? g.token : j.token, { 'cf-connecting-ip': i % 2 === 0 ? ipW : ipB });
     expect(r.status, JSON.stringify(r.body)).toBe(200);
   }
+  // Thinking time as the server's clock records it, as if each move took three seconds (these games are played instantly).
+  if (thought) sql(dir, `UPDATE play_games SET times='${JSON.stringify(Array(plies).fill(3000))}' WHERE id='${g.id}'`);
   beforeEnd?.();
   expect((await api(`/play/games/${g.id}/resign`, {}, g.token, { 'cf-connecting-ip': ipW })).status).toBe(200);
   return g.id as string;
@@ -189,6 +210,9 @@ describe('earning without engine work', () => {
     expect(activityPoints(p.id)).toBe(0);
     // Too short: none.
     await ratedGame(p, q, '198.51.100.7', '203.0.113.9', ACTIVITY.minPlies - 2);
+    expect(activityPoints(p.id)).toBe(0);
+    // Moves with no thinking time: none.
+    await ratedGame(p, q, '198.51.100.7', '203.0.113.9', RUY.length, undefined, false);
     expect(activityPoints(p.id)).toBe(0);
     // A real game: both players get points, once.
     await ratedGame(p, q, '198.51.100.7', '203.0.113.9');
@@ -217,9 +241,46 @@ describe('earning without engine work', () => {
     expect(activityPoints(p.id)).toBe(0); expect(activityPoints(q.id)).toBe(ACTIVITY.perGame);
   }, 60_000);
 
+  it('closing an account for fair play takes back its points for playing and its game milestones, not its contribution milestones', async () => {
+    const p = await account(), q = await account();
+    await ratedGame(p, q, '198.51.100.30', '203.0.113.30');
+    sql(dir, `INSERT INTO reward_ledger(account_id,kind,points,ref,at) VALUES('${p.id}','milestone',300,'results-100',0)`);
+    const before = await me(p.key);
+    expect(before.activity.milestones).toEqual(expect.arrayContaining(['games-1', 'results-100']));
+    const games1 = MILESTONES.find(x => x.id === 'games-1')!.points;
+    expect(before.earnedFromPlaying).toBe(ACTIVITY.perGame + games1 + 300);
+    const login = await fetch(`${srv.url}/api/admin/session`, { method: 'POST', headers: { 'content-type': 'application/json', origin: srv.url }, body: JSON.stringify({ secret: SECRET }) });
+    const cookie = (login.headers.get('set-cookie') ?? '').split(';')[0]!;
+    const decide = () => api(`/admin/fairplay/accounts/${p.id}/decision`, { decision: 'close' }, undefined, { cookie });
+    const r = await decide();
+    expect(r.status, JSON.stringify(r.body)).toBe(200);
+    expect(r.body.playPointsTaken).toBe(ACTIVITY.perGame + games1);
+    await decide();
+    const after = await me(p.key);
+    expect(after.earnedFromPlaying).toBe(300);
+    expect(after.balance).toBe(before.balance - ACTIVITY.perGame - games1);
+    expect(after.lifetime).toBe(before.lifetime - ACTIVITY.perGame - games1);
+    expect(after.fromRatedGames).toBe(before.fromRatedGames);
+    expect((await me(q.key)).earnedFromPlaying).toBe(ACTIVITY.perGame + games1);
+  }, 60_000);
+
+  it('a refunded title comes off: in your looks and on the rating list', async () => {
+    const p = await account(), q = await account();
+    await ratedGame(p, q, '198.51.100.40', '203.0.113.40');
+    const s = opened(p.id, 'title-patron', 500);
+    expect((await hook(completed(s, p.id, 500))).body.granted).toBe('title-patron');
+    const eq = await api('/rewards/equip', { board: 'board-classic', pieces: 'pieces-classic', mods: [], title: 'title-patron' }, p.key);
+    expect(eq.status, JSON.stringify(eq.body)).toBe(200);
+    const titled = async () => (await api('/play/ratings')).body.items.filter((x: any) => x.title === 'Patron').length;
+    expect(await titled()).toBe(1);
+    await hook({ type: 'charge.refunded', data: { object: { payment_intent: `pi_${s}`, refunded: true } } });
+    expect((await me(p.key)).equipped.title).toBeNull();
+    expect(await titled()).toBe(0);
+  }, 60_000);
+
   it('publishes the ways to earn', async () => {
     const c = (await api('/rewards/catalog')).body;
     expect(c.milestones.map((x: any) => x.id)).toEqual(MILESTONES.map(x => x.id));
-    expect(c.earning).toMatchObject({ perRatedGame: ACTIVITY.perGame, ratedGamesPerDay: ACTIVITY.perDay, minPlies: ACTIVITY.minPlies });
+    expect(c.earning).toMatchObject({ perRatedGame: ACTIVITY.perGame, ratedGamesPerDay: ACTIVITY.perDay, minPlies: ACTIVITY.minPlies, minSecondsEach: ACTIVITY.minSecondsEach });
   });
 });

@@ -18,7 +18,7 @@ interface Me {
 interface PayConfig { enabled: boolean; currency: string; prices: Record<string, number> }
 const money = (cents: number, currency: string) => new Intl.NumberFormat('en', { style: 'currency', currency: currency.toUpperCase() }).format(cents / 100);
 interface History { items: { gameId: string; variant: string; color: string; opponent: string | null; opponentRating: number; score: number; before: number; after: number; points: number; at: number }[] }
-interface Catalog { earning: { perResult: number; perDayCap: number; patchPassed: number; upstreamAccepted: number; perRatedGame: number; ratedGamesPerDay: number; minPlies: number } }
+interface Catalog { earning: { perResult: number; perDayCap: number; patchPassed: number; upstreamAccepted: number; perRatedGame: number; ratedGamesPerDay: number; minPlies: number; minSecondsEach: number } }
 
 /** A position that shows every kind of piece, for previews. */
 const PREVIEW = 'r1bqkb1r/pppp1ppp/2n2n2/4p3/2B1P3/5N2/PPPP1PPP/RNBQK2R w KQkq - 4 4';
@@ -329,7 +329,7 @@ export function Rewards() {
       </details>
       {earn && <h2>Ways to earn points</h2>}
       {earn && <ul className="terms">
-        <li><b>Play.</b> {earn.perRatedGame} points for each finished rated online game of at least {earn.minPlies} plies, for both players, win or lose: up to {earn.ratedGamesPerDay} games a day, once a day per opponent, against someone on another network. They count toward your rank.</li>
+        <li><b>Play.</b> {earn.perRatedGame} points for each finished rated online game of at least {earn.minPlies} plies in which each player thought for at least {earn.minSecondsEach} seconds, for both players, win or lose: up to {earn.ratedGamesPerDay} games a day, once a day per opponent, against someone on another network. They count toward your rank.</li>
         <li><b>Milestones.</b> One-off points for reaching {MILESTONES.map(m => `${m.name.toLowerCase()} (${m.points.toLocaleString('en')})`).join(', ')}.</li>
         <li><b>Lend your computer.</b> Leave the Contribute page open, or run the desktop worker: no chess or coding needed.</li>
         <li><b>Improve an engine</b> (the hard way, and the biggest rewards):</li>

@@ -237,6 +237,13 @@ export function normalizeEquipped(e: Partial<Equipped> | null | undefined): Equi
   return { board: e?.board ?? DEFAULT_EQUIPPED.board, pieces: e?.pieces ?? DEFAULT_EQUIPPED.pieces, finish: e?.finish ?? old ?? null, finishWhite: isFinish(e?.finishWhite ?? '') ? e!.finishWhite! : null, finishBlack: isFinish(e?.finishBlack ?? '') ? e!.finishBlack! : null, mods: mods.filter(m => !isFinish(m)), title: e?.title ?? null, colors };
 }
 export const itemById = (id: string) => SHOP.find(i => i.id === id);
+/** What an account may show of what it saved: anything it no longer owns (refunded, or an earned item lost) is taken off. */
+export function wornOnly(e: Equipped, owned: readonly string[]): Equipped {
+  const has = (id: string | null | undefined) => !!id && owned.includes(id);
+  return { board: has(e.board) ? e.board : DEFAULT_EQUIPPED.board, pieces: has(e.pieces) ? e.pieces : DEFAULT_EQUIPPED.pieces,
+    finish: has(e.finish) ? e.finish! : null, finishWhite: has(e.finishWhite) ? e.finishWhite! : null, finishBlack: has(e.finishBlack) ? e.finishBlack! : null,
+    mods: e.mods.filter(has), title: has(e.title) ? e.title! : null, colors: owned.includes('feature-designer') ? e.colors ?? null : null };
+}
 
 /** A reward key is made in the browser and never leaves it except to prove ownership: 32 random bytes, base64url. */
 export const REWARD_KEY = /^ucrn_rk_[A-Za-z0-9_-]{43}$/;
@@ -248,12 +255,19 @@ export function newRewardKey(): string {
 // --- Earning without improving an engine ---
 //
 // Two ways, both counted by the server from what it saw happen; nothing the page says is trusted:
-// 1. Playing rated games: ACTIVITY.perGame points for a finished rated game of at least ACTIVITY.minPlies plies, against an
-//    opponent who has not already earned you this today, from a different network, at most ACTIVITY.perDay games a UTC day.
+// 1. Playing rated games: ACTIVITY.perGame points for a finished rated game of at least ACTIVITY.minPlies plies in which each
+//    side thought for ACTIVITY.minSecondsEach seconds in all (server clock), against an opponent who has not already earned you this today, from a different network, at most ACTIVITY.perDay games a UTC day.
 //    The points are written in the same transaction that settles the game, once per game and player.
 // 2. Milestones, once each: qualifying rated games played and analysis results contributed (the worker on the Contribute page).
 // These points count toward your rank, like every point earned. Closed fair-play accounts earn none.
-export const ACTIVITY = { perGame: 20, perDay: 5, minPlies: 20 } as const;
+export const ACTIVITY = { perGame: 20, perDay: 5, minPlies: 20, minSecondsEach: 20 } as const;
+
+/** Whether each side of a game spent at least ACTIVITY.minSecondsEach thinking, by the server's clock (times[ply] in ms). */
+export function playedForReal(times: (number | null)[]): boolean {
+  const spent = [0, 0];
+  times.forEach((t, i) => { spent[i % 2]! += t ?? 0; });
+  return spent.every(ms => ms >= ACTIVITY.minSecondsEach * 1000);
+}
 
 export interface Milestone { id: string; name: string; points: number; games?: number; results?: number; description: string }
 export const MILESTONES: Milestone[] = [

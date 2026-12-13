@@ -4,7 +4,7 @@
 // Points for results are counted from accepted results when asked, at most GAME_POINTS_PER_DAY a day, so nothing on the busy
 // submit path changes. Other points, and purchases, are rows in reward_ledger, one per account, kind and reference.
 import { buyInput, equipInput } from '../shared/schemas.ts';
-import { ACTIVITY, DEFAULT_EQUIPPED, EARNED_BADGES, MILESTONES, milestonesReached, GAME_POINTS, GAME_POINTS_PER_DAY, isFinish, isUnlocked, normalizeEquipped, itemById, nextRank, PATCH_PASSED_POINTS, priceAt, RANKS, rankOf, SHOP, UPSTREAM_ACCEPTED_POINTS, type Equipped } from '../shared/rewards.ts';
+import { ACTIVITY, DEFAULT_EQUIPPED, EARNED_BADGES, MILESTONES, milestonesReached, GAME_POINTS, GAME_POINTS_PER_DAY, isFinish, isUnlocked, normalizeEquipped, itemById, wornOnly, nextRank, PATCH_PASSED_POINTS, priceAt, RANKS, rankOf, SHOP, UPSTREAM_ACCEPTED_POINTS, type Equipped } from '../shared/rewards.ts';
 import { PROVISIONAL_GAMES } from '../shared/rating.ts';
 import { ApiError, json, newId, rateLimit, readBody, sha256, type Env } from './http.ts';
 
@@ -36,6 +36,8 @@ const ledgerPoints = `(SELECT COALESCE(SUM(points), 0) FROM reward_ledger WHERE 
 const CONTRIBUTION_KINDS = `('patch_passed','upstream_accepted')`;
 /** Points for playing and milestones: earned too, so they count toward a rank, but they are not engine work (no badges). */
 const ACTIVITY_KINDS = `('activity_game','milestone')`;
+/** Points for playing taken back when an account is closed for fair play (refs act:<game> and ms:<milestone>). */
+const PLAY_CLAWBACK = `(kind='fair_play_clawback' AND (ref LIKE 'act:%' OR ref LIKE 'ms:%'))`;
 /** Accepted analysis results from the account's workers, every one (the daily cap applies to points, not to milestones). */
 const resultCount = `(SELECT COUNT(*) FROM results r JOIN job_leases l ON l.id=r.lease_id JOIN workers w ON w.id=l.worker_id WHERE w.reward_account_id=?1 AND r.status='accepted')`;
 
@@ -76,12 +78,12 @@ export async function state(env: Env, id: string) {
   const [pts, items, acct, props] = await env.DB.batch<Row>([
     env.DB.prepare(`SELECT ${gamePoints} games, ${ledgerPoints} ledger,
       (SELECT COALESCE(SUM(points),0) FROM reward_ledger WHERE account_id=?1 AND kind IN ${CONTRIBUTION_KINDS}) earned,
-      (SELECT COALESCE(SUM(points),0) FROM reward_ledger WHERE account_id=?1 AND kind IN ${ACTIVITY_KINDS}) activity,
+      (SELECT COALESCE(SUM(points),0) FROM reward_ledger WHERE account_id=?1 AND (kind IN ${ACTIVITY_KINDS} OR ${PLAY_CLAWBACK})) activity,
       (SELECT COUNT(*) FROM reward_ledger WHERE account_id=?1 AND kind='activity_game') qualifying,
       (SELECT COUNT(*) FROM reward_ledger WHERE account_id=?1 AND kind='activity_game' AND at >= ?2) today,
       (SELECT json_group_array(ref) FROM reward_ledger WHERE account_id=?1 AND kind='milestone') milestones,
       ${resultCount} results,
-      (SELECT COALESCE(SUM(points),0) FROM reward_ledger WHERE account_id=?1 AND kind IN ('game_stake','game_payout','game_refund','fair_play_clawback','fair_play_refund')) games_net`).bind(id, Date.now() - (Date.now() % 86_400_000)),
+      (SELECT COALESCE(SUM(points),0) FROM reward_ledger WHERE account_id=?1 AND kind IN ('game_stake','game_payout','game_refund','fair_play_clawback','fair_play_refund') AND NOT ${PLAY_CLAWBACK}) games_net`).bind(id, Date.now() - (Date.now() % 86_400_000)),
     env.DB.prepare('SELECT item_id FROM reward_items WHERE account_id=?').bind(id),
     env.DB.prepare('SELECT equipped, rating, rated_games, peak_rating, fair_play FROM reward_accounts WHERE id=?').bind(id),
     env.DB.prepare('SELECT id, title, status, updated_at FROM proposals WHERE account_id=? ORDER BY created_at DESC LIMIT 50').bind(id),
@@ -100,7 +102,7 @@ export async function state(env: Env, id: string) {
     lifetime, rank: { id: rank.id, name: rank.name, discount: rank.discount }, next: next && { id: next.id, name: next.name, at: next.at },
     earnedFromResults: p.games, earnedFromChanges: p.earned, earnedFromPlaying: p.activity, fromRatedGames: p.games_net,
     activity: { qualifyingGames: p.qualifying, today: p.today, perDay: ACTIVITY.perDay, results: p.results, milestones: JSON.parse(p.milestones) as string[] },
-    owned, equipped: normalizeEquipped(JSON.parse(a.equipped)),
+    owned, equipped: wornOnly(normalizeEquipped(JSON.parse(a.equipped)), owned),
     rating: { value: Math.round(a.rating), games: a.rated_games, peak: Math.round(a.peak_rating), provisional: a.rated_games < PROVISIONAL_GAMES },
     fairPlay: a.fair_play as 'ok' | 'closed',
     badges: [...(p.games > 0 ? ['contributor'] : []), ...earned, ...(owned.includes('badge-supporter') ? ['supporter'] : []), ...(owned.includes('badge-royal') ? ['royal'] : [])],
@@ -111,7 +113,7 @@ export async function state(env: Env, id: string) {
 /** Public: the shop and how points are earned. */
 export function catalog() {
   return json({ items: SHOP, badges: EARNED_BADGES, ranks: RANKS, milestones: MILESTONES,
-    earning: { perResult: GAME_POINTS, perDayCap: GAME_POINTS_PER_DAY, patchPassed: PATCH_PASSED_POINTS, upstreamAccepted: UPSTREAM_ACCEPTED_POINTS, perRatedGame: ACTIVITY.perGame, ratedGamesPerDay: ACTIVITY.perDay, minPlies: ACTIVITY.minPlies } });
+    earning: { perResult: GAME_POINTS, perDayCap: GAME_POINTS_PER_DAY, patchPassed: PATCH_PASSED_POINTS, upstreamAccepted: UPSTREAM_ACCEPTED_POINTS, perRatedGame: ACTIVITY.perGame, ratedGamesPerDay: ACTIVITY.perDay, minPlies: ACTIVITY.minPlies, minSecondsEach: ACTIVITY.minSecondsEach } });
 }
 
 /** The key holder's balance, items, equipped looks, badges and proposals. Makes the account on first use. */

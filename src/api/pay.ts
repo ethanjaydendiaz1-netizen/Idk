@@ -9,6 +9,8 @@ import { ApiError, json, rateLimit, readBody, type Env } from './http.ts';
 import { authAccount, state } from './rewards.ts';
 
 const TOLERANCE_S = 300;
+/** How long a checkout stays open: Stripe's shortest. Until then, Pay for the same item goes back to the same checkout. */
+const CHECKOUT_TTL_S = 30 * 60;
 
 export const paymentsOn = (env: Env) => !!(env.STRIPE_SECRET_KEY && env.STRIPE_WEBHOOK_SECRET);
 
@@ -32,9 +34,9 @@ export function config(env: Env) {
 }
 
 /** The form Stripe's Checkout Sessions API takes for one item at a fixed price, paid once. */
-export function checkoutForm(account: string, item: { id: string; name: string; description: string }, amount: number, cur: string, origin: string) {
+export function checkoutForm(account: string, item: { id: string; name: string; description: string }, amount: number, cur: string, origin: string, expiresAt: number) {
   return new URLSearchParams({
-    mode: 'payment', client_reference_id: account,
+    mode: 'payment', client_reference_id: account, expires_at: String(expiresAt),
     success_url: `${origin}/#/rewards?paid=1`, cancel_url: `${origin}/#/rewards?paid=0`,
     'line_items[0][quantity]': '1', 'line_items[0][price_data][currency]': cur, 'line_items[0][price_data][unit_amount]': String(amount),
     'line_items[0][price_data][product_data][name]': `${item.name} (UCRN)`,
@@ -64,16 +66,31 @@ export async function checkout(req: Request, env: Env) {
   const item = itemById(itemId), amount = paidPrices(env)[itemId];
   if (!item || amount === undefined) throw new ApiError(404, 'not_for_sale', 'That item cannot be bought with money.');
   if ((await state(env, account)).owned.includes(itemId)) throw new ApiError(409, 'already_owned', `You already own ${item.name}.`);
-  const cur = currency(env);
-  const started = await startCheckout(env.STRIPE_SECRET_KEY!, checkoutForm(account, item, amount, cur, new URL(req.url).origin));
+  const now = Date.now();
+  const pending = await env.DB.prepare(`SELECT url FROM payments WHERE account_id=? AND item_id=? AND status='open' AND url IS NOT NULL AND expires_at > ? ORDER BY created_at DESC LIMIT 1`)
+    .bind(account, itemId, now + 60_000).first<{ url: string }>();
+  if (pending) return json({ url: pending.url, resumed: true });
+  const cur = currency(env), expiresAt = Math.floor(now / 1000) + CHECKOUT_TTL_S;
+  const started = await startCheckout(env.STRIPE_SECRET_KEY!, checkoutForm(account, item, amount, cur, new URL(req.url).origin, expiresAt));
   if ('error' in started) {
     console.error(JSON.stringify({ event: 'payments.checkout_failed', status: started.status, error: started.error }));
     throw new ApiError(502, 'payment_provider', 'The payment provider did not start a checkout. Try again later.');
   }
   const body = started;
-  await env.DB.prepare(`INSERT INTO payments(session_id,account_id,item_id,amount,currency,status,created_at) VALUES(?,?,?,?,?,'open',?)`)
-    .bind(body.id, account, itemId, amount, cur, Date.now()).run();
+  await env.DB.prepare(`INSERT INTO payments(session_id,account_id,item_id,amount,currency,status,created_at,url,expires_at) VALUES(?,?,?,?,?,'open',?,?,?)`)
+    .bind(body.id, account, itemId, amount, cur, now, body.url, expiresAt * 1000).run();
   return json({ url: body.url }, 201);
+}
+
+/** Asks Stripe to refund a payment in full; Stripe then sends charge.refunded. Idempotent per checkout session. */
+async function refundPayment(secret: string, paymentIntent: string, session: string): Promise<'requested' | 'failed'> {
+  try {
+    const res = await fetch('https://api.stripe.com/v1/refunds', {
+      method: 'POST', body: new URLSearchParams({ payment_intent: paymentIntent, reason: 'duplicate' }),
+      headers: { authorization: `Bearer ${secret}`, 'content-type': 'application/x-www-form-urlencoded', 'idempotency-key': `refund-${session}` },
+    });
+    return res.ok ? 'requested' : 'failed';
+  } catch { return 'failed'; }
 }
 
 const hex = (b: ArrayBuffer) => [...new Uint8Array(b)].map(x => x.toString(16).padStart(2, '0')).join('');
@@ -109,11 +126,18 @@ export async function webhook(req: Request, env: Env) {
       console.error(JSON.stringify({ event: 'payments.mismatch', session: p.session_id }));
       return json({ received: true, ignored: 'mismatch' });
     }
+    // Already owned when the payment arrived (bought with points meanwhile, or paid twice): keep the record, and give the money back.
+    const owned = p.status === 'open' && !!(await env.DB.prepare('SELECT 1 FROM reward_items WHERE account_id=? AND item_id=?').bind(p.account_id, p.item_id).first());
     await env.DB.batch([
       env.DB.prepare(`UPDATE payments SET status='paid', paid_at=?2, payment_intent=?3 WHERE session_id=?1 AND status='open'`).bind(p.session_id, now, o.payment_intent ?? null),
       env.DB.prepare(`INSERT OR IGNORE INTO reward_items(account_id,item_id,at) SELECT ?1,?2,?3 WHERE EXISTS (SELECT 1 FROM payments WHERE session_id=?4 AND status='paid')`)
         .bind(p.account_id, p.item_id, now, p.session_id),
     ]);
+    if (owned) {
+      const refund = o.payment_intent ? await refundPayment(env.STRIPE_SECRET_KEY!, String(o.payment_intent), p.session_id) : 'no payment intent';
+      console.error(JSON.stringify({ event: 'payments.duplicate', session: p.session_id, refund }));
+      return json({ received: true, duplicate: p.item_id, refund });
+    }
     return json({ received: true, granted: p.item_id });
   }
   if (event.type === 'charge.refunded' && o.refunded === true && o.payment_intent) {

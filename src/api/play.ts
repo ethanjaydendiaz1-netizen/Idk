@@ -18,7 +18,7 @@
 import { recompute as fpRecompute } from './fairplay.ts';
 import { playCreateInput, playDrawInput, playJoinInput, playMoveInput, playQuickInput, playReportInput } from '../shared/schemas.ts';
 import { expected, kFactor, MAX_MATCH_WINDOW, payout, PROVISIONAL_GAMES, RATING_FLOOR, stakesFor } from '../shared/rating.ts';
-import { ACTIVITY, itemById } from '../shared/rewards.ts';
+import { ACTIVITY, itemById, playedForReal } from '../shared/rewards.ts';
 import { fogView, gameEnd, legalMoves, play, sideToMove, startFen, type VariantId } from '../shared/variants.ts';
 import { checkOrigin } from './auth.ts';
 import { ApiError, json, newId, rateLimit, readBody, sha256, type Env } from './http.ts';
@@ -84,10 +84,12 @@ async function settle(env: Env, g: Row): Promise<Row> {
         WHERE id=?1 AND ${open}`).bind(acct, d, g.id, RATING_FLOOR));
     }
   }
-  // Points for playing (see ACTIVITY): a finished game long enough to be a real game, players on different networks, each
+  // Points for playing (see ACTIVITY): a finished game long enough to be a real game (plies, and thinking time on each side by
+  // the server's clock), players on different networks, each
   // player at most ACTIVITY.perDay such games a UTC day and once a day per opponent, and not for a closed fair-play account.
   const plies = (JSON.parse(g.moves ?? '[]') as unknown[]).length;
-  if (g.status === 'finished' && w && b && w !== b && plies >= ACTIVITY.minPlies && !(g.white_net && g.white_net === g.black_net)) {
+  if (g.status === 'finished' && w && b && w !== b && plies >= ACTIVITY.minPlies && !(g.white_net && g.white_net === g.black_net)
+    && playedForReal(JSON.parse(g.times ?? '[]'))) {
     const day = now - (now % 86_400_000);
     for (const [p, q] of [[1, 2], [2, 1]] as const)
       stmts.push(env.DB.prepare(`INSERT OR IGNORE INTO reward_ledger(account_id,kind,points,ref,at) SELECT ?${p},'activity_game',?4,?3,?5
@@ -282,11 +284,21 @@ export async function quickMatch(req: Request, env: Env) {
 /** The rating list: the 50 highest-rated reward keys with at least one rated game, by the name they last played under. */
 export async function ratings(req: Request, env: Env) {
   rateLimit(`play-read:${ip(req)}`, 240);
-  const rows = (await env.DB.prepare(`SELECT rating, rated_games, peak_rating, public_name, equipped FROM reward_accounts WHERE rated_games > 0 AND fair_play='ok' ORDER BY rating DESC LIMIT 50`).all<Row>()).results;
-  return json({ items: rows.map((r, i) => {
-    const t = (JSON.parse(r.equipped ?? '{}') as { title?: string }).title;
-    return { place: i + 1, name: r.public_name ?? null, title: (t && itemById(t)?.name) ?? null, rating: Math.round(r.rating), peak: Math.round(r.peak_rating), games: r.rated_games, provisional: r.rated_games < PROVISIONAL_GAMES };
-  }) });
+  const rows = (await env.DB.prepare(`SELECT id, rating, rated_games, peak_rating, public_name, equipped,
+      (SELECT json_group_array(item_id) FROM reward_items WHERE account_id=a.id AND item_id LIKE 'title-%') bought
+    FROM reward_accounts a WHERE rated_games > 0 AND fair_play='ok' ORDER BY rating DESC LIMIT 50`).all<Row>()).results;
+  // A title is shown only while it is still the player's: bought and not refunded, or still earned.
+  const shown = async (r: Row) => {
+    const t = (JSON.parse(r.equipped ?? '{}') as { title?: string }).title, item = t ? itemById(t) : undefined;
+    if (!item) return null;
+    const mine = !item.unlock ? (JSON.parse(r.bought) as string[]).includes(item.id)
+      : item.unlock.peakRating !== undefined ? r.peak_rating >= item.unlock.peakRating
+      : (await state(env, r.id)).owned.includes(item.id);
+    return mine ? item.name : null;
+  };
+  const titles = await Promise.all(rows.map(shown));
+  return json({ items: rows.map((r, i) => ({ place: i + 1, name: r.public_name ?? null, title: titles[i], rating: Math.round(r.rating), peak: Math.round(r.peak_rating),
+    games: r.rated_games, provisional: r.rated_games < PROVISIONAL_GAMES })) });
 }
 
 /** Your rating history and rated games: needs the Rating history feature. */

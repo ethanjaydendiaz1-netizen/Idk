@@ -229,14 +229,18 @@ export const BOOK_LINES: [name: string, san: string][] = [
 const START = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1';
 export const BOOK_START = START;
 
-/** SAN line to UCI, or throws naming the first move that is not legal. */
+/**
+ * SAN line to UCI, or throws naming the first move that is not legal. Castling is written king to destination (e1g1), as games
+ * and engines write it in standard chess; chessops writes it king to rook (e1h1).
+ */
 export function sanLine(san: string, fen = START): string[] {
   const pos = Chess.fromSetup(parseFen(fen).unwrap()).unwrap();
   const out: string[] = [];
   for (const s of san.split(/\s+/).filter(Boolean)) {
     const m = parseSan(pos, s);
     if (!m) throw new Error(`illegal or ambiguous ${s} after ${out.join(' ') || 'the start'} (${makeFen(pos.toSetup())})`);
-    out.push(makeUci(m));
+    const castles = 'from' in m && pos.board.get(m.from)?.role === 'king' && pos.board.get(m.to)?.role === 'rook' && pos.board.get(m.to)?.color === pos.turn;
+    out.push(castles ? makeUci({ from: m.from, to: m.to > m.from ? m.from + 2 : m.from - 2 }) : makeUci(m));
     pos.play(m);
   }
   return out;

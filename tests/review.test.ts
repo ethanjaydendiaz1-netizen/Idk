@@ -3,7 +3,8 @@ import { describe, expect, it } from 'vitest';
 import { parseFen } from 'chessops/fen';
 import { Chess } from 'chessops/chess';
 import { parseSquare } from 'chessops/util';
-import { BOOK_LINES, bookDepth, sanLine } from '../src/shared/book.ts';
+import { BOOK_LINES, BOOK_START, bookDepth, sanLine } from '../src/shared/book.ts';
+import { legalMoves, play } from '../src/shared/variants.ts';
 import { reviewGame, see, terminalEval, type PositionEval } from '../src/shared/review.ts';
 
 const START = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1';
@@ -17,6 +18,12 @@ describe('opening book', () => {
     const closed = sanLine('e4 e5 Nf3 Nc6 Bb5 a6 Ba4 Nf6 O-O Be7 Re1 b5 Bb3 d6 c3 O-O h3 Na5 Bc2 c5 d4 Qc7 Nbd2');
     expect(bookDepth(closed)).toEqual({ plies: 22, name: 'Ruy Lopez, Closed, Chigorin' });
     expect(bookDepth(sanLine('e4 e5 Nf3 Nc6 Bb5 a6'))).toEqual({ plies: 6, name: 'Ruy Lopez' });
+    // Castling as games and engines write it (king to destination), and with legal moves from the rules the site plays by.
+    expect(sanLine('e4 e5 Nf3 Nc6 Bc4 Bc5 O-O').slice(-1)).toEqual(['e1g1']);
+    const game = 'e2e4 e7e5 g1f3 b8c6 f1b5 a7a6 b5a4 g8f6 e1g1 f8e7 f1e1 b7b5 a4b3 d7d6 c2c3 e8g8 h2h3 c6a5 b3c2 c7c5 d2d4 d8c7 b1d2'.split(' ');
+    let fen = BOOK_START;
+    for (const m of game) { expect(legalMoves('standard', fen)).toContain(m); fen = play('standard', fen, m)!; }
+    expect(bookDepth(game)).toEqual({ plies: 22, name: 'Ruy Lopez, Closed, Chigorin' });
     expect(bookDepth(sanLine('d4 Nf6 c4 e6 Nc3 Bb4 e3')).name).toBe('Nimzo-Indian Defence');
     expect(bookDepth(sanLine('h4 e5'))).toEqual({ plies: 0, name: null });
     // Another start position is never book.
