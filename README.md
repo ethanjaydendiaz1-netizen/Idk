@@ -62,9 +62,10 @@ Reload open contributor tabs and update command-line workers: older ones keep do
 ## Turn on analysis (once)
 
 1. Sign in under Settings.
-2. Under Engines, choose **Add shipped Stockfish 19**.
+2. Under Engines, choose **Add shipped Stockfish 19 (Lite, single thread)**.
 3. On its build, choose **Test and approve**. Your browser runs the engine and records what it can do.
-4. Open Analyse.
+4. Optional, for faster game reviews: also add **Stockfish 19 (Lite, multi-threaded)** and approve it. It is the same engine, but it can search with several threads. It runs only on a cross-origin isolated page, and this site always sends the headers that make its pages isolated.
+5. Open Analyse.
 
 ## Add Leela Chess Zero (optional)
 
@@ -262,6 +263,18 @@ Points can also buy perks that are not looks.
 - for each move, a short explanation of what it does and what was better.
 
 The thresholds are this site's own rules, not chess.com's. With no approved Stockfish build on the server, the review uses the student engine, which counts material only and misjudges positions.
+
+**Review engine settings.** The review page has an **Engine settings** panel, saved in your browser:
+
+- **Engine:** Automatic, any approved Stockfish build, or the student engine.
+- **Threads:** multi-threaded build only, up to this device's cores.
+- **Hash:** in MB.
+- **Search limit:** nodes, depth or time per position.
+- **Lines:** two or more are needed to find "great" moves.
+
+Without Deep review the limits are 2 threads, 64 MB, 1 million nodes, depth 20, 2 s and 2 lines. Deep review raises them to 32 threads, 1 GB, 20 million nodes, depth 40, 20 s and 5 lines. These limits are applied in your browser only; review never touches the server.
+
+There is no strength or Elo slider. A weakened engine would judge your moves badly, so review always searches at full strength, and the search limit decides how deep it looks. The evaluation bar and the coach use the same engine, threads and hash, with a short fixed search.
 
 The evaluation bar appears only in games against the computer or computer against computer, and never in fog of war. In online games the site's engines are locked in every tab of that browser.
 

@@ -106,3 +106,25 @@ describe('move classes', () => {
     expect(() => reviewGame(START, sanLine('a3'), [ev(0, null)])).toThrow(/need 2/);
   });
 });
+
+import { clampSettings, REVIEW_CAPS, REVIEW_DEFAULTS, wallTimeout } from '../src/shared/review-settings.ts';
+describe('review settings', () => {
+  const threaded = { threaded: true, cores: 8, student: false };
+  it('keeps values inside the caps, the build and the device', () => {
+    const s = clampSettings({ engine: 'bld_x', threads: 64, hashMb: 4096, limit: { type: 'nodes', value: 1e9 }, lines: 9 }, REVIEW_CAPS.standard, threaded);
+    expect(s).toEqual({ engine: 'bld_x', threads: 2, hashMb: 64, limit: { type: 'nodes', value: 1_000_000 }, lines: 2 });
+    const d = clampSettings({ threads: 64, hashMb: 4096, limit: { type: 'depth', value: 99 }, lines: 9 }, REVIEW_CAPS.deep, threaded);
+    expect(d).toMatchObject({ threads: 8, hashMb: 1024, limit: { type: 'depth', value: 40 }, lines: 5 });
+  });
+  it('a single-thread build or the student engine gets one thread; the student engine one line', () => {
+    expect(clampSettings({ threads: 4 }, REVIEW_CAPS.deep, { threaded: false, cores: 8, student: false }).threads).toBe(1);
+    expect(clampSettings({ threads: 4, lines: 3, hashMb: 512 }, REVIEW_CAPS.deep, { threaded: true, cores: 8, student: true })).toMatchObject({ threads: 1, lines: 1, hashMb: REVIEW_DEFAULTS.hashMb });
+  });
+  it('repairs bad or missing values', () => {
+    expect(clampSettings(null, REVIEW_CAPS.standard, threaded)).toEqual(REVIEW_DEFAULTS);
+    const s = clampSettings({ limit: { type: 'movetime', value: NaN }, threads: -3, engine: 7 as any }, REVIEW_CAPS.standard, threaded);
+    expect(s).toMatchObject({ engine: 'auto', threads: 1, limit: { type: 'movetime', value: 500 } });
+    expect(clampSettings({ limit: { type: 'bogus' as any, value: 5 } }, REVIEW_CAPS.standard, threaded).limit.type).toBe('nodes');
+    expect(wallTimeout({ ...REVIEW_DEFAULTS, limit: { type: 'movetime', value: 2000 } })).toBe(16_000);
+  });
+});

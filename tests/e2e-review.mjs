@@ -1,0 +1,71 @@
+// Game review in Chromium with real Stockfish: both shipped Stockfish 19 builds (single- and multi-threaded) are approved,
+// the review settings list them, and a review runs on the multi-threaded build with the threads, hash, depth and lines chosen.
+import { chromium } from 'playwright';
+import assert from 'node:assert/strict';
+import { mkdirSync } from 'node:fs';
+import { migrate, newState, remove, start, SECRET } from './server.mjs';
+
+mkdirSync('tests/shots', { recursive: true });
+const dir = newState();
+migrate(dir);
+const srv = await start(dir, 8991);
+const browser = await chromium.launch();
+const problems = [];
+const step = name => console.log(`  ok  ${name}`);
+const builds = async () => (await (await fetch(`${srv.url}/api/builds`)).json()).items;
+try {
+  const page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
+  page.on('pageerror', e => problems.push(String(e)));
+  page.on('console', m => m.type() === 'error' && !/status of 4\d\d/.test(m.text()) && problems.push(m.text()));
+  await page.goto(`${srv.url}/#/settings`);
+  await page.getByLabel('Administrator secret').fill(SECRET);
+  await page.getByRole('button', { name: 'Sign in' }).click();
+  await page.getByText('You are signed in').waitFor();
+  for (const label of ['Lite, single thread', 'Lite, multi-threaded']) {
+    await page.goto(`${srv.url}/#/engines`);
+    await page.getByRole('button', { name: `Add shipped Stockfish 19 (${label})` }).click();
+    await page.getByRole('button', { name: 'Test and approve' }).last().click();
+    for (let k = 0; !(await builds()).some(b => b.label === label && b.status === 'approved'); k++) {
+      assert(k < 120, `${label} was not approved within two minutes`);
+      await new Promise(r => setTimeout(r, 1000));
+    }
+  }
+  assert.equal(await page.evaluate(() => crossOriginIsolated), true, 'the site is cross-origin isolated, so WebAssembly threads can run');
+  step('both shipped Stockfish 19 builds pass the self-test in the browser and are approved');
+
+  // Legal's mate, played on this device.
+  const game = { id: 'local', startFen: 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1', moves: ['e2e4', 'e7e5', 'g1f3', 'd7d6', 'f1c4', 'c8g4', 'b1c3', 'g7g6', 'f3e5', 'g4d1', 'c4f7', 'e8e7', 'c3d5'], white: 'You', black: 'Computer', result: '1-0', you: 'white' };
+  await page.evaluate(g => sessionStorage.setItem('ucrn-review-local', JSON.stringify(g)), game);
+  await page.goto(`${srv.url}/#/review/local`);
+  await page.reload();
+  const selects = page.locator('.review-settings select'), inputs = page.locator('.review-settings input');
+  await page.waitForFunction(() => document.querySelectorAll('.review-settings select option').length >= 4);
+  assert.deepEqual(await selects.nth(0).locator('option').allTextContents(), ['Automatic (Stockfish 19 (Lite, multi-threaded))', 'Stockfish 19 (Lite, multi-threaded)', 'Stockfish 19 (Lite, single thread)', 'UCRN Student (material only, weak)']);
+  await selects.nth(0).selectOption({ label: 'Stockfish 19 (Lite, single thread)' });
+  assert.equal(await inputs.nth(0).isDisabled(), true, 'a single-thread build cannot be given threads');
+  await selects.nth(0).selectOption({ label: 'Stockfish 19 (Lite, multi-threaded)' });
+  await inputs.nth(0).fill('2');
+  await inputs.nth(1).fill('48');
+  await selects.nth(1).selectOption('depth');
+  await inputs.nth(2).fill('99');
+  assert.equal(await inputs.nth(2).inputValue(), '20', 'without Deep review, depth stops at 20');
+  await inputs.nth(2).fill('12');
+  await page.screenshot({ path: 'tests/shots/60-review-settings.png' });
+  step('the settings list every engine that can review; threads, hash, limit and lines stay inside the caps');
+
+  await page.getByRole('button', { name: 'Start review' }).click();
+  const status = await page.locator('.muted', { hasText: 'positions ·' }).first().textContent();
+  assert.match(status, /Stockfish 19 \(Lite, multi-threaded\) · depth 12 a position, 2 lines, 2 threads, 48 MB hash/);
+  await page.locator('.review-counts').waitFor({ timeout: 180_000 });
+  const moves = await page.locator('.review-moves, .movelist').first().textContent();
+  assert.match(moves, /!!\s*Nxe5/, 'Nxe5 is brilliant');
+  assert.match(moves, /\?\?\s*Bxd1/, 'Bxd1 is a blunder');
+  assert.deepEqual(JSON.parse(await page.evaluate(() => localStorage.getItem('ucrn-review-settings'))).limit, { type: 'depth', value: 12 });
+  await page.screenshot({ path: 'tests/shots/61-review-stockfish.png', fullPage: true });
+  step('a review runs on multi-threaded Stockfish with the chosen settings, which are kept for next time');
+
+  assert.deepEqual(problems, []);
+  console.log('Review browser test: passed');
+} catch (e) {
+  console.error(e); console.error(problems); process.exitCode = 1;
+} finally { await browser.close(); srv.stop(); remove(dir); }

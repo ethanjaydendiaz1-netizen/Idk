@@ -84,7 +84,7 @@ try {
   await page.getByRole('link', { name: 'Analyse', exact: true }).click();
   await page.getByText('No engine is approved to run').waitFor();
   await page.getByRole('navigation').getByRole('link', { name: 'Engines' }).click();
-  await page.getByRole('button', { name: 'Add shipped Stockfish 19' }).click();
+  await page.getByRole('button', { name: 'Add shipped Stockfish 19 (Lite, single thread)' }).click();
   await page.getByText('do not match anything shipped').waitFor();
   const approve = page.getByRole('button', { name: 'Test and approve' });
   await approve.waitFor();

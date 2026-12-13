@@ -9,7 +9,8 @@ import { EnginesLocked, useRatedLock } from './fairplay.ts';
 import { api } from './lib.tsx';
 import { PlayBoard } from './play/board.tsx';
 import { useOwned } from './play.tsx';
-import { startReviewEngine, type ReviewEngine } from './review-engine.ts';
+import { cores, resolveEngine, reviewEngines, savedSettings, saveSettings, startReviewEngine, type ReviewChoice, type ReviewEngine } from './review-engine.ts';
+import { clampSettings, REVIEW_CAPS, REVIEW_DEFAULTS, settingsKey, type ReviewLimitType, type ReviewSettings } from '../shared/review-settings.ts';
 
 export interface GameForReview { id: string; startFen: string; moves: string[]; white: string; black: string; result: string | null; you: 'white' | 'black' | null }
 const LOCAL = 'ucrn-review-local';
@@ -90,12 +91,61 @@ export function GameReview({ id }: { id: string }) {
   );
 }
 
+const LIMIT_LABEL: Record<ReviewLimitType, string> = { nodes: 'Nodes per position', depth: 'Depth (plies)', movetime: 'Time per position (ms)' };
+
+/** Engine, threads, hash, search limit and lines for review, kept in this browser. */
+function ReviewSettingsForm({ settings, onChange, deep, disabled }: { settings: ReviewSettings; onChange: (s: ReviewSettings) => void; deep: boolean; disabled: boolean }) {
+  const [choices, setChoices] = useState<ReviewChoice[] | null>(null);
+  const [engine, setEngine] = useState<ReviewChoice | null>(null);
+  useEffect(() => { reviewEngines().then(setChoices); }, []);
+  useEffect(() => { resolveEngine(settings.engine).then(setEngine, () => setEngine(null)); }, [settings.engine, choices]);
+  const caps = REVIEW_CAPS[deep ? 'deep' : 'standard'];
+  const facts = { threaded: !!engine?.threaded, cores: cores(), student: !!engine?.student };
+  const shown = clampSettings(settings, caps, facts);
+  // Stored as typed; each engine applies its own limits when it starts (switching engines keeps your choices).
+  const set = (p: Partial<ReviewSettings>) => onChange({ ...settings, ...p });
+  const maxThreads = facts.student || !facts.threaded ? 1 : Math.max(1, Math.min(caps.threads, facts.cores));
+  const limitMax = caps[shown.limit.type];
+  return (
+    <details className="review-settings" open>
+      <summary>Engine settings</summary>
+      <div className="form-grid">
+        <label className="field"><span>Engine</span>
+          <select value={settings.engine} disabled={disabled} onChange={e => set({ engine: e.target.value })}>
+            <option value="auto">Automatic{engine ? ` (${engine.name})` : ''}</option>
+            {choices?.map(c => <option key={c.id} value={c.id} disabled={!c.usable}>{c.name}{c.usable ? '' : ` (${c.why})`}</option>)}
+          </select></label>
+        <label className="field"><span>Threads</span>
+          <input type="number" min={1} max={maxThreads} value={shown.threads} disabled={disabled || maxThreads === 1} onChange={e => set({ threads: Number(e.target.value) })} />
+          <small className="muted">{facts.student ? 'The student engine uses one thread.' : !facts.threaded ? 'This build is single-threaded.' : `Up to ${maxThreads} (this device reports ${facts.cores} cores).`}</small></label>
+        <label className="field"><span>Hash (MB)</span>
+          <input type="number" min={1} max={caps.hashMb} value={shown.hashMb} disabled={disabled || facts.student} onChange={e => set({ hashMb: Number(e.target.value) })} />
+          <small className="muted">{facts.student ? 'Not used by the student engine.' : `Up to ${caps.hashMb} MB.`}</small></label>
+        <label className="field"><span>Search limit</span>
+          <select value={shown.limit.type} disabled={disabled} onChange={e => set({ limit: { type: e.target.value as ReviewLimitType, value: NaN } })}>
+            <option value="nodes">Nodes</option><option value="depth">Depth</option><option value="movetime">Time</option>
+          </select></label>
+        <label className="field"><span>{LIMIT_LABEL[shown.limit.type]}</span>
+          <input type="number" min={1} max={limitMax} value={shown.limit.value} disabled={disabled} onChange={e => set({ limit: { type: shown.limit.type, value: Number(e.target.value) } })} />
+          <small className="muted">Up to {limitMax.toLocaleString('en')}.</small></label>
+        <label className="field"><span>Lines</span>
+          <input type="number" min={1} max={caps.lines} value={shown.lines} disabled={disabled || facts.student} onChange={e => set({ lines: Number(e.target.value) })} />
+          <small className="muted">{facts.student ? 'The student engine gives one line.' : 'Two or more are needed to find “great” moves.'}</small></label>
+      </div>
+      <p className="muted small">Review always searches at full strength: a weakened engine would misjudge the moves it is judging, so strength here means how long it searches. More nodes, depth or time give a better review and take longer.
+        {deep ? ' Deep review is yours: the higher limits are open.' : ' Deep review, a perk in the Rewards shop, raises the limits (up to 32 threads, 1 GB hash, 20 million nodes, depth 40, 20 s, 5 lines).'}
+        {' '}<button type="button" className="link" disabled={disabled} onClick={() => onChange({ ...REVIEW_DEFAULTS })}>Reset to defaults</button></p>
+    </details>
+  );
+}
+
 function Reviewer({ game }: { game: GameForReview }) {
   const owned = useOwned();
   const locked = useRatedLock();
   const deepOwned = owned.includes('feature-deep-review');
-  const [deep, setDeep] = useState(false);
-  const cacheKey = `ucrn-review:${game.id}:${game.moves.length}:${deep ? 'deep' : 'std'}`;
+  const [settings, setSettingsState] = useState<ReviewSettings>(() => ({ ...REVIEW_DEFAULTS, ...savedSettings() }) as ReviewSettings);
+  const setSettings = (s: ReviewSettings) => { setSettingsState(s); saveSettings(s); };
+  const cacheKey = `ucrn-review:${game.id}:${game.moves.length}:${settingsKey(settings)}`;
   const [review, setReview] = useState<Review | null>(() => { try { return game.id === 'local' ? null : JSON.parse(sessionStorage.getItem(cacheKey) ?? 'null'); } catch { return null; } });
   const [progress, setProgress] = useState<{ done: number; of: number; engine: string; budget: string } | null>(null);
   const [error, setError] = useState('');
@@ -112,7 +162,7 @@ function Reviewer({ game }: { game: GameForReview }) {
     const ac = new AbortController(); abort.current = ac;
     let engine: ReviewEngine | null = null;
     try {
-      engine = await startReviewEngine(deep && deepOwned);
+      engine = await startReviewEngine(settings, deepOwned);
       const evals: PositionEval[] = [];
       setProgress({ done: 0, of: fens.length, engine: engine.name, budget: engine.budget });
       for (const fen of fens) {
@@ -148,8 +198,7 @@ function Reviewer({ game }: { game: GameForReview }) {
       {head}
       {locked ? <p className="notice">An online game is in progress in this browser. Review, like every engine on this site, stays off until it ends.</p> : <>
         <p>The engine analyses every position on this device and then classifies each move: brilliant, great, best, excellent, good, book, inaccuracy, mistake, miss or blunder, with a short explanation.</p>
-        {deepOwned && <label className="check"><input type="checkbox" checked={deep} onChange={e => setDeep(e.target.checked)} /> Deep review (ten times the search, more lines)</label>}
-        {!deepOwned && <p className="muted small">Deep review, with ten times the search, is a perk in the Rewards shop.</p>}
+        <ReviewSettingsForm settings={settings} onChange={setSettings} deep={deepOwned} disabled={!!progress} />
         {progress ? <><progress value={progress.done} max={progress.of} /> <span className="muted">{progress.done} of {progress.of} positions · {progress.engine} · {progress.budget}</span>
           <button onClick={() => abort.current?.abort()}>Stop</button></>
           : <button className="primary" onClick={run}>Start review</button>}

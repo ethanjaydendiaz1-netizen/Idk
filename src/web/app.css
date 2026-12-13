@@ -222,3 +222,10 @@ a.button:hover { border-color:var(--brass); }
 .inspector td, .inspector th { padding:3px 6px; border-bottom:1px solid #2c3242; text-align:left; }
 .inspector tr.sus { background:rgba(217,87,74,.16); }
 button.link { background:none; border:none; color:#e2b04a; text-decoration:underline; padding:0; cursor:pointer; }
+
+/* Review engine settings */
+.review-settings { margin: 0.75rem 0; }
+.review-settings summary { cursor: pointer; font-weight: 600; }
+.review-settings .form-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(13rem, 1fr)); gap: 0.75rem 1rem; margin-top: 0.75rem; }
+.review-settings .field { display: flex; flex-direction: column; gap: 0.25rem; }
+.review-settings .field small { font-size: 0.8rem; }

@@ -20,6 +20,8 @@ export interface ReleasePackage {
   repeatable?: 'no';
   /** Set when the network predicts human moves rather than searching for the strongest one. */
   humanModel?: boolean;
+  /** Runs several search threads (WebAssembly threads), so it needs a cross-origin isolated page. */
+  threaded?: boolean;
   note: string;
   engine: { name: string; developer: string; category: 'nnue' | 'nn_guided'; license: string; repositoryUrl: string; description: string };
   version: string;
@@ -39,6 +41,21 @@ export const RELEASE_PACKAGES: ReleasePackage[] = [
     files: [
       { path: 'stockfish-19-lite-single.js', from: 'node_modules/stockfish/bin/stockfish-19-lite-single.js', role: 'loader', sizeBytes: 28230, sha256: 'ccb130d7ff29408531c47d859a49f91d59d4f482d05a53eb1a3231a4f624c91a' },
       { path: 'stockfish-19-lite-single.wasm', from: 'node_modules/stockfish/bin/stockfish-19-lite-single.wasm', role: 'binary', sizeBytes: 1845971, sha256: 'ee4f115bdb2d32cadf96cada104a05b5ec257d7ad6f57582190b49bc71f096de' },
+      { path: 'Copying.txt', from: 'node_modules/stockfish/Copying.txt', role: 'license', sizeBytes: 35821, sha256: '0b383d5a63da644f628d99c33976ea6487ed89aaa59f0b3257992deac1171e6b' },
+    ],
+  },
+  {
+    id: 'stockfish-19-lite', family: 'stockfish-js', cli: false, threaded: true, options: [],
+    note: 'The same small-network Stockfish 19 as the single-thread build, able to search with several threads. Threads and hash are chosen per use (game review lets you set them).',
+    limits: { max: { ...LIMIT_MAX }, default: { nodes: 500_000, depth: 18, movetime: 2000 }, selfTest: { nodes: 100_000, depth: 6, movetime: 200 } },
+    engine: { name: 'Stockfish', developer: 'The Stockfish developers; WebAssembly build by Nathan Rugg', category: 'nnue', license: 'GPL-3.0',
+      repositoryUrl: 'https://github.com/nmrugg/stockfish.js', description: 'Alpha-beta search with an NNUE evaluation. This is the small-network build, weaker than full Stockfish.' },
+    version: '19',
+    build: { label: 'Lite, multi-threaded', platforms: 'Browsers with WebAssembly threads and SIMD on a cross-origin isolated page', provenance: 'npm package stockfish 19.0.1', requirements: 'About 2 MB download; 16 MB hash by default; one thread unless asked for more' },
+    source: 'https://github.com/nmrugg/stockfish.js/tree/v19.0.1',
+    files: [
+      { path: 'stockfish-19-lite.js', from: 'node_modules/stockfish/bin/stockfish-19-lite.js', role: 'loader', sizeBytes: 33426, sha256: 'dac939ff529668e0168b2f615145ec18b029b753deb6963fd7319d788f964333' },
+      { path: 'stockfish-19-lite.wasm', from: 'node_modules/stockfish/bin/stockfish-19-lite.wasm', role: 'binary', sizeBytes: 1697617, sha256: 'ddf06cdaf0b8e35c11b40530e44db96c2a99c9029c8d621dd9fca97e4872770c' },
       { path: 'Copying.txt', from: 'node_modules/stockfish/Copying.txt', role: 'license', sizeBytes: 35821, sha256: '0b383d5a63da644f628d99c33976ea6487ed89aaa59f0b3257992deac1171e6b' },
     ],
   },

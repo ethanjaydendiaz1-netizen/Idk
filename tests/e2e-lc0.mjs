@@ -40,7 +40,7 @@ try {
   await page.getByRole('button', { name: 'Sign in' }).click();
   await page.getByText('You are signed in').waitFor();
   const builds = {};
-  for (const [key, name] of [['sf', 'Stockfish 19'], ['lc0', 'Leela Chess Zero 0.29.0+zerofish']]) {
+  for (const [key, name] of [['sf', 'Stockfish 19 (Lite, single thread)'], ['lc0', 'Leela Chess Zero 0.29.0+zerofish']]) {
     await page.goto(`${srv.url}/#/engines`);
     await page.getByRole('button', { name: `Add shipped ${name}` }).click();
     await page.getByRole('button', { name: 'Test and approve' }).click();

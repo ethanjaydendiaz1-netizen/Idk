@@ -1,6 +1,6 @@
-// The engine behind game review, run in this tab: an approved Stockfish build when the server offers one (two lines per
-// position, so "great" moves can be found), else the built-in student engine (one line). The site's engine lock applies:
-// while you play an online game, no review runs in any tab of this browser.
+// The engine behind game review, the evaluation bar and the coach, run in this tab: an approved Stockfish build (single- or
+// multi-threaded) or the built-in student engine, with the threads, hash, search limit and lines from the review settings.
+// The site's engine lock applies: while you play an online game, no engine runs in any tab of this browser.
 import { parseFen } from 'chessops/fen';
 import { Chess } from 'chessops/chess';
 import { loadEngine } from '../engine/load.ts';
@@ -14,34 +14,70 @@ import type { BuildItem } from './analyse.tsx';
 import { api } from './lib.tsx';
 import { assertEnginesAllowed, noteEngineUse } from './fairplay.ts';
 
-export interface ReviewEngine { name: string; twoLines: boolean; budget: string; evaluate(fen: string, signal: AbortSignal): Promise<PositionEval>; dispose(): void }
+import { clampSettings, describeSettings, REVIEW_CAPS, REVIEW_DEFAULTS, wallTimeout, type ReviewSettings } from '../shared/review-settings.ts';
 
-/** Standard review and the Deep review perk: ten times the search, and three lines with Stockfish. */
-const BUDGET = { stockfish: { standard: 150_000, deep: 1_500_000 }, student: { standard: 20_000, deep: 200_000 } };
+export interface ReviewEngine { name: string; twoLines: boolean; budget: string; settings: ReviewSettings; evaluate(fen: string, signal: AbortSignal): Promise<PositionEval>; dispose(): void }
 
-export async function startReviewEngine(deep: boolean, prefer: 'stockfish' | 'student' = 'stockfish'): Promise<ReviewEngine> {
-  assertEnginesAllowed();
-  if (prefer === 'stockfish') {
-    try {
-      const { items } = await api<{ items: BuildItem[] }>('/builds');
-      const b = items.find(x => x.status === 'approved' && x.runtime && matchPackage(x.runtime.files)?.family === 'stockfish-js');
-      if (b) return await stockfish(b, deep);
-    } catch { /* offline or no build: the student engine still works */ }
-  }
-  return student(deep);
+/** An engine that can review: an approved Stockfish build this release runs in the browser, or the student engine. */
+export interface ReviewChoice { id: string; name: string; threaded: boolean; student: boolean; usable: boolean; why?: string }
+
+const SAVED = 'ucrn-review-settings';
+export const cores = () => Math.max(1, Math.min(64, (globalThis.navigator?.hardwareConcurrency ?? 1) | 0));
+
+export function savedSettings(): Partial<ReviewSettings> {
+  try { return JSON.parse(localStorage.getItem(SAVED) ?? 'null') ?? REVIEW_DEFAULTS; } catch { return REVIEW_DEFAULTS; }
+}
+export function saveSettings(s: ReviewSettings) { try { localStorage.setItem(SAVED, JSON.stringify(s)); } catch { /* storage off */ } }
+
+const STUDENT: ReviewChoice = { id: 'student', name: 'UCRN Student (material only, weak)', threaded: false, student: true, usable: true };
+
+let builds: Promise<{ choices: ReviewChoice[]; items: BuildItem[] }> | null = null;
+/** Every engine that can review on this page, best first. */
+export function reviewEngines(): Promise<ReviewChoice[]> {
+  builds ??= api<{ items: BuildItem[] }>('/builds').then(({ items }) => {
+    const ok = items.filter(x => x.status === 'approved' && x.runtime && (() => { const p = matchPackage(x.runtime.files); return p?.family === 'stockfish-js' && !p.humanModel; })());
+    const choices = ok.map(x => {
+      const pkg = matchPackage(x.runtime!.files)!;
+      const threaded = !!pkg.threaded;
+      const usable = !threaded || !!globalThis.crossOriginIsolated;
+      return { id: x.id, name: `${x.engine} ${x.version} (${x.label})`, threaded, student: false, usable, ...(usable ? {} : { why: 'needs a cross-origin isolated page' }) };
+    }).sort((a, b) => Number(b.usable) - Number(a.usable) || Number(b.threaded) - Number(a.threaded));
+    return { choices: [...choices, STUDENT], items };
+  }, () => ({ choices: [STUDENT], items: [] }));
+  return builds.then(b => b.choices);
 }
 
-async function stockfish(b: BuildItem, deep: boolean): Promise<ReviewEngine> {
+/** Which engine a setting means: 'auto' is the first usable Stockfish build, else the student engine. */
+export async function resolveEngine(id: string): Promise<ReviewChoice> {
+  const list = await reviewEngines();
+  if (id === 'auto') return list.find(c => c.usable && !c.student) ?? STUDENT;
+  const c = list.find(x => x.id === id);
+  if (!c) throw new Error('That engine is no longer approved on this server. Choose another in the review settings.');
+  if (!c.usable) throw new Error(`${c.name} ${c.why}.`);
+  return c;
+}
+
+/** Starts the chosen engine with the given settings, brought inside the caps (Deep review raises them). */
+export async function startReviewEngine(wanted: Partial<ReviewSettings>, deep = false): Promise<ReviewEngine> {
+  assertEnginesAllowed();
+  const choice = await resolveEngine(wanted.engine ?? 'auto');
+  const settings = clampSettings(wanted, REVIEW_CAPS[deep ? 'deep' : 'standard'], { threaded: choice.threaded, cores: cores(), student: choice.student });
+  if (choice.student) return student(settings);
+  const b = (await builds!).items.find(x => x.id === choice.id)!;
+  return stockfish(b, settings);
+}
+
+async function stockfish(b: BuildItem, settings: ReviewSettings): Promise<ReviewEngine> {
   const engine: UciEngine = await loadEngine(b.runtime!);
-  const nodes = BUDGET.stockfish[deep ? 'deep' : 'standard'];
+  try { await engine.configure([['Threads', settings.threads, 1], ['Hash', settings.hashMb, 16]]); } catch (e) { engine.dispose(); throw e; }
   return {
-    name: `Stockfish ${b.version}`, twoLines: true, budget: `${nodes.toLocaleString()} nodes a position, ${deep ? 3 : 2} lines`,
+    name: `${b.engine} ${b.version} (${b.label})`, twoLines: settings.lines >= 2, settings, budget: describeSettings(settings, false),
     async evaluate(fen, signal) {
       assertEnginesAllowed(); noteEngineUse();
       const pos = Chess.fromSetup(parseFen(fen).unwrap()).unwrap();
       const end = terminalEval(pos);
       if (end) return end;
-      const r = await engine.analyse({ fen, limit: { type: 'nodes', value: nodes }, multipv: deep ? 3 : 2 }, { signal, wallTimeoutMs: 120_000 });
+      const r = await engine.analyse({ fen, limit: settings.limit, multipv: settings.lines }, { signal, wallTimeoutMs: wallTimeout(settings) });
       if (r.completion !== 'complete') throw new Error(`The engine did not finish (${r.completion}).`);
       const lines = summarise(r.rawLines);
       const one = lines[0], two = lines[1];
@@ -53,18 +89,19 @@ async function stockfish(b: BuildItem, deep: boolean): Promise<ReviewEngine> {
   };
 }
 
-function student(deep: boolean): ReviewEngine {
+function student(settings: ReviewSettings): ReviewEngine {
   const searcher = new Searcher(compile(materialModel()));
-  const nodes = BUDGET.student[deep ? 'deep' : 'standard'];
+  const l = settings.limit;
+  const limits = l.type === 'nodes' ? { nodes: l.value } : l.type === 'depth' ? { depth: l.value } : { movetimeMs: l.value };
   return {
-    name: 'UCRN Student (material only)', twoLines: false, budget: `${nodes.toLocaleString()} nodes a position, 1 line`,
+    name: STUDENT.name, twoLines: false, settings, budget: describeSettings(settings, true),
     async evaluate(fen) {
       assertEnginesAllowed(); noteEngineUse();
       const pos = Chess.fromSetup(parseFen(fen).unwrap()).unwrap();
       const end = terminalEval(pos);
       if (end) return end;
       await new Promise(r => setTimeout(r, 0)); // keep the page responsive between positions
-      const r = searcher.go(pos, [], { nodes });
+      const r = searcher.go(pos, [], limits);
       const mate = Math.abs(r.score) >= MATE_BOUND ? Math.sign(r.score) * Math.ceil((MATE - Math.abs(r.score)) / 2) : null;
       return { cp: mate === null ? r.score : 0, mate, best: r.best, pv: r.pv };
     },

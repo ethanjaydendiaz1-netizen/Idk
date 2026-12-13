@@ -46,7 +46,8 @@ const ZEROFISH_DRIVER = `
   };
 }`;
 
-async function stockfish(files: ArrayBuffer[]): Promise<{ transport: Transport }> {
+async function stockfish(files: ArrayBuffer[], pkg: ReleasePackage): Promise<{ transport: Transport }> {
+  if (pkg.threaded && !globalThis.crossOriginIsolated) throw new Error('This multi-threaded build needs a cross-origin isolated page, which this browser tab is not. Use the single-thread build.');
   const [js, wasm] = files as [ArrayBuffer, ArrayBuffer];
   const jsUrl = script([js]), wasmUrl = wasmBlob(wasm);
   const free = () => { URL.revokeObjectURL(jsUrl); URL.revokeObjectURL(wasmUrl); };
@@ -71,14 +72,14 @@ async function zerofish(files: ArrayBuffer[]): Promise<{ transport: Transport }>
   return { transport: workerTransport(worker, free) };
 }
 
-const FAMILIES: Record<ReleasePackage['family'], (files: ArrayBuffer[]) => Promise<{ transport: Transport }>> = { 'stockfish-js': stockfish, zerofish };
+const FAMILIES: Record<ReleasePackage['family'], (files: ArrayBuffer[], pkg: ReleasePackage) => Promise<{ transport: Transport }>> = { 'stockfish-js': stockfish, zerofish };
 
 export async function loadEngine(build: Runnable): Promise<UciEngine> {
   const pkg = matchPackage(build.files);
   if (!pkg) throw new Error('This build is not one of the engines this release can run.');
   // In the order loader, binary, network. Every one is checked against its hash before any of it runs.
   const files = await Promise.all(pkg.files.filter(f => f.role !== 'license').map(f => verified(build.base, build.files.find(x => x.path === f.path)!)));
-  const engine = new UciEngine((await FAMILIES[pkg.family](files)).transport);
+  const engine = new UciEngine((await FAMILIES[pkg.family](files, pkg)).transport);
   try { await engine.start(pkg.options); } catch (e) { engine.dispose(); throw e; }
   return engine;
 }

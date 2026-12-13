@@ -5,7 +5,7 @@ import { fogView, gameEnd, legalMoves, play, sideToMove, startFen, VARIANTS, var
 import { finishOf, rewardKey, useCosmetics } from './cosmetics.ts';
 import { holdRatedLock, MoveMonitor, useRatedLock } from './fairplay.ts';
 import { EvalBar, reviewLocal } from './review.tsx';
-import { startReviewEngine, type ReviewEngine } from './review-engine.ts';
+import { savedSettings, startReviewEngine, type ReviewEngine } from './review-engine.ts';
 import { LOSS, toCp, type PositionEval } from '../shared/review.ts';
 import { winPercent } from '../shared/fairplay.ts';
 import { replay } from '../shared/uci.ts';
@@ -147,7 +147,7 @@ function LocalGame({ setup, onExit }: { setup: LocalSetup; onExit: () => void })
   useEffect(() => {
     if (!canEval || !(barOn || coach)) return;
     const ply = fens.length - 1, signal = gone.current.signal;
-    evaluator.current ??= startReviewEngine(false);
+    evaluator.current ??= startReviewEngine({ ...savedSettings(), limit: { type: 'nodes', value: 150_000 }, lines: 1 });
     const engine = evaluator.current;
     queue.current = queue.current.then(() => signal.aborted ? null : engine.then(e => e.evaluate(fen, signal)))
       .then(v => { if (v && !signal.aborted) setEvals(x => ({ ...x, [ply]: v })); }, () => {});

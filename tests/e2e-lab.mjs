@@ -59,7 +59,7 @@ try {
     await page.getByText(/^Self-test: /).waitFor({ timeout: 90_000 });
     return (await api('/builds')).items.find(b => name.startsWith(b.engine));
   };
-  const sf = await approve('Stockfish 19');
+  const sf = await approve('Stockfish 19 (Lite, single thread)');
 
   // 1. The form, then Stockfish at two strengths.
   await page.goto(`${srv.url}/#/experiments`);

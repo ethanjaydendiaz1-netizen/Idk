@@ -12,7 +12,7 @@ Throwaway spikes, run on 2026-12-04 in a 2-core Linux sandbox. They are not prod
 
 | Question | Result |
 |---|---|
-| Does Stockfish run as WASM? | Yes. npm `stockfish` 19.0.1, `lite-single`: 1.85 MB wasm, no special headers, about 360-410k nodes/s in headless Chromium |
+| Does Stockfish run as WASM? | Yes. npm `stockfish` 19.0.1, `lite-single`: 1.85 MB wasm, no special headers, about 360-410k nodes/s in headless Chromium. The threaded `lite` build (1.70 MB wasm) also ships, for game review; it needs WebAssembly threads, which this site's cross-origin isolation headers allow |
 | Is it repeatable? | At `go nodes 500000`, 1 thread, after `ucinewgame`: identical move, score and PV on repeat for 4 positions in Node. Start position also matched in Chromium (e2e4, cp 34, 500341 nodes) |
 | Does a second architecture run? | Yes. Lc0 (inside `@lichess-org/zerofish` 0.0.40) with the Maia-1500 network ran 1- and 100-node searches on 3 positions in Chromium |
 | Lc0 conditions | Failed without cross-origin isolation. Needed the network file **uncompressed**; the gzipped file crashed with an unhelpful `h.pb is not a function` |

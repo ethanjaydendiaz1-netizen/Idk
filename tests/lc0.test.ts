@@ -59,7 +59,7 @@ describe.runIf(supplied)('with the network supplied', () => {
 
 describe.runIf(!supplied)('without the network', () => {
   it('reports the package as unavailable and will not approve it', async () => {
-    expect((await a.call('/release/engines')).body.items.map((p: any) => [p.family, p.available])).toEqual([['stockfish-js', true], ['zerofish', false]]);
+    expect((await a.call('/release/engines')).body.items.map((p: any) => [p.family, p.available])).toEqual([['stockfish-js', true], ['stockfish-js', true], ['zerofish', false]]);
     const r = await a.call(`/builds/${build}/approve`, report);
     expect(r.body.error.code).toBe('not_in_release');
     expect((await a.call('/builds')).body.items.find((b: any) => b.id === build).runtime).toBeNull();

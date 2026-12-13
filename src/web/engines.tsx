@@ -31,7 +31,7 @@ function ShippedEngines({ onDone }: { onDone: () => void }) {
           location.hash = `#/engines/${id}`;
         } catch (x) { setError((x as Error).message); }
         setBusy(false);
-      }}>Add shipped {p.engine.name} {p.version}</button>)}
+      }}>Add shipped {p.engine.name} {p.version} ({p.build.label})</button>)}
       {error && <p className="notice bad" role="alert">{error}</p>}
     </>
   );
