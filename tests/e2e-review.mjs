@@ -114,6 +114,22 @@ try {
   await page.locator('.review-counts').waitFor({ timeout: 180_000 });
   step('with Deep review, the multi-threaded build reviews with 8 threads and 512 MB of hash');
 
+  await page.getByRole('button', { name: 'Review another game (paste PGN)' }).click();
+  await page.getByLabel('Game (PGN)').fill('1. e4 e5 2. Qh5 Nc6 3. Bc4 Nf6 4. Qxf8+');
+  await page.getByRole('button', { name: 'Review this game' }).click();
+  assert.equal(await page.getByRole('alert').textContent(), 'Move 4. Qxf8+ is not legal in that position.');
+  await page.getByLabel('Game (PGN)').fill('[White "Ann"]\n[Black "Bo"]\n[Result "1-0"]\n\n1. e4 e5 2. Qh5 Nc6 3. Bc4 Nf6 4. Qxf7# 1-0');
+  await page.getByLabel('You played').selectOption('black');
+  await page.getByRole('button', { name: 'Review this game' }).click();
+  await page.locator('.review-settings select').first().waitFor();
+  await page.getByRole('button', { name: 'Start review' }).click();
+  await page.locator('.review-counts').waitFor({ timeout: 120_000 });
+  assert.equal(await page.locator('.review-moves, .review-main').first().isVisible(), true);
+  await page.evaluate(() => sessionStorage.clear());
+  await page.goto(`${srv.url}/#/`); await page.goto(`${srv.url}/#/review`);
+  await page.getByLabel('Game (PGN)').waitFor();
+  step('a pasted PGN is checked move by move, then reviewed on this device');
+
   assert.deepEqual(problems, []);
   console.log('Review browser test: passed');
 } catch (e) {

@@ -14,7 +14,7 @@ import { Contribute, ContributionBar } from './contribute.tsx';
 import { EngineDetail, Engines } from './engines.tsx';
 import { ExperimentDetail, Experiments, ExperimentTable, type Experiment } from './experiments.tsx';
 
-const NAV = [['', 'Overview'], ['engines', 'Engines'], ['play', 'Play'], ['analyse', 'Analyse'], ['experiments', 'Experiments'], ['datasets', 'Datasets'], ['library', 'Library'], ['contribute', 'Contribute'], ['rewards', 'Rewards'], ['docs', 'Documentation'], ['settings', 'Settings']] as const;
+const NAV = [['', 'Overview'], ['play', 'Play'], ['review', 'Review'], ['analyse', 'Analyse'], ['rewards', 'Rewards'], ['contribute', 'Contribute'], ['engines', 'Engines'], ['experiments', 'Experiments'], ['datasets', 'Datasets'], ['library', 'Library'], ['docs', 'Documentation'], ['settings', 'Settings']] as const;
 
 // The loop UCRN is meant to run, with what actually works in this release.
 const LOOP = [
@@ -27,12 +27,24 @@ const LOOP = [
   ['Reuse them as datasets', 'Working', true],
 ] as const;
 
+const START = [
+  ['#/play', 'Play a game', 'Against the computer, engine against engine, or rated games online. Ten variants.'],
+  ['#/review', 'Review a game', 'Every move classified and explained. Paste a PGN from anywhere.'],
+  ['#/rewards', 'Earn rewards', 'Points for playing and for helping. Boards, pieces and perks.'],
+  ['#/contribute', 'Lend your computer', 'Leave a tab open to run engine tests for the network.'],
+] as const;
+
 function Overview() {
   const q = useLoad<{ games: number; engines: number; versions: number; builds: number; experiments: number; activeWorkers: number; positionsAnalysed: number; jobs: Record<string, number>; recentExperiments: Experiment[] }>('/overview');
   return (
     <>
       <header className="page"><h1>Where engines disagree, look closer</h1></header>
-      <p className="lede">A research platform for comparing chess engines that think in different ways. This release shares position analysis and engine matches out to workers and checks and stores what they return. You can <a href="#/contribute">lend your browser</a> to an experiment, or <a href="#/analyse">analyse a position</a> on your own device without saving it.</p>
+      <p className="lede">Play, review your games and help engines get stronger. Every game and every test result here is checked by the server before it counts.</p>
+      <ul className="start" aria-label="Start here">
+        {START.map(([href, title, text]) => <li key={href}><a href={href}><b>{title}</b><span>{text}</span></a></li>)}
+      </ul>
+      <h2>The research loop</h2>
+      <p className="muted">UCRN compares chess engines that think in different ways. Workers run position analysis and engine matches; the server checks and stores what they return.</p>
       <ol className="loop">{LOOP.map(([step, when, done]) => <li key={step} className={done ? 'done' : ''}><span>{step}</span><small>{when}</small></li>)}</ol>
       <Loaded q={q}>{d => (
         <>
@@ -97,11 +109,12 @@ interface Session { configured: boolean; admin: boolean }
 function App() {
   const read = () => location.hash.replace(/^#\/?/, '').split('?')[0]!.split('/');
   const [[section, id], setRoute] = useState(read);
+  const [menu, setMenu] = useState(false);
   const [session, setSession] = useState<Session>({ configured: true, admin: false });
   const [online, setOnline] = useState(navigator.onLine);
   const refresh = useCallback(() => { api<Session>('/admin/session').then(setSession, () => setSession({ configured: true, admin: false })); }, []);
   useEffect(() => {
-    const route = () => { setRoute(read()); window.scrollTo(0, 0); refresh(); };
+    const route = () => { setRoute(read()); setMenu(false); window.scrollTo(0, 0); refresh(); };
     const net = () => setOnline(navigator.onLine);
     addEventListener('hashchange', route); addEventListener('online', net); addEventListener('offline', net);
     refresh();
@@ -126,9 +139,12 @@ function App() {
       {/* The SVG filters that sculpt drawn pieces; a fixed string from piece-filters.ts, no user input. */}
       <div className="svg-defs" aria-hidden="true" dangerouslySetInnerHTML={{ __html: PIECE_FILTERS }} />
       <nav aria-label="Main">
-        <a className="brand" href="#/"><b>UCRN</b><span>Universal Chess Research Network</span></a>
-        <ul>{NAV.map(([path, label]) => <li key={path}><a href={`#/${path}`} aria-current={(section ?? '') === path ? 'page' : undefined}>{label}</a></li>)}</ul>
-        <p className="who">{session.admin ? 'Administrator' : 'Read only'}</p>
+        <div className="nav-top">
+          <a className="brand" href="#/"><b>UCRN</b><span>Universal Chess Research Network</span></a>
+          <button type="button" className="menu-toggle" aria-expanded={menu} aria-controls="main-menu" onClick={() => setMenu(m => !m)}>{menu ? 'Close' : 'Menu'}</button>
+        </div>
+        <ul id="main-menu" className={menu ? 'open' : undefined}>{NAV.map(([path, label]) => <li key={path}><a href={`#/${path}`} aria-current={(section ?? '') === path ? 'page' : undefined}>{label}</a></li>)}</ul>
+        <p className={`who ${menu ? 'open' : ''}`}>{session.admin ? 'Administrator' : 'Read only'}</p>
       </nav>
       <main>{section !== 'contribute' && <ContributionBar />}{!online && <p className="notice bad" role="status">You are offline. Nothing can be loaded or saved until you reconnect.</p>}{page}</main>
     </div>

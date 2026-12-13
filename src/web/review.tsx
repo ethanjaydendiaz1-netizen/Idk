@@ -10,6 +10,7 @@ import { api } from './lib.tsx';
 import { PlayBoard } from './play/board.tsx';
 import { useOwned } from './play.tsx';
 import { cores, resolveEngine, reviewEngines, savedSettings, saveSettings, startReviewEngine, type ReviewChoice, type ReviewEngine } from './review-engine.ts';
+import { importPgn, MAX_PGN_CHARS } from '../shared/pgn-import.ts';
 import { clampSettings, HASH_CHOICES, REVIEW_CAPS, THREAD_CHOICES, REVIEW_DEFAULTS, type ReviewLimitType, type ReviewSettings } from '../shared/review-settings.ts';
 
 export interface GameForReview { id: string; startFen: string; moves: string[]; white: string; black: string; result: string | null; you: 'white' | 'black' | null }
@@ -53,6 +54,13 @@ function EvalGraph({ graph, moves, at, onPick }: { graph: number[]; moves: Revie
 
 const Badge = ({ cls }: { cls: MoveClass }) => <span className={`mc mc-${cls}`} title={CLASS_INFO[cls].label} aria-label={CLASS_INFO[cls].label}>{CLASS_INFO[cls].symbol}</span>;
 
+/** A short fingerprint of a game's start and moves (FNV-1a), so a saved review is never shown for a different game. */
+function contentKey(g: GameForReview): string {
+  let h = 0x811c9dc5;
+  for (const ch of `${g.startFen}|${g.moves.join(' ')}`) { h ^= ch.charCodeAt(0); h = Math.imul(h, 0x01000193) >>> 0; }
+  return `${g.moves.length}-${h.toString(16)}`;
+}
+
 /** Saves the reviewing player's mistakes, for the Mistake trainer. */
 function saveMistakes(g: GameForReview, r: Review) {
   if (!g.you) return;
@@ -66,12 +74,52 @@ function saveMistakes(g: GameForReview, r: Review) {
   } catch { /* storage full or off: the review still shows */ }
 }
 
+/** Paste a game in PGN to review it here; nothing is sent to the server. */
+function PasteGame({ onGame }: { onGame: (g: GameForReview) => void }) {
+  const [text, setText] = useState('');
+  const [you, setYou] = useState<'' | 'white' | 'black'>('');
+  const [error, setError] = useState('');
+  const submit = (e: React.FormEvent) => {
+    e.preventDefault();
+    const r = importPgn(text);
+    if ('error' in r) { setError(r.error); return; }
+    const { chess960: _c, ...g } = r.game;
+    onGame({ ...g, id: 'local', you: you || null });
+  };
+  return (
+    <form className="form" onSubmit={submit} aria-labelledby="paste-title">
+      <div className="wide">
+        <h2 id="paste-title" style={{ marginTop: 0 }}>Review a game</h2>
+        <p className="muted">Finish a game on the <a href="#/play">Play</a> page and choose Review, or paste any game in PGN: from this site, another site or a book. The review runs on this device; nothing is uploaded.</p>
+      </div>
+      <label className="field wide"><span>Game (PGN)</span>
+        <textarea rows={8} value={text} maxLength={MAX_PGN_CHARS} spellCheck={false} placeholder={'[White "You"]\n[Black "Opponent"]\n\n1. e4 e5 2. Nf3 Nc6 3. Bb5 a6 *'}
+          onChange={e => { setText(e.target.value); setError(''); }} />
+      </label>
+      <label className="field"><span>You played</span>
+        <select value={you} onChange={e => setYou(e.target.value as typeof you)}>
+          <option value="">Neither side (no mistakes saved)</option><option value="white">White</option><option value="black">Black</option>
+        </select>
+      </label>
+      {error && <p className="notice bad" role="alert">{error}</p>}
+      <button type="submit" className="primary" disabled={!text.trim()}>Review this game</button>
+    </form>
+  );
+}
+
 export function GameReview({ id }: { id: string }) {
   const [game, setGame] = useState<GameForReview | null>(null);
   const [error, setError] = useState('');
+  const [pasting, setPasting] = useState(false);
+  const pasted = (g: GameForReview) => {
+    try { sessionStorage.setItem(LOCAL, JSON.stringify(g)); } catch { /* storage off: the review still shows */ }
+    setPasting(false); setError(''); setGame(g);
+    if (id !== 'local') history.replaceState(null, '', '#/review/local');
+  };
   useEffect(() => {
+    if (id === 'paste') { setPasting(true); return; }
     if (id === 'local') {
-      try { const g = JSON.parse(sessionStorage.getItem(LOCAL) ?? 'null') as GameForReview | null; g ? setGame(g) : setError('There is no game from this device to review. Finish a game on the Play page first.'); }
+      try { const g = JSON.parse(sessionStorage.getItem(LOCAL) ?? 'null') as GameForReview | null; g ? setGame(g) : setPasting(true); }
       catch { setError('That game could not be read.'); }
       return;
     }
@@ -85,8 +133,8 @@ export function GameReview({ id }: { id: string }) {
   }, [id]);
   return (
     <>
-      <header className="page"><h1>Game review</h1></header>
-      {error ? <p className="notice bad" role="alert">{error}</p> : !game ? <p className="muted">Loading the game…</p> : <Reviewer game={game} />}
+      <header className="page"><h1>Game review</h1>{game && !pasting && <p><button type="button" className="link" onClick={() => setPasting(true)}>Review another game (paste PGN)</button></p>}</header>
+      {pasting ? <PasteGame onGame={pasted} /> : error ? <p className="notice bad" role="alert">{error}</p> : !game ? <p className="muted">Loading the game…</p> : <Reviewer key={JSON.stringify(game.moves)} game={game} />}
     </>
   );
 }
@@ -169,7 +217,7 @@ function Reviewer({ game }: { game: GameForReview }) {
   const setSettings = (s: ReviewSettings) => { setSettingsState(s); saveSettings(s); };
   // The last review of this game in this tab, with the engine and limits it was made with. One made with Deep review is shown
   // only while Deep review is yours.
-  const cacheKey = `ucrn-review:${game.id}:${game.moves.length}`;
+  const cacheKey = `ucrn-review:${game.id}:${contentKey(game)}`;
   const [saved, setSaved] = useState<SavedReview | null>(() => {
     if (game.id === 'local') return null;
     try { const v = JSON.parse(sessionStorage.getItem(cacheKey) ?? 'null'); return v?.review ? v : null; } catch { return null; }

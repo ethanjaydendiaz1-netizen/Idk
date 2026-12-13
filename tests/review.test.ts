@@ -140,3 +140,28 @@ describe('review settings', () => {
     expect(wallTimeout({ ...REVIEW_DEFAULTS, limit: { type: 'movetime', value: 2000 } })).toBe(16_000);
   });
 });
+
+describe('PGN import for review', async () => {
+  const { importPgn } = await import('../src/shared/pgn-import.ts');
+  const { replay } = await import('../src/shared/uci.ts');
+  it('reads headers and moves, writes castling king to destination, and replays legally', () => {
+    const r = importPgn('[Event "Club"]\n[White "Ann"]\n[Black "Bo"]\n[Result "0-1"]\n\n1. e4 {a comment} e5 2. Nf3 Nc6 (2... d6) 3. Bc4 Nf6 4. O-O Nxe4 5. Re1 d5 0-1');
+    if (!('game' in r)) throw new Error(r.error);
+    expect(r.game).toMatchObject({ white: 'Ann', black: 'Bo', result: '0-1', chess960: false });
+    expect(r.game.moves).toEqual(['e2e4', 'e7e5', 'g1f3', 'b8c6', 'f1c4', 'g8f6', 'e1g1', 'f6e4', 'f1e1', 'd7d5']);
+    expect(replay(r.game.startFen, r.game.moves).complete).toBe(true);
+  });
+  it('starts from a FEN header, and treats ? names and * results as unknown', () => {
+    const r = importPgn('[White "?"]\n[Result "*"]\n[SetUp "1"]\n[FEN "4k3/8/8/8/8/8/4P3/4K3 w - - 0 1"]\n\n1. e4 Kd7 *');
+    if (!('game' in r)) throw new Error(r.error);
+    expect(r.game).toMatchObject({ startFen: '4k3/8/8/8/8/8/4P3/4K3 w - - 0 1', moves: ['e2e4', 'e8d7'], white: 'White', result: null });
+  });
+  it('names the first illegal move, and refuses variants review does not cover, empty games and huge pastes', () => {
+    expect(importPgn('1. e4 e5 2. Qh5 Nc6 3. Bc4 Nf6 4. Qxf8+')).toEqual({ error: 'Move 4. Qxf8+ is not legal in that position.' });
+    expect(importPgn('1. e4 e5 2. Nf3 Nf3')).toEqual({ error: 'Move 2... Nf3 is not legal in that position.' });
+    expect('error' in importPgn('[Variant "Atomic"]\n\n1. e4 e5')).toBe(true);
+    expect('error' in importPgn('[White "A"]\n\n*')).toBe(true);
+    expect('error' in importPgn('   ')).toBe(true);
+    expect('error' in importPgn('1. e4 '.repeat(30_000))).toBe(true);
+  });
+});

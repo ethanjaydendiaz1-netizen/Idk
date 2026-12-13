@@ -11,6 +11,7 @@ nav ul { list-style:none; margin:0; padding:0; display:grid; gap:2px; }
 nav li a { display:block; padding:7px 10px; color:var(--muted); text-decoration:none; border-left:3px solid transparent; }
 nav li a:hover { color:var(--text); } nav li a[aria-current=page] { color:var(--text); border-left-color:var(--brass); background:var(--bg); }
 .who { margin:auto 0 0; padding:0 8px; color:var(--muted); font-size:13px; }
+.nav-top { display:flex; align-items:center; justify-content:space-between; gap:12px; } .menu-toggle { display:none; }
 main { padding:28px clamp(16px,4vw,48px) 64px; width:100%; max-width:1080px; }
 h1 { font-size:27px; line-height:1.2; margin:0; font-weight:650; text-wrap:balance; }
 h2 { font-size:17px; margin:34px 0 10px; } h3 { font-size:15px; margin:0 0 4px; }
@@ -19,10 +20,13 @@ p { max-width:72ch; margin:8px 0; }
 .muted, small { color:var(--muted); } small { font-size:12.5px; }
 .lede { font-size:16.5px; color:var(--muted); }
 /* The research loop: a real sequence, so it is numbered; solid brass marks only what works. */
-.loop { list-style:none; counter-reset:s; padding:0; margin:24px 0 8px; display:grid; grid-template-columns:repeat(6,minmax(0,1fr)); }
+.loop { list-style:none; counter-reset:s; padding:0; margin:24px 0 8px; display:grid; grid-template-columns:repeat(auto-fit,minmax(120px,1fr)); }
 .loop li { counter-increment:s; border-top:2px dashed var(--line); padding:10px 12px 0 0; font-size:13.5px; line-height:1.35; color:var(--muted); display:flex; flex-direction:column; gap:6px; }
 .loop li::before { content:counter(s); font:600 20px/1 var(--mono); } .loop li small { margin-top:auto; }
 .loop li.done { border-top:2px solid var(--brass); color:var(--text); } .loop li.done::before, .loop li.done small { color:var(--brass); }
+.start { list-style:none; padding:0; margin:22px 0 8px; display:grid; grid-template-columns:repeat(auto-fit,minmax(200px,1fr)); gap:12px; }
+.start a { display:flex; flex-direction:column; gap:6px; height:100%; padding:16px 18px; background:var(--panel); border:1px solid var(--line); border-radius:8px; color:var(--muted); text-decoration:none; font-size:14px; line-height:1.4; }
+.start a:hover, .start a:focus-visible { border-color:var(--brass); } .start b { color:var(--text); font-size:16px; }
 .counts { display:flex; flex-wrap:wrap; gap:12px 44px; margin:0; } .counts dt { color:var(--muted); font-size:13px; } .counts dd { margin:0; font:600 30px/1.2 var(--mono); }
 .scroll { overflow-x:auto; } table { border-collapse:collapse; width:100%; font-size:14px; }
 th, td { text-align:left; padding:8px 14px 8px 0; border-bottom:1px solid var(--line); vertical-align:top; } th { color:var(--muted); font-weight:500; font-size:13px; }
@@ -69,7 +73,8 @@ progress { width:100%; max-width:520px; accent-color:var(--brass); } tr.chosen t
 .pager { display:flex; gap:8px; margin-top:12px; }
 @media (max-width:820px) {
   .shell { display:block; } nav { border-right:0; border-bottom:1px solid var(--line); padding:12px 16px; gap:10px; }
-  nav ul { display:flex; flex-wrap:wrap; } nav li a { padding:4px 8px; border-left:0; border-bottom:2px solid transparent; } nav li a[aria-current=page] { border-bottom-color:var(--brass); } .who { margin:0; }
+  .menu-toggle { display:block; } nav ul, .who { display:none; } nav ul.open { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); } .who.open { display:block; }
+  nav li a { padding:8px 10px; border-left:0; border-bottom:2px solid transparent; } nav li a[aria-current=page] { border-bottom-color:var(--brass); } .who { margin:0; }
   .loop { grid-template-columns:1fr; gap:10px; } .loop li { flex-direction:row; gap:12px; border-top:0; border-left:2px dashed var(--line); padding:2px 0 2px 12px; } .loop li.done { border-top:0; border-left:2px solid var(--brass); } .loop li small { margin:0 0 0 auto; white-space:nowrap; }
   .form, .positions, .analysis { grid-template-columns:minmax(0,1fr); }
 }
