@@ -37,7 +37,7 @@ export function Analyse({ admin }: { admin: boolean }) {
         return ready.length ? <Analyser builds={ready} /> : (
           <div className="empty"><h2>No engine is approved to run</h2><p>{admin
             ? <>Go to <a href="#/engines">Engines</a>, add the engine shipped with this release, then choose “Test and approve” on its build.</>
-            : 'An administrator needs to test and approve an engine build first.'}</p></div>
+            : 'An administrator needs to test and approve an engine build first.'}</p><p>Meanwhile you can <a href="#/play">play the student engine</a> or <a href="#/review">review a game</a>, which falls back to the student engine.</p></div>
         );
       }}</Loaded>
     </>
