@@ -55,7 +55,7 @@ EDITIONS = {
                     policy="runs/editions/tmnf/policy_v2.json"),   # v2: pop 384 + wide walls, sim-confirmed; v1 kept as policy.json
     "tm2020": Edition("tm2020", "Project Velocity - Trackmania 2020 edition", "tm2020", 9000, "analog", 0.05, 0.025, 2, 0.8, 50,
                       deterministic=False, notes="Real time through Openplanet + vgamepad: wall-clock lap estimates, latency, no rewind.",
-                      policy="runs/editions/tm2020/policy.json"),
+                      policy="runs/editions/tm2020/policy_v3.json"),   # v3: pop 384 + wide walls, 300 gens, sim-confirmed; v1 kept as policy.json
 }
 
 _DEFAULT_FILE = os.path.join(os.path.dirname(__file__), "EDITION")

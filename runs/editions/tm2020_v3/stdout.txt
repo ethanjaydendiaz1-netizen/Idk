@@ -1,0 +1,6 @@
+trained
+selection on test set: {0: (21, 24.832), 1: (21, 24.451)} -> seed 1
+candidate - old tm2020_nominal: +0.44 [-0.26, +0.89] n=63 DNF only cand/old 0/1
+candidate - old tm2020_latency_dr: +0.20 [-0.51, +0.78] n=63 DNF only cand/old 0/1
+candidate - old harsh_wall: -1.96 [-3.33, -0.77] n=55 DNF only cand/old 0/9
+PROMOTE

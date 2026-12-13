@@ -323,3 +323,29 @@ Verdict:
   finishes), but that does not outweigh being about 0.9 s slower.
 - A likely cause, untested: the old default had 250 generations against 150. The recipe that won for TMNF does not
   carry over unchanged.
+
+### Follow-up: 300 generations -> new TM2020 default `runs/editions/tm2020/policy_v3.json` (simulator only)
+Setup:
+- Same recipe as the 150-generation attempt, trained for 300 generations.
+- Seed 1 was picked on the test set (24.45 s vs 24.83 s).
+- Confirmed on a **new** fresh set (700085-700148) against the old default.
+
+| candidate - old default | mean (s) | 95% CI | tracks only one of them fails (candidate / old) |
+|---|---|---|---|
+| TM2020 nominal | +0.44 | [-0.26, +0.89] | 0 / 1 |
+| TM2020 latency DR | +0.20 | [-0.51, +0.78] | 0 / 1 |
+| harsh walls | **-1.96** | [-3.33, -0.77] | 0 / 9 |
+
+Verdict:
+- The pre-registered rule is met: not significantly slower anywhere, significantly faster on harsh walls, and it never
+  fails a track the old default finishes. It is now the TM2020 edition default. The old file is kept unchanged.
+
+Honest caveats:
+- On nominal and latency the point estimates lean slower (+0.44 s, +0.20 s), just not significantly. This is a
+  **robustness** upgrade: it finishes 11 more track-conditions and is about 2 s faster when walls are grippy. It is not
+  a raw-speed upgrade.
+- This is the second attempt with this recipe (the 150-generation one lost). The confirmation tracks were new, but two
+  tries make a lucky pass somewhat more likely.
+- If laps in the real game show it slower than `policy.json` on clean runs, drive the old one instead by
+  passing it to real-run: `real-run runs/editions/tm2020/policy.json ...`.
+- Status: tested-in-sim, not verified on the real game.
