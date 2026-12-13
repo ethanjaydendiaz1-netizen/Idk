@@ -38,9 +38,15 @@ export interface TrainConfig {
   epochs: number; batch: number; lrCp: number; lrAct: number; patience: number; seed: number;
   /** Start a linear model from material values instead of zero (a sensible prior; recorded). */
   warmStart: boolean;
-  /** L2 penalty on weights, per sample, in the loss's units. */
   /** Decoupled weight decay per optimiser step (AdamW style) on weights, not biases; 0 = none. */
   l2: number;
+  /**
+   * Decoupled decay toward the starting model (the champion, or material values) per optimiser step, on weights; 0 = none.
+   * Keeps a candidate near a model that already plays well, so it moves only where the data is clear.
+   */
+  anchor?: number;
+  /** Which validation loss picks the best epoch and stops early: the blended target (default) or the game results alone. */
+  select?: 'blended' | 'result';
 }
 export const DEFAULT_TRAIN: TrainConfig = { model: 'linear', hidden: 32, lambda: 0.75, epochs: 30, batch: 512, lrCp: 2, lrAct: 0.002, patience: 4, seed: 1, warmStart: true, l2: 0 };
 
@@ -101,6 +107,7 @@ export function train(trainSet: Encoded, valSet: Encoded, cfg: TrainConfig, init
   const start: EvalModel = initial ?? (cfg.model === 'linear' ? (cfg.warmStart ? materialModel() : { ...materialModel(), w: new Array(INPUTS).fill(0) }) : freshMlp(cfg.hidden, deriveSeed(cfg.seed, 'init')));
   if (start.kind !== cfg.model) throw new Error(`initial model is ${start.kind}, config asks for ${cfg.model}`);
   const p = paramsOf(start, cfg);
+  const origin = p.groups.map(g => Float64Array.from(g.data)), anchor = cfg.anchor ?? 0, select = cfg.select ?? 'blended';
   const m = p.groups.map(g => new Float64Array(g.data.length)), v = p.groups.map(g => new Float64Array(g.data.length)), grad = p.groups.map(g => new Float64Array(g.data.length));
   const b1 = 0.9, b2 = 0.999, eps = 1e-8;
   let step = 0;
@@ -152,6 +159,7 @@ export function train(trainSet: Encoded, valSet: Encoded, cfg: TrainConfig, init
           // Adding l2*w to the gradient instead lets the decay term, in centipawn units, swamp the
           // data gradient after normalisation and drive every weight to zero (measured: loss 0.18).
           if (g.decay && cfg.l2) data[k]! *= 1 - cfg.l2;
+          if (g.decay && anchor) data[k]! -= anchor * (data[k]! - origin[gi]![k]!);
           const gk = gr[k]! * scale;
           if (gk === 0 && mm[k] === 0) continue; // untouched sparse rows stay put
           mm[k] = b1 * mm[k]! + (1 - b1) * gk;
@@ -160,9 +168,9 @@ export function train(trainSet: Encoded, valSet: Encoded, cfg: TrainConfig, init
         }
       });
     }
-    const val = evaluateLoss(modelOf(cfg.model, hidden, p), valSet).blended;
+    const val = evaluateLoss(modelOf(cfg.model, hidden, p), valSet)[select];
     epochs.push({ epoch, train: total / Math.max(1, order.length), val, ms: Date.now() - t0 });
-    log?.(`epoch ${epoch}: train ${(total / Math.max(1, order.length)).toFixed(6)} val ${val.toFixed(6)} (${Date.now() - t0} ms)`);
+    log?.(`epoch ${epoch}: train ${(total / Math.max(1, order.length)).toFixed(6)} val ${select} ${val.toFixed(6)} (${Date.now() - t0} ms)`);
     if (val < best.val - 1e-7) best = { val, epoch, snapshot: p.groups.map(g => Float64Array.from(g.data)) };
     else if (epoch - best.epoch >= cfg.patience) { stoppedEarly = true; break; }
   }

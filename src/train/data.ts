@@ -135,6 +135,11 @@ export interface BuildOptions {
   balancePhases: boolean;
   /** Drop samples whose deep score is a mate or beyond this many centipawns (outliers for a static evaluation). */
   maxAbsCp: number;
+  /**
+   * Drop samples whose teacher's best move is a capture or a promotion: the score there depends on a tactic a static evaluation
+   * cannot see. Applies to every split (recorded in the manifest). Left out of the options when off, so older manifests match.
+   */
+  quietBest?: boolean;
 }
 export const DEFAULT_BUILD: BuildOptions = { seed: 1, valFraction: 0.1, testFraction: 0.1, maxTrain: null, difficultyWeight: 0, balancePhases: false, maxAbsCp: 2500 };
 
@@ -160,10 +165,11 @@ export function splitOf(group: string, seed: number, o: Pick<BuildOptions, 'valF
  * is kept only in training, so no validation or test position is ever trained on. Selection applies to training only.
  */
 export function buildDataset(labelled: LabelledSample[], sources: DatasetManifest['sources'], o: BuildOptions, dir: string): DatasetManifest {
-  const dropped: Record<string, number> = { outlier: 0, crossSplitDuplicate: 0, duplicateKey: 0, sampledOut: 0 };
+  const dropped: Record<string, number> = { outlier: 0, crossSplitDuplicate: 0, duplicateKey: 0, sampledOut: 0, ...(o.quietBest ? { tacticalBest: 0 } : {}) };
   const byKey = new Map<string, LabelledSample>();
   for (const s of labelled) {
     if (s.deep.mate !== null || s.deep.cp === null || Math.abs(s.deep.cp) > o.maxAbsCp) { dropped.outlier!++; continue; }
+    if (o.quietBest && tacticalMove(s.fen, s.deep.best)) { dropped.tacticalBest!++; continue; }
     const have = byKey.get(s.key);
     if (have) { dropped.duplicateKey!++; continue; }
     byKey.set(s.key, s);
@@ -219,6 +225,21 @@ export function buildDataset(labelled: LabelledSample[], sources: DatasetManifes
   const manifest: DatasetManifest = { ...body, version: sha256Hex(JSON.stringify(body)) };
   writeFileSync(join(dir, 'manifest.json'), `${JSON.stringify(manifest, null, 2)}\n`);
   return manifest;
+}
+
+/** Whether a move (UCI) in this position captures or promotes. Unknown or unparsable moves count as not tactical. */
+export function tacticalMove(fen: string, uci: string | null): boolean {
+  if (!uci) return false;
+  const m = parseUci(uci);
+  if (!m || !('from' in m)) return false;
+  if (m.promotion) return true;
+  const setup = parseFen(fen);
+  if (setup.isErr) return false;
+  const board = setup.value.board, mover = board.get(m.from);
+  if (!mover) return false;
+  const target = board.get(m.to);
+  if (target && target.color !== mover.color) return true;
+  return mover.role === 'pawn' && (m.from & 7) !== (m.to & 7);
 }
 
 /** Sampling without replacement, with probability proportional to 1 + w * difficulty (Efraimidis-Spirakis keys). */

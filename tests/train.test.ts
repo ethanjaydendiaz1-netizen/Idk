@@ -8,7 +8,7 @@ import { Chess } from 'chessops/chess';
 import { parseFen } from 'chessops/fen';
 import { compile, expectedScore, featureIndex, freshMlp, INPUTS, materialModel, validateModel } from '../src/mini/model.ts';
 import { MATE, positionHash, Searcher, uciScore } from '../src/mini/search.ts';
-import { buildDataset, DEFAULT_BUILD, expectedOf, extractPositions, loadSplit, splitOf, type LabelledSample } from '../src/train/data.ts';
+import { buildDataset, DEFAULT_BUILD, expectedOf, extractPositions, loadSplit, splitOf, tacticalMove, type LabelledSample } from '../src/train/data.ts';
 import { movesHashOf, positionsOf, sampleOpening, validateGame, type GameRecord } from '../src/train/games.ts';
 import { ModelRegistry } from '../src/train/registry.ts';
 import { deriveSeed, rng, sha256Hex } from '../src/train/rng.ts';
@@ -31,6 +31,13 @@ describe('ucrn-mini search', () => {
     const r = search('7k/8/8/8/8/8/R7/1R4K1 w - - 0 1', { depth: 5 });
     expect(r.score).toBeGreaterThan(MATE - 10);
     expect(uciScore(r.score)).toBe('mate 2');
+  });
+  it('always finishes depth 1, so even a tiny node limit gives a score and a move', () => {
+    // A busy middlegame where quiescence alone takes more than 40 nodes.
+    const r = search('r1bq1rk1/pp2bppp/2n1pn2/2pp4/2PP4/2NBPN2/PP3PPP/R1BQ1RK1 w - - 0 8', { nodes: 5 });
+    expect(r.depth).toBeGreaterThanOrEqual(1);
+    expect(r.pv.length).toBeGreaterThan(0);
+    expect(r.best).toBe(r.pv[0]);
   });
   it('is deterministic under a node limit', () => {
     const fen = 'r1bqkbnr/pppp1ppp/2n5/4p3/4P3/5N2/PPPP1PPP/RNBQKB1R w KQkq - 2 3';
@@ -157,6 +164,29 @@ describe('positions and datasets', () => {
     // Same inputs, same dataset version.
     expect(buildDataset(labelled, [], o, tmp()).version).toBe(m.version);
   });
+  it('knows captures, en passant and promotions from quiet moves', () => {
+    expect(tacticalMove(START_FEN, 'e2e4')).toBe(false);
+    expect(tacticalMove(START_FEN, 'g1f3')).toBe(false);
+    expect(tacticalMove('rnbqkbnr/ppp1pppp/8/3p4/4P3/8/PPPP1PPP/RNBQKBNR w KQkq - 0 2', 'e4d5')).toBe(true);
+    expect(tacticalMove('rnbqkbnr/ppp1p1pp/8/3pPp2/8/8/PPPP1PPP/RNBQKBNR w KQkq f6 0 3', 'e5f6')).toBe(true);
+    expect(tacticalMove('8/4P3/8/8/8/8/k7/7K w - - 0 1', 'e7e8q')).toBe(true);
+    expect(tacticalMove(START_FEN, null)).toBe(false);
+    expect(tacticalMove(START_FEN, 'junk')).toBe(false);
+  });
+  it('drops positions whose best move is tactical only when asked, and keeps old manifests the same', () => {
+    const capture = 'rnbqkbnr/ppp1pppp/8/3p4/4P3/8/PPPP1PPP/RNBQKBNR w KQkq - 0 2';
+    const labelled = Array.from({ length: 40 }, (_, i) => i % 4 === 0
+      ? sample(`t${i}`, `g${i}`, { fen: capture, deep: { cp: 90, mate: null, wdl: null, best: 'e4d5', pv: [], depth: 5, nodes: 100 } })
+      : sample(`q${i}`, `g${i}`));
+    const o = { ...DEFAULT_BUILD, valFraction: 0.2, testFraction: 0.2 };
+    const plain = buildDataset(labelled, [], o, tmp());
+    expect(plain.dropped.tacticalBest).toBeUndefined();
+    expect('quietBest' in plain.options).toBe(false);
+    const quiet = buildDataset(labelled, [], { ...o, quietBest: true }, tmp());
+    expect(quiet.dropped.tacticalBest).toBe(10);
+    expect(quiet.counts.train.samples + quiet.counts.val.samples + quiet.counts.test.samples).toBe(30);
+    expect(quiet.version).not.toBe(plain.version);
+  });
   it('refuses a dataset whose files or manifest were changed', () => {
     const dir = tmp();
     buildDataset(Array.from({ length: 40 }, (_, i) => sample(`k${i}`, `g${i}`)), [], { ...DEFAULT_BUILD, valFraction: 0.3, testFraction: 0.3 }, dir);
@@ -237,6 +267,25 @@ describe('training', () => {
     const r = train(tr, va, { ...DEFAULT_TRAIN, model: 'mlp', hidden: 16, epochs: 8, lambda: 1, lrAct: 0.01, lrCp: 20 });
     expect(evaluateLoss(r.model, va).teacher).toBeLessThan(before / 2);
   }, 60_000);
+  it('anchoring keeps a warm-started model near where it started', () => {
+    const tr = encode(synthetic(1500, 11, values), 1), va = encode(synthetic(300, 12, values), 1);
+    const start = materialModel([100, 320, 330, 500, 900, 0]);
+    const cfg = { ...DEFAULT_TRAIN, lambda: 1, epochs: 6, batch: 64, seed: 3, lrCp: 10, warmStart: true };
+    const free = train(tr, va, cfg, start), held = train(tr, va, { ...cfg, anchor: 0.05 }, start);
+    const dist = (m: unknown) => (m as { w: number[] }).w.reduce((s, x, i) => s + (x - start.w[i]!) ** 2, 0);
+    expect(dist(held.model)).toBeLessThan(dist(free.model));
+    expect(evaluateLoss(held.model, va).teacher).toBeLessThan(evaluateLoss(materialModel([0, 0, 0, 0, 0, 0]), va).teacher);
+  }, 60_000);
+  it('early stopping can follow result loss instead of the blended loss', () => {
+    const tr = encode(synthetic(800, 13, values), 0.5), va = encode(synthetic(200, 14, values), 0.5);
+    const cfg = { ...DEFAULT_TRAIN, epochs: 4, batch: 64, seed: 4, lrCp: 10 };
+    const lines: string[] = [];
+    train(tr, va, { ...cfg, select: 'result' }, undefined, s => lines.push(s));
+    expect(lines.some(l => /val result /.test(l))).toBe(true);
+    const blended: string[] = [];
+    train(tr, va, cfg, undefined, s => blended.push(s));
+    expect(blended.some(l => /val blended /.test(l))).toBe(true);
+  }, 60_000);
   it('weight decay shrinks weights without wrecking the fit (decoupled, not added to the gradient)', () => {
     // Regression: l2*w added to the gradient swamped the data gradient after Adam's normalisation and drove every weight to zero.
     const tr = encode(synthetic(2000, 7, values), 1), va = encode(synthetic(400, 8, values), 1);
@@ -282,6 +331,26 @@ it('the encoded feature count matches the board', () => {
 });
 
 describe('engines and matches (real student engine from dist/)', async () => {
+  it('runs a whole training cycle with tiny limits, records every step, and resumes without redoing any', async () => {
+    const { runCycles, DEFAULT_CYCLE } = await import('../src/train/cycle.ts');
+    const dir = tmp();
+    const o = { ...DEFAULT_CYCLE, dir, cycles: 1, pairs: 12, holdOut: 0.3, slots: 4, selfPlay: { type: 'nodes' as const, value: 100 }, deep: { type: 'nodes' as const, value: 150 },
+      shallow: { type: 'nodes' as const, value: 40 }, train: { ...DEFAULT_CYCLE.train, epochs: 2 },
+      gate: { ...DEFAULT_CYCLE.gate, limit: { type: 'nodes' as const, value: 150 }, pairs: 2 } };
+    const [c] = await runCycles(o);
+    expect(c!.games!.games).toBe(24);
+    expect(c!.positions!.kept).toBeGreaterThan(0);
+    expect(c!.labelled!.failures).toBe(0);
+    expect(c!.dataset!.sources).toBe(1);
+    expect(c!.candidate!.id).toMatch(/\S/);
+    expect(typeof c!.gate!.accepted).toBe('boolean');
+    expect(c!.finishedAt).toBeTruthy();
+    const before = readFileSync(join(dir, 'cycle.json'), 'utf8');
+    const again = await runCycles({ ...o, cycles: 0 });
+    expect(again).toHaveLength(1);
+    expect(readFileSync(join(dir, 'cycle.json'), 'utf8')).toBe(before);
+    await expect(runCycles({ ...o, pairs: 13 })).rejects.toThrow(/other settings/);
+  }, 300_000);
   const { EngineFactory } = await import('../src/train/engines.ts');
   const { runMatch, readGames } = await import('../src/train/match.ts');
   it('refuses a catalogue engine whose file is not the pinned one, before running it', async () => {

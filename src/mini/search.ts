@@ -86,6 +86,8 @@ export class Searcher {
   private score = new Float64Array(PLIES * PER_PLY);
   private limitNodes = Infinity;
   private deadline = Infinity;
+  /** Depth 1 always finishes, so every search reports a score and a move however small its limit. */
+  private firstIteration = false;
   private stopFlag = false;
   private b!: Board;
 
@@ -132,7 +134,9 @@ export class Searcher {
   }
 
   private tick() {
-    if (++this.nodes >= this.limitNodes || this.stopFlag) throw new Abort();
+    ++this.nodes;
+    if (this.firstIteration) return;
+    if (this.nodes >= this.limitNodes || this.stopFlag) throw new Abort();
     if ((this.nodes & 1023) === 0 && Date.now() >= this.deadline) throw new Abort();
   }
 
@@ -257,6 +261,7 @@ export class Searcher {
     result.best = moveUci(pos, toNormal(this.buf[0]!));
     for (let depth = 1; depth <= maxDepth; depth++) {
       const pv: Move[] = [];
+      this.firstIteration = depth === 1;
       try {
         const score = this.search(depth, -Infinity, Infinity, 0, pv, false);
         // Turn the line into UCI, playing it out so castling is written correctly at each step.
@@ -270,6 +275,8 @@ export class Searcher {
       } catch (e) {
         if (e instanceof Abort) break;
         throw e;
+      } finally {
+        this.firstIteration = false;
       }
     }
     result.nodes = this.nodes;

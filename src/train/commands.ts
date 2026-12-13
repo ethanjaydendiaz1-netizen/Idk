@@ -1,16 +1,16 @@
 // Subcommands of dist/ucrn-train.mjs other than "match" (which lives in src/cli/train.ts).
-import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { appendFileSync, existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 import type { SearchLimit } from '../engine/limits.ts';
 import { searchLimitValid } from '../engine/limits.ts';
 import { materialModel } from '../mini/model.ts';
-import { buildDataset, DEFAULT_BUILD, DEFAULT_EXTRACT, extractPositions, fileInfo, labelPositions, loadSplit, readJsonl, type LabelledSample, type PositionSample } from './data.ts';
-import { runMatch } from './match.ts';
+import { buildDataset, DEFAULT_BUILD, DEFAULT_EXTRACT, extractPositions, fileInfo, readJsonl, type LabelledSample } from './data.ts';
 import { ModelRegistry } from './registry.ts';
-import { deriveSeed, rng, shuffle } from './rng.ts';
-import { DEFAULT_TRAIN, encode, evaluateLoss, train, type TrainConfig } from './trainer.ts';
-import { dropTornLine, hardware, readGames } from './match.ts';
+import { DEFAULT_TRAIN, type TrainConfig } from './trainer.ts';
+import { hardware, readGames } from './match.ts';
+import { gateModel, labelFile, trainModel } from './stages.ts';
+import { cycleTable, DEFAULT_CYCLE, runCycles } from './cycle.ts';
 import { movesHashOf, validateGame, type GameRecord } from './games.ts';
 
 interface ServerGame { gameNo: number; pairNo: number; whiteSlot: 0 | 1; opening: string | null; startFen: string; openingPlies: number; moves: string; result: GameRecord['result']; termination: GameRecord['termination'] }
@@ -50,70 +50,38 @@ export const commands: Record<string, Command> = {
     async run(args) {
       const { values: v } = parseArgs({ args, options: { positions: { type: 'string' }, teacher: { type: 'string' }, deep: { type: 'string' }, shallow: { type: 'string' }, out: { type: 'string' }, max: { type: 'string' }, seed: { type: 'string', default: '1' }, slots: { type: 'string' }, 'fresh-factory-per-chunk': { type: 'boolean' } } });
       if (!v.positions || !v.teacher || !v.deep || !v.shallow || !v.out) throw new Error('label needs --positions, --teacher, --deep, --shallow and --out.');
-      let samples: PositionSample[] = [];
-      for await (const s of readJsonl<PositionSample>(v.positions)) samples.push(s);
-      // Resumable: positions already in the output are not labelled again.
-      const done = new Set<string>();
-      const torn = dropTornLine(v.out);
-      if (torn) say(`dropped a torn last line (${torn} bytes) from ${v.out}`);
-      for await (const s of readJsonl<LabelledSample>(v.out)) done.add(s.key);
-      if (v.max) samples = shuffle(samples, rng(deriveSeed(Number(v.seed), 'label-subsample'))).slice(0, Number(v.max));
-      const todo = samples.filter(s => !done.has(s.key));
-      say(`${samples.length} positions chosen, ${done.size} already labelled, ${todo.length} to label`);
-      const t0 = Date.now();
-      // Labelled in chunks, each appended when done, so an interrupted run loses at most one chunk.
-      let failures = 0;
-      // One factory for the whole run: the teacher binary is read, hashed and copied once, not once per chunk.
-      const factory = v['fresh-factory-per-chunk'] ? null : new EngineFactory();
-      for (let i = 0; i < todo.length; i += 2000) {
-        const chunk = todo.slice(i, i + 2000);
-        const r = await labelPositions(chunk, v.teacher, limit(v.deep), limit(v.shallow), { slots: v.slots ? Number(v.slots) : undefined, factory: factory ?? new EngineFactory() });
-        failures += r.failures.length;
-        appendFileSync(v.out, r.labelled.map(s => JSON.stringify(s)).join('\n') + (r.labelled.length ? '\n' : ''));
-        say(`${Math.min(i + 2000, todo.length)}/${todo.length} labelled (${((Date.now() - t0) / 1000).toFixed(0)} s)`);
-      }
-      console.log(JSON.stringify({ labelled: todo.length - failures, failures, seconds: (Date.now() - t0) / 1000, positionsPerSecond: (todo.length - failures) / ((Date.now() - t0) / 1000) }));
+      const r = await labelFile({ positions: v.positions, teacher: v.teacher, deep: limit(v.deep), shallow: limit(v.shallow), out: v.out, max: v.max ? Number(v.max) : null, seed: Number(v.seed),
+        slots: v.slots ? Number(v.slots) : undefined, freshFactoryPerChunk: !!v['fresh-factory-per-chunk'] });
+      console.log(JSON.stringify(r));
     },
   },
   build: {
-    help: '--labelled a.jsonl[,b.jsonl] --out DIR [--seed S] [--val 0.1] [--test 0.1] [--max-train N] [--difficulty-weight W] [--balance-phases]',
+    help: '--labelled a.jsonl[,b.jsonl] --out DIR [--seed S] [--val 0.1] [--test 0.1] [--max-train N] [--difficulty-weight W] [--balance-phases] [--quiet-best]',
     async run(args) {
-      const { values: v } = parseArgs({ args, options: { labelled: { type: 'string' }, out: { type: 'string' }, seed: { type: 'string' }, val: { type: 'string' }, test: { type: 'string' }, 'max-train': { type: 'string' }, 'difficulty-weight': { type: 'string' }, 'balance-phases': { type: 'boolean' }, 'max-cp': { type: 'string' } } });
+      const { values: v } = parseArgs({ args, options: { labelled: { type: 'string' }, out: { type: 'string' }, seed: { type: 'string' }, val: { type: 'string' }, test: { type: 'string' }, 'max-train': { type: 'string' }, 'difficulty-weight': { type: 'string' }, 'balance-phases': { type: 'boolean' }, 'max-cp': { type: 'string' }, 'quiet-best': { type: 'boolean' } } });
       if (!v.labelled || !v.out) throw new Error('build needs --labelled and --out.');
       if (existsSync(join(v.out, 'manifest.json'))) throw new Error(`${v.out} already holds a dataset; datasets are never overwritten. Choose a new directory.`);
       const all: LabelledSample[] = [];
       for (const f of v.labelled.split(',')) for await (const s of readJsonl<LabelledSample>(f)) all.push(s);
       const o = { ...DEFAULT_BUILD, seed: Number(v.seed ?? DEFAULT_BUILD.seed), valFraction: Number(v.val ?? DEFAULT_BUILD.valFraction), testFraction: Number(v.test ?? DEFAULT_BUILD.testFraction),
-        maxTrain: v['max-train'] ? Number(v['max-train']) : null, difficultyWeight: Number(v['difficulty-weight'] ?? 0), balancePhases: !!v['balance-phases'], maxAbsCp: Number(v['max-cp'] ?? DEFAULT_BUILD.maxAbsCp) };
+        maxTrain: v['max-train'] ? Number(v['max-train']) : null, difficultyWeight: Number(v['difficulty-weight'] ?? 0), balancePhases: !!v['balance-phases'], maxAbsCp: Number(v['max-cp'] ?? DEFAULT_BUILD.maxAbsCp), ...(v['quiet-best'] ? { quietBest: true } : {}) };
       const m = buildDataset(all, v.labelled.split(',').map(f => fileInfo(f)), o, v.out);
       console.log(JSON.stringify({ version: m.version, counts: m.counts, dropped: m.dropped }, null, 1));
     },
   },
   train: {
-    help: '--data DIR --registry DIR [--model linear|mlp] [--hidden 32] [--lambda 0.75] [--epochs 30] [--batch 512] [--lr-cp 2] [--lr-act 0.002] [--seed S] [--init MODEL_ID] [--l2 DECAY] [--patience N] [--note TEXT]',
+    help: '--data DIR --registry DIR [--model linear|mlp] [--hidden 32] [--lambda 0.75] [--epochs 30] [--batch 512] [--lr-cp 2] [--lr-act 0.002] [--seed S] [--init MODEL_ID] [--l2 DECAY] [--anchor DECAY] [--select blended|result] [--patience N] [--note TEXT]',
     async run(args) {
-      const { values: v } = parseArgs({ args, options: { data: { type: 'string' }, registry: { type: 'string' }, model: { type: 'string' }, hidden: { type: 'string' }, lambda: { type: 'string' }, epochs: { type: 'string' }, batch: { type: 'string' }, 'lr-cp': { type: 'string' }, 'lr-act': { type: 'string' }, seed: { type: 'string' }, init: { type: 'string' }, note: { type: 'string', default: '' }, 'no-warm-start': { type: 'boolean' }, l2: { type: 'string' }, patience: { type: 'string' } } });
+      const { values: v } = parseArgs({ args, options: { data: { type: 'string' }, registry: { type: 'string' }, model: { type: 'string' }, hidden: { type: 'string' }, lambda: { type: 'string' }, epochs: { type: 'string' }, batch: { type: 'string' }, 'lr-cp': { type: 'string' }, 'lr-act': { type: 'string' }, seed: { type: 'string' }, init: { type: 'string' }, note: { type: 'string', default: '' }, 'no-warm-start': { type: 'boolean' }, l2: { type: 'string' }, anchor: { type: 'string' }, select: { type: 'string' }, patience: { type: 'string' } } });
       if (!v.data || !v.registry) throw new Error('train needs --data and --registry.');
+      if (v.model && v.model !== 'linear' && v.model !== 'mlp') throw new Error('--model is linear or mlp.');
+      if (v.select && v.select !== 'blended' && v.select !== 'result') throw new Error('--select is blended or result.');
       const cfg: TrainConfig = { ...DEFAULT_TRAIN, model: (v.model ?? 'linear') as 'linear' | 'mlp', hidden: Number(v.hidden ?? DEFAULT_TRAIN.hidden), lambda: Number(v.lambda ?? DEFAULT_TRAIN.lambda),
         epochs: Number(v.epochs ?? DEFAULT_TRAIN.epochs), batch: Number(v.batch ?? DEFAULT_TRAIN.batch), lrCp: Number(v['lr-cp'] ?? DEFAULT_TRAIN.lrCp), lrAct: Number(v['lr-act'] ?? DEFAULT_TRAIN.lrAct),
-        seed: Number(v.seed ?? DEFAULT_TRAIN.seed), warmStart: !v['no-warm-start'], l2: Number(v.l2 ?? 0), patience: Number(v.patience ?? DEFAULT_TRAIN.patience) };
-      const reg = new ModelRegistry(v.registry);
-      const tr = loadSplit(v.data, 'train'), va = loadSplit(v.data, 'val'), te = loadSplit(v.data, 'test');
-      const [dTrain, dVal, dTest] = [tr.samples, va.samples, te.samples].map(s => encode(s, cfg.lambda)) as [ReturnType<typeof encode>, ReturnType<typeof encode>, ReturnType<typeof encode>];
-      say(`dataset ${tr.manifest.version.slice(0, 12)}: train ${dTrain.n}, val ${dVal.n}, test ${dTest.n}`);
-      // Without held-out data there is no honest measure of fit; with very little, a "best epoch" is noise.
-      if (dVal.n < 200 || dTest.n < 200) throw new Error(`Validation (${dVal.n}) and test (${dTest.n}) need at least 200 samples each; build the dataset from more games or more opening groups.`);
-      const init = v.init ? JSON.parse(readFileSync(reg.pathOf(v.init), 'utf8')) : undefined;
-      const t0 = Date.now();
-      const result = train(dTrain, dVal, cfg, init, say);
-      const material = materialModel();
-      const metrics = {
-        train: evaluateLoss(result.model, dTrain), val: evaluateLoss(result.model, dVal), test: evaluateLoss(result.model, dTest),
-        reference: { materialVal: evaluateLoss(material, dVal), materialTest: evaluateLoss(material, dTest), constantHalfTest: { blended: mean(dTest.target, x => (0.5 - x) ** 2) } },
-        epochs: result.epochs, bestEpoch: result.bestEpoch, stoppedEarly: result.stoppedEarly, seconds: (Date.now() - t0) / 1000,
-      };
-      const entry = reg.add(result.model, { parent: v.init ?? null, dataset: { dir: resolve(v.data), version: tr.manifest.version }, train: cfg, metrics, note: v.note });
-      console.log(JSON.stringify({ id: entry.id, kind: entry.kind, val: metrics.val, test: metrics.test, materialTest: metrics.reference.materialTest, bestEpoch: result.bestEpoch, seconds: metrics.seconds }));
+        seed: Number(v.seed ?? DEFAULT_TRAIN.seed), warmStart: !v['no-warm-start'], l2: Number(v.l2 ?? 0), patience: Number(v.patience ?? DEFAULT_TRAIN.patience),
+        ...(v.anchor ? { anchor: Number(v.anchor) } : {}), ...(v.select ? { select: v.select as 'blended' | 'result' } : {}) };
+      const r = await trainModel({ data: v.data, registry: v.registry, cfg, init: v.init ?? null, note: v.note ?? '' });
+      console.log(JSON.stringify(r));
     },
   },
   champion: {
@@ -133,41 +101,9 @@ export const commands: Record<string, Command> = {
     async run(args) {
       const { values: v } = parseArgs({ args, options: { registry: { type: 'string' }, candidate: { type: 'string' }, limit: { type: 'string', default: 'nodes:20000' }, pairs: { type: 'string', default: '300' }, sprt: { type: 'string', default: '0,20' }, seed: { type: 'string', default: '1000' }, 'random-plies': { type: 'string', default: '4' }, slots: { type: 'string' }, 'confirm-factor': { type: 'string', default: '2' } } });
       if (!v.registry || !v.candidate) throw new Error('gate needs --registry and --candidate.');
-      const factor = Number(v['confirm-factor']);
-      if (!Number.isInteger(factor) || factor < 1 || factor > 16) throw new Error('--confirm-factor must be a whole number from 1 (no confirmation) to 16.');
-      const reg = new ModelRegistry(v.registry);
-      const r = reg.read();
-      if (!r.champion) throw new Error('There is no champion yet; set one with "champion".');
-      if (r.champion === v.candidate) throw new Error('The candidate is the champion.');
-      const [elo0, elo1, alpha, beta] = v.sprt.split(',').map(Number) as [number, number, number?, number?];
-      const sprt = { elo0, elo1, alpha: alpha ?? 0.05, beta: beta ?? 0.05 };
-      const cand = `mini:${reg.pathOf(v.candidate)}`, champ = `mini:${reg.pathOf(r.champion)}`;
-      const l = limit(v.limit);
-      // Stage 1 screens at the given budget. Stage 2 (when factor > 1) confirms at factor × the budget with new openings; only H1
-      // in every stage promotes. Each stage writes its own games and report, and both reports are recorded with the decision.
-      const stages = factor > 1 ? [{ name: 'screen', l, seed: Number(v.seed) }, { name: 'confirm', l: { ...l, value: l.value * factor } as SearchLimit, seed: deriveSeed(Number(v.seed), 'confirm') }] : [{ name: 'screen', l, seed: Number(v.seed) }];
-      const reports: string[] = [];
-      let accepted = false, verdict = 'inconclusive', reason = '';
-      for (const [i, stage] of stages.entries()) {
-        const tag = `gate-${v.candidate}-vs-${r.champion}-s${v.seed}${i ? `-${stage.name}` : ''}`;
-        const out = join(v.registry, 'gates', `${tag}.jsonl`), reportFile = join(v.registry, 'gates', `${tag}.report.json`);
-        mkdirSync(dirname(out), { recursive: true });
-        const report = await runMatch({ run: tag, a: cand, b: champ, limitA: stage.l, limitB: stage.l, pairs: Number(v.pairs), seed: stage.seed, randomPlies: Number(v['random-plies']), sprt, out, slots: v.slots ? Number(v.slots) : undefined }, { log: say });
-        json(reportFile, report);
-        reports.push(reportFile);
-        verdict = report.sprt?.decidedVerdict ?? 'inconclusive';
-        accepted = verdict === 'h1';
-        const st = report.stats, at = `${stage.name} at ${stage.l.type} ${stage.l.value}`;
-        reason = accepted
-          ? `${at}: SPRT accepted H1 (candidate at least ${elo1} Elo better) after ${report.sprt!.decidedAtPairs} pairs; score ${st.all.score?.toFixed(3)} over ${st.all.games} games.`
-          : verdict === 'h0' ? `${at}: SPRT accepted H0 (candidate not more than ${elo0} Elo better) after ${report.sprt!.decidedAtPairs} pairs; score ${st.all.score?.toFixed(3)}.`
-          : `${at}: inconclusive after ${report.sprt?.pairs} pairs (LLR ${report.sprt?.llr.toFixed(2)}); the champion stays. Score ${st.all.score?.toFixed(3)}.`;
-        say(reason);
-        if (!accepted) break;
-      }
-      if (accepted && stages.length > 1) reason = `Both stages accepted H1. ${reason}`;
-      reg.record({ candidate: v.candidate, champion: r.champion, accepted, verdict, reason, report: reports.join(',') });
-      console.log(`${accepted ? 'ACCEPTED' : 'REJECTED'}: ${reason}`);
+      const r = await gateModel({ registry: v.registry, candidate: v.candidate, limit: limit(v.limit!), pairs: Number(v.pairs), sprt: v.sprt!, seed: Number(v.seed), randomPlies: Number(v['random-plies']),
+        confirmFactor: Number(v['confirm-factor']), slots: v.slots ? Number(v.slots) : undefined });
+      console.log(`${r.accepted ? 'ACCEPTED' : 'REJECTED'}: ${r.reason}`);
     },
   },
   fairplay: {
@@ -301,6 +237,36 @@ export const commands: Record<string, Command> = {
       console.log(JSON.stringify({ added, refused, alreadyPresent: skipped, note: 'no per-move scores; extract with --allow-unscored and label with a teacher' }));
     },
   },
+  cycle: {
+    help: '--dir DIR [--cycles 1] [--self-play nodes:3000] [--pairs 150] [--teacher champion|SPEC] [--deep nodes:20000] [--shallow nodes:2000]\n'
+      + '            [--window 3] [--hold-out 0.1] [--no-quiet-best] [--model linear|mlp] [--lambda 0.5] [--anchor 0.002] [--select result|blended]\n'
+      + '            [--gate-limit nodes:5000] [--gate-pairs 300] [--sprt 0,20] [--confirm-factor 2] [--slots N] [--seed 1]\n'
+      + '            the whole loop, resumable: self-play, positions, labels, dataset (last --window cycles), train, gate',
+    async run(args) {
+      const { values: v } = parseArgs({ args, options: {
+        dir: { type: 'string' }, cycles: { type: 'string', default: '1' }, seed: { type: 'string' }, slots: { type: 'string' },
+        'self-play': { type: 'string' }, pairs: { type: 'string' }, 'random-plies': { type: 'string' },
+        teacher: { type: 'string' }, deep: { type: 'string' }, shallow: { type: 'string' }, window: { type: 'string' }, 'hold-out': { type: 'string' }, 'no-quiet-best': { type: 'boolean' },
+        model: { type: 'string' }, hidden: { type: 'string' }, lambda: { type: 'string' }, anchor: { type: 'string' }, select: { type: 'string' }, epochs: { type: 'string' },
+        'gate-limit': { type: 'string' }, 'gate-pairs': { type: 'string' }, sprt: { type: 'string' }, 'confirm-factor': { type: 'string' }, 'gate-random-plies': { type: 'string' },
+      } });
+      if (!v.dir) throw new Error('cycle needs --dir.');
+      const d = DEFAULT_CYCLE, num = (x: string | undefined, def: number) => (x === undefined ? def : Number(x));
+      if (v.model && v.model !== 'linear' && v.model !== 'mlp') throw new Error('--model is linear or mlp.');
+      if (v.select && v.select !== 'blended' && v.select !== 'result') throw new Error('--select is blended or result.');
+      const cycles = await runCycles({
+        dir: v.dir, cycles: num(v.cycles, 1), seed: num(v.seed, d.seed), ...(v.slots ? { slots: Number(v.slots) } : {}),
+        selfPlay: v['self-play'] ? limit(v['self-play']) : d.selfPlay, pairs: num(v.pairs, d.pairs), randomPlies: num(v['random-plies'], d.randomPlies),
+        teacher: v.teacher ?? d.teacher, deep: v.deep ? limit(v.deep) : d.deep, shallow: v.shallow ? limit(v.shallow) : d.shallow,
+        window: num(v.window, d.window), holdOut: num(v['hold-out'], d.holdOut), quietBest: !v['no-quiet-best'],
+        train: { ...d.train, model: (v.model ?? d.train.model) as 'linear' | 'mlp', hidden: num(v.hidden, d.train.hidden), lambda: num(v.lambda, d.train.lambda),
+          anchor: num(v.anchor, d.train.anchor ?? 0), select: (v.select ?? d.train.select) as 'blended' | 'result', epochs: num(v.epochs, d.train.epochs) },
+        gate: { limit: v['gate-limit'] ? limit(v['gate-limit']) : d.gate.limit, pairs: num(v['gate-pairs'], d.gate.pairs), sprt: v.sprt ?? d.gate.sprt,
+          randomPlies: num(v['gate-random-plies'], d.gate.randomPlies), confirmFactor: num(v['confirm-factor'], d.gate.confirmFactor) },
+      });
+      console.log(cycleTable(cycles));
+    },
+  },
   registry: {
     help: '--registry DIR   list models, the champion and every decision',
     async run(args) {
@@ -314,4 +280,3 @@ export const commands: Record<string, Command> = {
   },
 };
 
-const mean = (a: Float64Array, f: (x: number) => number) => { let s = 0; for (const x of a) s += f(x); return s / Math.max(1, a.length); };

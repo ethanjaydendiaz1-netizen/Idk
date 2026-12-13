@@ -1,4 +1,4 @@
-# UCRN training pipeline (milestone 11)
+# UCRN training pipeline
 
 Status: **built and tested on CPU**, run on one 4-core Linux machine. No GPU was available and none was used. Results are in `docs/research/LOG.md`.
 
@@ -27,10 +27,11 @@ The engine being improved is **ucrn-mini** (`src/mini/`), a small, deterministic
 |---|---|---|---|
 | Self-play / match | `match` | `src/train/match.ts`, `games.ts`, `pool.ts` | `games.jsonl` (one validated game per line), report JSON |
 | Extraction | `extract` | `data.ts` `extractPositions` | `positions.jsonl` |
-| Labelling | `label` | `data.ts` `labelPositions` | `labelled.jsonl` |
+| Labelling | `label` | `stages.ts` `labelFile`, `data.ts` `labelPositions` | `labelled.jsonl` |
 | Dataset | `build` | `data.ts` `buildDataset` | `train/val/test.jsonl` + `manifest.json` |
-| Training | `train` | `trainer.ts` | checkpoint in the registry, metrics |
-| Gate | `gate` | `commands.ts` gate, `registry.ts` | decision recorded; champion changes only on H1 |
+| Training | `train` | `stages.ts` `trainModel`, `trainer.ts` | checkpoint in the registry, metrics |
+| Gate | `gate` | `stages.ts` `gateModel`, `registry.ts` | decision recorded; champion changes only on H1 |
+| Whole loop | `cycle` | `cycle.ts` `runCycles` | `DIR/cycle.json`, `DIR/registry/`, one folder per cycle |
 | Benchmark | `bench` | `bench.ts` | NPS, EBF, depth, memory |
 
 All are subcommands of `node dist/ucrn-train.mjs` (built by `npm run build`). `node dist/ucrn-train.mjs --help` lists the options.
@@ -65,7 +66,7 @@ A teacher engine searches every position twice: a deep search (the label) and a 
 - `target`: the teacher's expected score for White (WDL if reported, otherwise the logistic of centipawns, mate as 0 or 1).
 - `difficulty`: |expected score(deep) − expected score(shallow)| + 0.25 if the best move changed. This measures **how much more search changed the answer**, an uncertainty signal used for sampling. It is a property of the teacher at those budgets, not of chess.
 
-Labelling is resumable and can label a seeded subsample (`--max`).
+Labelling is resumable and can label a seeded subsample (`--max`). Positions the teacher could not score are counted and listed with the reason. The student engine always finishes depth 1 whatever its node limit, so a small shallow budget still gives a score; when its first iteration could stop early, a busy position at 40 nodes gave no score at all and was dropped (711 of 1,952 positions in the test cycle).
 
 ### Datasets and leakage
 
@@ -97,6 +98,29 @@ Labelling is resumable and can label a seeded subsample (`--max`).
   - Imported plies carry no engine scores.
 - `extract --allow-unscored` keeps positions that have no score, for example imported games. Label them with `label` before training.
 
+### One command for the whole loop (`cycle`)
+
+`node dist/ucrn-train.mjs cycle --dir DIR [--cycles N]` runs self-play, extraction, labelling, dataset, training and the gate, then starts again with whatever the gate decided is the champion. It needs nothing but the student engine.
+
+- **Resumable.** `DIR/cycle.json` records each step as it finishes. Run the same command again after an interruption and it carries on from the first step not done. A step whose output is already there is never redone.
+- **Comparable.** A folder keeps the settings it started with. A run with other settings in the same folder is refused; use a new folder to compare settings.
+- **Self-play** is the champion at `--self-play nodes:3000` against itself at twice that, because equal fixed nodes would repeat every game.
+- **Labels** come from the champion's own deeper search (`--teacher champion`, deep 20000 / shallow 2000 nodes), or from any engine spec you give.
+- **Datasets** use the labelled positions of the last `--window 3` cycles, so each model learns from more than one generation of games. `--hold-out` sets the share of opening groups kept back for validation and again for testing (0.1 each by default). Training refuses to run with fewer than 200 positions in either.
+- **Training** warm-starts from the champion when it is the same kind of model.
+- **The gate** is the same two-stage SPRT gate as `gate` (5000 nodes, then ×2).
+
+The defaults differ from the separate commands in three ways, each tested in `tests/train.test.ts`:
+
+| Setting | `cycle` default | Separate commands' default | Why |
+|---|---|---|---|
+| `--quiet-best` (build) | on | off | Drops positions where the teacher's best move captures or promotes. A static evaluation cannot see the tactic, so the label teaches it a wrong value for the quiet position. |
+| `--anchor` (train) | 0.002 | 0 | Each step pulls weights a little back toward the warm start (decoupled, like weight decay, but toward the champion instead of toward zero). The research log found that fitting the teacher more closely made play worse; this limits how far one cycle can drift. |
+| `--select` (train) | `result` | `blended` | Early stopping keeps the epoch with the lowest validation loss against game results, which tracked playing strength in the log, instead of the blended loss. |
+| `--lambda` (train) | 0.5 | 0.75 | More weight on game results, for the same reason. |
+
+Use `--no-quiet-best --anchor 0 --select blended --lambda 0.75` to get the separate commands' behaviour inside `cycle`. Whether the new defaults play better is measured in games, not assumed; see `docs/research/LOG.md` for the result.
+
 ## Threat model for training data
 
 Training is a new trust boundary: data and checkpoints may one day come from other computers.
@@ -114,7 +138,7 @@ Training is a new trust boundary: data and checkpoints may one day come from oth
 
 `node dist/ucrn-train.mjs fairplay --server URL [--engine mini|catalog:<id>] [--deep nodes:200000|depth:N] [--shallow nodes:2000|depth:N] [--games 50] [--dry-run]` with `UCRN_ADMIN_SECRET` set. It signs in, fetches finished rated games that have no report, analyses them ten at a time and uploads the reports; lines starting `case open` on stderr name accounts that now need review. The last line on stdout is `{analysedGames, engine}`. See OWNER_GUIDE.md, "Fair play", for what is measured and how it is scored.
 
-## Speed of the student engine's search (round 6)
+## Speed of the student engine's search
 
 Most moves no longer need a make-and-test legality check. Move generation finds pinned pieces once per position. It then tests only king moves, en passant, moves made while in check, and moves of pinned pieces. Every other move cannot expose the king. Quiescence generates captures directly instead of filtering a full move list. The search also passes its own check status down, so it is not computed twice.
 
