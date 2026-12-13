@@ -302,3 +302,24 @@ Caveats:
   The gain depends on the training seed. Train 2 or more seeds and keep the one that wins on fresh tracks.
 - Status: **tested-in-sim**. Not verified on the real game.
 - Full numbers: `runs/experiments/confirm_pop384ww/`.
+
+## TM2020 edition with the new recipe: did NOT beat the old default (simulator only) - `runs/editions/tm2020_v2/`
+Setup:
+- TM2020 settings: analog, 25 ms x hold 2, delay on 80% of scenarios.
+- Population 384, wall friction 0.10-0.90, contact_w 4, 150 generations, 2 seeds.
+- Seed 1 was picked on the 21-track test set (24.11 s vs 24.96 s mean lap; both seeds finished all 21).
+- It was confirmed on 64 fresh tracks (700021-700084) against `runs/editions/tm2020/policy.json`. That old default was
+  trained with population 96 for 250 generations.
+
+| candidate - old default | mean (s) | 95% CI | tracks only one of them fails (candidate / old) |
+|---|---|---|---|
+| TM2020 nominal | **+0.93** | [+0.52, +1.35] | 0 / 0 |
+| TM2020 latency DR | **+0.90** | [+0.29, +1.47] | 0 / 1 |
+| harsh walls | +0.35 | [-1.23, +1.91] | 1 / 8 |
+
+Verdict:
+- Slower in the two main TM2020 conditions. The pre-registered rule keeps the old default.
+- The candidate finishes far more harsh-wall tracks (it fails 1 that the old one finishes; the old one fails 8 that it
+  finishes), but that does not outweigh being about 0.9 s slower.
+- A likely cause, untested: the old default had 250 generations against 150. The recipe that won for TMNF does not
+  carry over unchanged.
