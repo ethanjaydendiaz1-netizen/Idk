@@ -114,7 +114,7 @@ describe('review settings', () => {
     const s = clampSettings({ engine: 'bld_x', threads: 64, hashMb: 4096, limit: { type: 'nodes', value: 1e9 }, lines: 9 }, REVIEW_CAPS.standard, threaded);
     expect(s).toEqual({ engine: 'bld_x', threads: 2, hashMb: 64, limit: { type: 'nodes', value: 1_000_000 }, lines: 2 });
     const d = clampSettings({ threads: 64, hashMb: 4096, limit: { type: 'depth', value: 99 }, lines: 9 }, REVIEW_CAPS.deep, threaded);
-    expect(d).toMatchObject({ threads: 8, hashMb: 1024, limit: { type: 'depth', value: 40 }, lines: 5 });
+    expect(d).toMatchObject({ threads: 8, hashMb: 512, limit: { type: 'depth', value: 40 }, lines: 5 });
   });
   it('a single-thread build or the student engine gets one thread; the student engine one line', () => {
     expect(clampSettings({ threads: 4 }, REVIEW_CAPS.deep, { threaded: false, cores: 8, student: false }).threads).toBe(1);

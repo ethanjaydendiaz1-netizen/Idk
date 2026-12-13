@@ -328,5 +328,5 @@ Also: one shared exit hook for engine processes. A league keeps several engines 
 ## 2026-12-13: review engine settings, multi-threaded Stockfish
 
 - A second shipped package, `stockfish-19-lite`, is the threaded build from the same npm package (stockfish 19.0.1), with its hashes pinned. It runs only on a cross-origin isolated page; the site already sends COOP and COEP.
-- Game review now has settings for the engine, threads, hash, search limit (nodes, depth or time) and lines. The settings are limited by the build (threads only on the threaded build), the device (cores) and the caps; Deep review raises the caps.
+- Game review now has settings (Deep review caps: 8 threads, 512 MB hash) for the engine, threads, hash, search limit (nodes, depth or time) and lines. The settings are limited by the build (threads only on the threaded build), the device (cores) and the caps; Deep review raises the caps.
 - Browser check (`tests/e2e-review.mjs`, headless Chromium, 4 cores): both builds passed the self-test and were approved. A 13-move game was reviewed with 2 threads, 48 MB hash, depth 12 and 2 lines in about 3.7 s. Nxe5 was classed brilliant and Bxd1 a blunder. No speed comparison between 1 and 2 threads was measured.

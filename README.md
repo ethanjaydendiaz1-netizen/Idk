@@ -272,7 +272,7 @@ The thresholds are this site's own rules, not chess.com's. With no approved Stoc
 - **Search limit:** nodes, depth or time per position.
 - **Lines:** two or more are needed to find "great" moves.
 
-Without Deep review the limits are 2 threads, 64 MB, 1 million nodes, depth 20, 2 s and 2 lines. Deep review raises them to 32 threads, 1 GB, 20 million nodes, depth 40, 20 s and 5 lines. These limits are applied in your browser only; review never touches the server.
+Without Deep review the limits are 2 threads, 64 MB, 1 million nodes, depth 20, 2 s and 2 lines. Deep review raises them to 8 threads, 512 MB, 20 million nodes, depth 40, 20 s and 5 lines. These limits are applied in your browser only; review never touches the server.
 
 There is no strength or Elo slider. A weakened engine would judge your moves badly, so review always searches at full strength, and the search limit decides how deep it looks. The evaluation bar and the coach use the same engine, threads and hash, with a short fixed search.
 

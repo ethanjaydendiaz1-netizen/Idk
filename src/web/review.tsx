@@ -133,7 +133,7 @@ function ReviewSettingsForm({ settings, onChange, deep, disabled }: { settings: 
           <small className="muted">{facts.student ? 'The student engine gives one line.' : 'Two or more are needed to find “great” moves.'}</small></label>
       </div>
       <p className="muted small">Review always searches at full strength: a weakened engine would misjudge the moves it is judging, so strength here means how long it searches. More nodes, depth or time give a better review and take longer.
-        {deep ? ' Deep review is yours: the higher limits are open.' : ' Deep review, a perk in the Rewards shop, raises the limits (up to 32 threads, 1 GB hash, 20 million nodes, depth 40, 20 s, 5 lines).'}
+        {deep ? ' Deep review is yours: the higher limits are open.' : ' Deep review, a perk in the Rewards shop, raises the limits (up to 8 threads, 512 MB hash, 20 million nodes, depth 40, 20 s, 5 lines).'}
         {' '}<button type="button" className="link" disabled={disabled} onClick={() => onChange({ ...REVIEW_DEFAULTS })}>Reset to defaults</button></p>
     </details>
   );

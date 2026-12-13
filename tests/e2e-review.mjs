@@ -3,7 +3,7 @@
 import { chromium } from 'playwright';
 import assert from 'node:assert/strict';
 import { mkdirSync } from 'node:fs';
-import { migrate, newState, remove, start, SECRET } from './server.mjs';
+import { migrate, newState, remove, sql, start, SECRET } from './server.mjs';
 
 mkdirSync('tests/shots', { recursive: true });
 const dir = newState();
@@ -63,6 +63,26 @@ try {
   assert.deepEqual(JSON.parse(await page.evaluate(() => localStorage.getItem('ucrn-review-settings'))).limit, { type: 'depth', value: 12 });
   await page.screenshot({ path: 'tests/shots/61-review-stockfish.png', fullPage: true });
   step('a review runs on multi-threaded Stockfish with the chosen settings, which are kept for next time');
+
+  // Deep review: the higher caps, here 512 MB of hash and every core this machine reports (up to 8).
+  const key = 'ucrn_rk_' + 'D'.repeat(43);
+  await page.evaluate(async k => { localStorage.setItem('ucrn-reward-key', JSON.stringify(k)); await fetch('/api/rewards/me', { method: 'POST', body: '{}', headers: { authorization: `Bearer ${k}`, 'content-type': 'application/json' } }); }, key);
+  const acct = sql(dir, 'SELECT id FROM reward_accounts')[0].results[0].id;
+  sql(dir, `INSERT INTO reward_items(account_id,item_id,at) VALUES('${acct}','feature-deep-review',1)`);
+  await page.evaluate(() => sessionStorage.clear());
+  await page.evaluate(g => sessionStorage.setItem('ucrn-review-local', JSON.stringify(g)), game);
+  await page.reload();
+  await page.getByText('Deep review is yours').waitFor();
+  const cores = Math.min(8, await page.evaluate(() => navigator.hardwareConcurrency));
+  await inputs.nth(0).fill('64');
+  assert.equal(await inputs.nth(0).inputValue(), String(cores), 'threads stop at 8 or at this device\'s cores');
+  await inputs.nth(1).fill('4096');
+  assert.equal(await inputs.nth(1).inputValue(), '512', 'hash stops at 512 MB');
+  await inputs.nth(2).fill('10');
+  await page.getByRole('button', { name: 'Start review' }).click();
+  assert.match(await page.locator('.muted', { hasText: 'positions ·' }).first().textContent(), new RegExp(`${cores} threads, 512 MB hash`));
+  await page.locator('.review-counts').waitFor({ timeout: 180_000 });
+  step(`with Deep review, the multi-threaded build reviews with ${cores} threads and 512 MB of hash`);
 
   assert.deepEqual(problems, []);
   console.log('Review browser test: passed');

@@ -22,7 +22,7 @@ export interface ReviewCaps { threads: number; hashMb: number; nodes: number; de
 /** Without Deep review, and with it. */
 export const REVIEW_CAPS: Record<'standard' | 'deep', ReviewCaps> = {
   standard: { threads: 2, hashMb: 64, nodes: 1_000_000, depth: 20, movetime: 2_000, lines: 2 },
-  deep: { threads: 32, hashMb: 1024, nodes: 20_000_000, depth: 40, movetime: 20_000, lines: 5 },
+  deep: { threads: 8, hashMb: 512, nodes: 20_000_000, depth: 40, movetime: 20_000, lines: 5 },
 };
 
 export interface EngineFacts {
