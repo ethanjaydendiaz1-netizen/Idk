@@ -104,7 +104,7 @@ function ReviewSettingsForm({ settings, onChange, deep, disabled }: { settings: 
   const shown = clampSettings(settings, caps, facts);
   // Stored as typed; each engine applies its own limits when it starts (switching engines keeps your choices).
   const set = (p: Partial<ReviewSettings>) => onChange({ ...settings, ...p });
-  const maxThreads = facts.student || !facts.threaded ? 1 : Math.max(1, Math.min(caps.threads, facts.cores));
+  const maxThreads = facts.student || !facts.threaded ? 1 : caps.threads;
   const limitMax = caps[shown.limit.type];
   return (
     <details className="review-settings" open>
@@ -117,9 +117,9 @@ function ReviewSettingsForm({ settings, onChange, deep, disabled }: { settings: 
           </select></label>
         <label className="field"><span>Threads</span>
           <select value={shown.threads} disabled={disabled || maxThreads === 1} onChange={e => set({ threads: Number(e.target.value) })}>
-            {THREAD_CHOICES.map(t => <option key={t} value={t} disabled={t > maxThreads}>{t} thread{t === 1 ? '' : 's'}{t > maxThreads && t <= Math.min(REVIEW_CAPS.deep.threads, facts.cores) && !deep ? ' (Deep review)' : ''}</option>)}
+            {THREAD_CHOICES.map(t => <option key={t} value={t} disabled={t > maxThreads}>{t} thread{t === 1 ? '' : 's'}{t > maxThreads && facts.threaded && !facts.student ? ' (Deep review)' : ''}</option>)}
           </select>
-          <small className="muted">{facts.student ? 'The student engine uses one thread.' : !facts.threaded ? 'This build is single-threaded.' : `Up to ${maxThreads} here (this device reports ${facts.cores} cores${deep ? '' : '; Deep review allows up to 8'}).`}</small></label>
+          <small className="muted">{facts.student ? 'The student engine uses one thread.' : !facts.threaded ? 'This build is single-threaded.' : `${deep ? 'Up to 8.' : 'Up to 2; Deep review allows up to 8.'} This device reports ${facts.cores} cores${shown.threads > facts.cores ? ': more threads than that will not search faster' : ''}.`}</small></label>
         <label className="field"><span>Hash</span>
           <select value={shown.hashMb} disabled={disabled || facts.student} onChange={e => set({ hashMb: Number(e.target.value) })}>
             {HASH_CHOICES.map(h => <option key={h} value={h} disabled={h > caps.hashMb}>{h} MB{h > caps.hashMb ? ' (Deep review)' : ''}</option>)}

@@ -44,8 +44,7 @@ try {
   await selects.nth(0).selectOption({ label: 'Stockfish 19 (Lite, single thread)' });
   assert.equal(await selects.nth(1).isDisabled(), true, 'a single-thread build cannot be given threads');
   await selects.nth(0).selectOption({ label: 'Stockfish 19 (Lite, multi-threaded)' });
-  const hw = await page.evaluate(() => navigator.hardwareConcurrency);
-  assert.deepEqual(await selects.nth(1).locator('option').allTextContents(), ['1 thread', '2 threads', '3 threads', '4 threads', '5 threads', '6 threads', '7 threads', '8 threads'].map((t, i) => i < 2 ? t : `${t}${i < Math.min(8, hw) ? ' (Deep review)' : ''}`));
+  assert.deepEqual(await selects.nth(1).locator('option').allTextContents(), ['1 thread', '2 threads', '3 threads', '4 threads', '5 threads', '6 threads', '7 threads', '8 threads'].map((t, i) => i < 2 ? t : `${t} (Deep review)`));
   assert.deepEqual(await selects.nth(2).locator('option').allTextContents(), ['16 MB', '32 MB', '64 MB', '128 MB (Deep review)', '256 MB (Deep review)', '512 MB (Deep review)']);
   await selects.nth(1).selectOption('2');
   await selects.nth(2).selectOption('64');
@@ -76,17 +75,16 @@ try {
   await page.evaluate(g => sessionStorage.setItem('ucrn-review-local', JSON.stringify(g)), game);
   await page.reload();
   await page.getByText('Deep review is yours').waitFor();
-  const cores = Math.min(8, await page.evaluate(() => navigator.hardwareConcurrency));
   const enabled = async n => (await selects.nth(n).locator('option:not([disabled])').allTextContents());
-  assert.equal((await enabled(1)).length, cores, 'threads up to 8, and no more than this device\'s cores');
+  assert.equal((await enabled(1)).length, 8, 'with Deep review, every thread count up to 8 can be picked, whatever the device');
   assert.deepEqual(await enabled(2), ['16 MB', '32 MB', '64 MB', '128 MB', '256 MB', '512 MB']);
-  await selects.nth(1).selectOption(String(cores));
+  await selects.nth(1).selectOption('8');
   await selects.nth(2).selectOption('512');
   await inputs.nth(0).fill('10');
   await page.getByRole('button', { name: 'Start review' }).click();
-  assert.match(await page.locator('.muted', { hasText: 'positions ·' }).first().textContent(), new RegExp(`${cores} threads, 512 MB hash`));
+  assert.match(await page.locator('.muted', { hasText: 'positions ·' }).first().textContent(), /8 threads, 512 MB hash/);
   await page.locator('.review-counts').waitFor({ timeout: 180_000 });
-  step(`with Deep review, the multi-threaded build reviews with ${cores} threads and 512 MB of hash`);
+  step('with Deep review, the multi-threaded build reviews with 8 threads and 512 MB of hash');
 
   assert.deepEqual(problems, []);
   console.log('Review browser test: passed');

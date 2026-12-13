@@ -267,7 +267,7 @@ The thresholds are this site's own rules, not chess.com's. With no approved Stoc
 **Review engine settings.** The review page has an **Engine settings** panel, saved in your browser:
 
 - **Engine:** Automatic, any approved Stockfish build, or the student engine.
-- **Threads:** pick 1 to 8 (multi-threaded build only; options above your device's cores are greyed out).
+- **Threads:** pick 1 to 8 (multi-threaded build only). More threads than your device has cores is allowed, but it won't search faster.
 - **Hash:** pick 16, 32, 64, 128, 256 or 512 MB.
 - **Search limit:** nodes, depth or time per position.
 - **Lines:** two or more are needed to find "great" moves.

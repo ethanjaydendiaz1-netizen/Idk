@@ -118,6 +118,7 @@ describe('review settings', () => {
   });
   it('a single-thread build or the student engine gets one thread; the student engine one line', () => {
     expect(clampSettings({ threads: 4 }, REVIEW_CAPS.deep, { threaded: false, cores: 8, student: false }).threads).toBe(1);
+    expect(clampSettings({ threads: 8 }, REVIEW_CAPS.deep, { threaded: true, cores: 4, student: false }).threads).toBe(8);
     expect(clampSettings({ threads: 4, lines: 3, hashMb: 512 }, REVIEW_CAPS.deep, { threaded: true, cores: 8, student: true })).toMatchObject({ threads: 1, lines: 1, hashMb: REVIEW_DEFAULTS.hashMb });
   });
   it('hash snaps to a step: 16, 32, 64, 128, 256 or 512 MB', () => {

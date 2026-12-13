@@ -50,7 +50,8 @@ export function clampSettings(s: Partial<ReviewSettings> | null | undefined, cap
   const max = type === 'nodes' ? caps.nodes : type === 'depth' ? caps.depth : caps.movetime;
   const min = type === 'nodes' ? 1_000 : type === 'depth' ? 1 : 50;
   const fallback = type === d.limit.type ? d.limit.value : type === 'depth' ? 14 : 500;
-  const maxThreads = e.student || !e.threaded ? 1 : Math.max(1, Math.min(caps.threads, e.cores));
+  // Not limited by this device's cores: more threads than cores is allowed, it just rarely helps.
+  const maxThreads = e.student || !e.threaded ? 1 : caps.threads;
   return {
     engine: typeof s?.engine === 'string' && s.engine.length <= 64 ? s.engine : d.engine,
     threads: int(s?.threads, 1, maxThreads, d.threads),
