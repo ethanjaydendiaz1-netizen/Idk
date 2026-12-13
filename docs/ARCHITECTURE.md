@@ -453,3 +453,18 @@ Point-blank deaths came from fire around other tanks: shells are thickest next t
 - **Flexer trick shots:** about half of Flexer's kills are already 2+ bounce bank shots. An extra aim bonus did not
   add more, so none was added. Flexer kills now get highlights: "no-look trick shot" (banked kill while facing away),
   "trick shot ×N" (3+ bounces) and "trick shot mid-dodge" (bank with 2+ shells nearby), plus the storm kill.
+
+### Round 34: Sniper caught mode
+
+- **Sniper caught mode** (`caughtMode`, `caughtClose`): when a shell nearly hits the Sniper, or an enemy gets within
+  130 px with line of sight, the Sniper targets that enemy for 3 s. For those 3 s it closes in (standoff 100), stops
+  retreating and fires on looser shots. Then it goes back to the long game. Pooled over 2 seeds plus frenzy (36
+  matches with the Sniper in seat 0): 27 kills / 28 deaths vs 23 / 23 without, and 15+ "caught and countered"
+  highlights. More kills, about even kills per death.
+- Sniper "long shot" highlight now starts at 220 px. Kills at 260+ px almost never happen, because a shell takes
+  1.5 s to get there and insane bots dodge it. Median Sniper kill distance is 130–190 px vs about 110 for the
+  others.
+- Measured and rejected (noise-level or worse): flat doomBoost 10 (plain 16/28 vs 27/21), wEscape 1500 for all
+  (deaths 77 vs 79 over 4 runs, fewer kills), wHeat 30 for all, Ambusher first-strike threshold (fewer kills),
+  Vulture close-range revenge trigger (even), Sniper without pressure shots, Sniper standoff 300, trapAim 6,
+  lower Sniper exposure weight.

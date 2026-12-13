@@ -452,7 +452,7 @@ export class Match {
     const firedStill = rec && Math.abs(rec.t - fireT) < 0.1 && rec.still;
     const m = w.maze, deadEnd = MazeInfo.of(m).degree[m.cellOf(e.x, e.y)] === 1;
     switch (st) {
-      case 'sniper': return dist >= 260 ? [`long shot (${Math.round(dist)} px)`, 6] : bn >= 2 && dist >= 170 ? ['bank shot', 5] : null;
+      case 'sniper': return b && b.caughtBy === v && w.time - b.caughtT < 4 && dist < 180 ? ['caught and countered', 6] : dist >= 220 ? [`long shot (${Math.round(dist)} px)`, 6] : bn >= 2 && dist >= 170 ? ['bank shot', 5] : null;
       case 'vulture': return b && b.caughtBy === v && w.time - b.caughtT < 4 ? ['strikes back', 6] : null;
       case 'trapper': return e.kind === 'mine' || e.kind === 'frag' || e.kind === 'shard' ? ['trap sprung', 6] : deadEnd ? ['cornered', 5] : null;
       case 'ambusher': return firedStill && dist >= 90 ? ['ambush', 5] : null;

@@ -49,6 +49,9 @@ export const STYLES = {
     standoff: 260, minStandoff: 200, tooCloseCost: 2, attackBias: 0.3, retreatBias: 0.2,
     wExposureAttack: 30, fireThr: [0.5, 0.6, 0.72], minAimScore: 0.25, aimMaxT: 4.5, hypTicks: 240, wAim: 90, pressureDelay: 14,
     aimEvery: 1, keepAim: true, anticipate: 30, trapAim: 3, trapFire: true,
+    // Caught at close range: drop the long game, close in and fire on looser shots for a few seconds.
+    revenge: 3, revengeThr: 0.7, caughtClose: 130,
+    caughtMode: { standoff: 100, minStandoff: 50, tooCloseCost: 0.3, attackBias: 1.5, retreatBias: -1, fireThr: [0.2, 0.28, 0.4], minAimScore: 0.08, trapFire: false, pressureDelay: 2 },
   },
   trapper: {
     trapBias: 1.2, trapMaxPocket: 7, attackBias: 0.2, standoff: 120, minStandoff: 80,
@@ -185,13 +188,24 @@ export class Agent {
     const cfg = world.cfg, P = this.P, dt = cfg.dt;
     if (me.rcId >= 0) return this.steerRc(world, me);
 
-    if (P.revenge && this.allTracks) {
+    if ((P.revenge || P.caughtMode) && this.allTracks) {
       // Caught: an enemy shell is about to pass close by. Remember who fired it.
       const R = cfg.tankRadius + 26;
       for (const t of this.allTracks) {
         if (t.owner < 0 || t.owner === this.id || !world.tanks[t.owner] || !world.tanks[t.owner].alive) continue;
         for (let k = Math.max(1, t.lethalFrom); k <= Math.min(t.end, 24); k += 3) if ((t.xs[k] - me.x) ** 2 + (t.ys[k] - me.y) ** 2 < R * R) { this.caughtBy = t.owner; this.caughtT = world.time; break; }
       }
+    }
+    if (P.caughtClose) for (const t of world.tanks) {
+      if (!t.alive || t.id === this.id || world.teams && world.teams[t.id] === world.teams[this.id]) continue;
+      if ((t.x - me.x) ** 2 + (t.y - me.y) ** 2 < P.caughtClose ** 2 && segmentClear(me.x, me.y, t.x, t.y, world.walls, 2)) { this.caughtBy = t.id; this.caughtT = world.time; break; }
+    }
+    if (P.caughtMode) {
+      // Caught: switch to this personality's close-range answer until the revenge window ends.
+      const c = this.caughtBy !== undefined && world.time - this.caughtT < (P.revenge || 3) ? world.tanks[this.caughtBy] : null;
+      const on = !!(c && c.alive);
+      if (on && !this.caughtSave) { this.caughtSave = {}; for (const k in P.caughtMode) { this.caughtSave[k] = P[k]; P[k] = P.caughtMode[k]; } }
+      else if (!on && this.caughtSave) { Object.assign(P, this.caughtSave); this.caughtSave = null; }
     }
     const opp = this.pickOpponent(world, me);
     if (opp) this.lastSeen = { x: opp.x, y: opp.y, t: world.time };
