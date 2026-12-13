@@ -10,7 +10,7 @@ import { api } from './lib.tsx';
 import { PlayBoard } from './play/board.tsx';
 import { useOwned } from './play.tsx';
 import { cores, resolveEngine, reviewEngines, savedSettings, saveSettings, startReviewEngine, type ReviewChoice, type ReviewEngine } from './review-engine.ts';
-import { clampSettings, REVIEW_CAPS, REVIEW_DEFAULTS, settingsKey, type ReviewLimitType, type ReviewSettings } from '../shared/review-settings.ts';
+import { clampSettings, HASH_CHOICES, REVIEW_CAPS, THREAD_CHOICES, REVIEW_DEFAULTS, settingsKey, type ReviewLimitType, type ReviewSettings } from '../shared/review-settings.ts';
 
 export interface GameForReview { id: string; startFen: string; moves: string[]; white: string; black: string; result: string | null; you: 'white' | 'black' | null }
 const LOCAL = 'ucrn-review-local';
@@ -116,11 +116,15 @@ function ReviewSettingsForm({ settings, onChange, deep, disabled }: { settings: 
             {choices?.map(c => <option key={c.id} value={c.id} disabled={!c.usable}>{c.name}{c.usable ? '' : ` (${c.why})`}</option>)}
           </select></label>
         <label className="field"><span>Threads</span>
-          <input type="number" min={1} max={maxThreads} value={shown.threads} disabled={disabled || maxThreads === 1} onChange={e => set({ threads: Number(e.target.value) })} />
-          <small className="muted">{facts.student ? 'The student engine uses one thread.' : !facts.threaded ? 'This build is single-threaded.' : `Up to ${maxThreads} (this device reports ${facts.cores} cores).`}</small></label>
-        <label className="field"><span>Hash (MB)</span>
-          <input type="number" min={1} max={caps.hashMb} value={shown.hashMb} disabled={disabled || facts.student} onChange={e => set({ hashMb: Number(e.target.value) })} />
-          <small className="muted">{facts.student ? 'Not used by the student engine.' : `Up to ${caps.hashMb} MB.`}</small></label>
+          <select value={shown.threads} disabled={disabled || maxThreads === 1} onChange={e => set({ threads: Number(e.target.value) })}>
+            {THREAD_CHOICES.map(t => <option key={t} value={t} disabled={t > maxThreads}>{t} thread{t === 1 ? '' : 's'}{t > maxThreads && t <= Math.min(REVIEW_CAPS.deep.threads, facts.cores) && !deep ? ' (Deep review)' : ''}</option>)}
+          </select>
+          <small className="muted">{facts.student ? 'The student engine uses one thread.' : !facts.threaded ? 'This build is single-threaded.' : `Up to ${maxThreads} here (this device reports ${facts.cores} cores${deep ? '' : '; Deep review allows up to 8'}).`}</small></label>
+        <label className="field"><span>Hash</span>
+          <select value={shown.hashMb} disabled={disabled || facts.student} onChange={e => set({ hashMb: Number(e.target.value) })}>
+            {HASH_CHOICES.map(h => <option key={h} value={h} disabled={h > caps.hashMb}>{h} MB{h > caps.hashMb ? ' (Deep review)' : ''}</option>)}
+          </select>
+          <small className="muted">{facts.student ? 'Not used by the student engine.' : `Up to ${caps.hashMb} MB${deep ? '' : '; Deep review allows up to 512 MB'}.`}</small></label>
         <label className="field"><span>Search limit</span>
           <select value={shown.limit.type} disabled={disabled} onChange={e => set({ limit: { type: e.target.value as ReviewLimitType, value: NaN } })}>
             <option value="nodes">Nodes</option><option value="depth">Depth</option><option value="movetime">Time</option>

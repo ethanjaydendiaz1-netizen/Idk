@@ -18,6 +18,10 @@ export interface ReviewSettings {
 
 export const REVIEW_DEFAULTS: ReviewSettings = { engine: 'auto', threads: 1, hashMb: 32, limit: { type: 'nodes', value: 150_000 }, lines: 2 };
 
+/** What the settings offer: 1 to 8 threads, and hash in steps from 16 MB to 512 MB. */
+export const THREAD_CHOICES = [1, 2, 3, 4, 5, 6, 7, 8] as const;
+export const HASH_CHOICES = [16, 32, 64, 128, 256, 512] as const;
+
 export interface ReviewCaps { threads: number; hashMb: number; nodes: number; depth: number; movetime: number; lines: number }
 /** Without Deep review, and with it. */
 export const REVIEW_CAPS: Record<'standard' | 'deep', ReviewCaps> = {
@@ -50,7 +54,8 @@ export function clampSettings(s: Partial<ReviewSettings> | null | undefined, cap
   return {
     engine: typeof s?.engine === 'string' && s.engine.length <= 64 ? s.engine : d.engine,
     threads: int(s?.threads, 1, maxThreads, d.threads),
-    hashMb: e.student ? d.hashMb : int(s?.hashMb, 1, caps.hashMb, d.hashMb),
+    // The largest step at or below what was asked, within the cap.
+    hashMb: e.student ? d.hashMb : HASH_CHOICES.reduce((best, h) => (h <= Math.min(caps.hashMb, int(s?.hashMb, 16, 1 << 20, d.hashMb)) ? h : best), 16 as number),
     limit: { type, value: int(s?.limit?.value, min, max, fallback) },
     lines: e.student ? 1 : int(s?.lines, 1, caps.lines, d.lines),
   };

@@ -120,6 +120,10 @@ describe('review settings', () => {
     expect(clampSettings({ threads: 4 }, REVIEW_CAPS.deep, { threaded: false, cores: 8, student: false }).threads).toBe(1);
     expect(clampSettings({ threads: 4, lines: 3, hashMb: 512 }, REVIEW_CAPS.deep, { threaded: true, cores: 8, student: true })).toMatchObject({ threads: 1, lines: 1, hashMb: REVIEW_DEFAULTS.hashMb });
   });
+  it('hash snaps to a step: 16, 32, 64, 128, 256 or 512 MB', () => {
+    const h = (v: number, caps = REVIEW_CAPS.deep) => clampSettings({ hashMb: v }, caps, threaded).hashMb;
+    expect([h(1), h(16), h(48), h(100), h(256), h(300), h(512), h(4096), h(4096, REVIEW_CAPS.standard)]).toEqual([16, 16, 32, 64, 256, 256, 512, 512, 64]);
+  });
   it('repairs bad or missing values', () => {
     expect(clampSettings(null, REVIEW_CAPS.standard, threaded)).toEqual(REVIEW_DEFAULTS);
     const s = clampSettings({ limit: { type: 'movetime', value: NaN }, threads: -3, engine: 7 as any }, REVIEW_CAPS.standard, threaded);
