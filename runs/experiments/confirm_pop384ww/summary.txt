@@ -1,0 +1,9 @@
+pop384ww_s1 - C nominal    n=61 -0.87 [-1.65,-0.37] faster 43/61 DNF only 0/3 finish 0.994 vs 0.959
+pop384ww_s1 - C harsh_wall n=58 -1.93 [-3.24,-0.65] faster 39/58 DNF only 0/5 finish 0.973 vs 0.896
+pop384ww_s1 - C latency    n=60 -0.50 [-0.76,-0.25] faster 43/60 DNF only 0/4 finish 1.000 vs 0.941
+pop384ww_s0 - C nominal    n=58 +0.02 [-0.97,+0.92] faster 29/58 DNF only 3/3 finish 0.959 vs 0.959
+pop384ww_s0 - C harsh_wall n=47 +1.55 [+0.14,+2.97] faster 20/47 DNF only 11/3 finish 0.777 vs 0.896
+pop384ww_s0 - C latency    n=58 +0.41 [-0.18,+1.09] faster 29/58 DNF only 2/4 finish 0.959 vs 0.941
+pop384ww_s1 - tmnf_edition nominal    n=62 -0.06 [-0.43,+0.27] faster 25/62 DNF only 0/2 finish 0.967
+pop384ww_s1 - tmnf_edition harsh_wall n=60 -2.65 [-4.14,-1.23] faster 38/60 DNF only 0/3 finish 0.928
+pop384ww_s1 - tmnf_edition latency    n=62 +0.08 [-0.18,+0.35] faster 27/62 DNF only 0/2 finish 0.971

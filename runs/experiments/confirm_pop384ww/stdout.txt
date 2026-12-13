@@ -2,3 +2,8 @@ done C nominal
 done C harsh_wall
 done C latency
 done pop384ww_s1 nominal
+done pop384ww_s1 harsh_wall
+done pop384ww_s1 latency
+done pop384ww_s0 nominal
+done pop384ww_s0 harsh_wall
+done pop384ww_s0 latency

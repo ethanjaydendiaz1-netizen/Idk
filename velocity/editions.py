@@ -52,7 +52,7 @@ class Edition:
 EDITIONS = {
     "tmnf": Edition("tmnf", "Project Velocity - TrackMania Nations Forever edition", "tmnf", 8478, "digital", 0.02, 0.02, 1, 0.5, 20,
                     deterministic=True, notes="TMInterface pauses the game each step: exact times, rewind, open-loop optimisation possible.",
-                    policy="runs/editions/tmnf/policy.json"),
+                    policy="runs/editions/tmnf/policy_v2.json"),   # v2: pop 384 + wide walls, sim-confirmed; v1 kept as policy.json
     "tm2020": Edition("tm2020", "Project Velocity - Trackmania 2020 edition", "tm2020", 9000, "analog", 0.05, 0.025, 2, 0.8, 50,
                       deterministic=False, notes="Real time through Openplanet + vgamepad: wall-clock lap estimates, latency, no rewind.",
                       policy="runs/editions/tm2020/policy.json"),

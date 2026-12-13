@@ -279,3 +279,26 @@ What this shows:
 - **Population 384 + wide walls** is the strongest combination on harsh walls: 2.6 s faster than population 384 alone.
   - It costs a little under added latency: +0.46 s [+0.08, +0.94] vs population 384.
   - Against wide walls at population 96, no condition is significantly different.
+
+## New TMNF edition default policy: `runs/editions/tmnf/policy_v2.json` (simulator only)
+How it was chosen:
+- The candidate is pop384 + wide walls, seed 1. It was picked among 2 seeds on the 21-track test set, which biases that
+  result.
+- So it was re-tested on **64 fresh tracks** (seeds 700021-700084) that it had never seen, 8 scenarios each.
+- The candidate was named before this run.
+
+| candidate minus ... | nominal (s) | harsh walls (s) | latency (s) | tracks the other finishes and the candidate does not |
+|---|---|---|---|---|
+| recipe C | **-0.87 [-1.65, -0.37]** | **-1.93 [-3.24, -0.65]** | **-0.50 [-0.76, -0.25]** | 0 |
+| previous TMNF default (`policy.json`) | -0.06 [-0.43, +0.27] | **-2.65 [-4.14, -1.23]** | +0.08 [-0.18, +0.35] | 0 |
+
+Verdict:
+- Equal to the previous default in normal conditions and with latency.
+- 2.65 s faster with harsh walls, and it finishes more tracks.
+- It is now the TMNF edition's default (`velocity/editions.py`). The old file is kept unchanged.
+
+Caveats:
+- **The same recipe with seed 0 was NOT better than C** (harsh walls +1.55 s [+0.14, +2.97], finishing 78% vs 90%).
+  The gain depends on the training seed. Train 2 or more seeds and keep the one that wins on fresh tracks.
+- Status: **tested-in-sim**. Not verified on the real game.
+- Full numbers: `runs/experiments/confirm_pop384ww/`.
