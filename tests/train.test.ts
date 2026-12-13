@@ -379,6 +379,21 @@ describe('engines and matches (real student engine from dist/)', async () => {
     await expect(f.start('shell:/bin/sh')).rejects.toThrow(/Unknown engine spec/);
     f.dispose();
   });
+  it('labels with the shipped Stockfish lite build after checking its pinned files, and refuses unknown or browser-only packages', async () => {
+    const { labelPositions } = await import('../src/train/data.ts');
+    const f = new EngineFactory();
+    await expect(f.start('shipped:nothing')).rejects.toThrow(/No shipped engine/);
+    await expect(f.start('shipped:stockfish-19-lite')).rejects.toThrow(/browser only/);
+    const fens = ['r1bqkbnr/pppp1ppp/2n5/4p3/4P3/5N2/PPPP1PPP/RNBQKB1R w KQkq - 2 3', '6k1/5ppp/8/8/8/8/5PPP/3R2K1 w - - 0 1'];
+    const positions = fens.map((fen, i) => ({ fen, key: `k${i}`, group: 'g', groups: ['g'], game: 'g:0', ply: 10, phase: 20, played: 'a2a3', gameCp: 0, result: 0.5, occurrences: 1 }));
+    const r = await labelPositions(positions as never, 'shipped:stockfish-19-lite-single', { type: 'nodes', value: 20000 }, { type: 'nodes', value: 2000 }, { slots: 2, factory: f });
+    expect(r.failures).toEqual([]);
+    expect(r.teacher?.idName).toMatch(/Stockfish/);
+    expect(r.teacher?.sha256).toBe('ee4f115bdb2d32cadf96cada104a05b5ec257d7ad6f57582190b49bc71f096de');
+    expect(r.labelled[1]!.deep.mate).toBe(1); // Rd8 mates
+    expect(r.labelled[1]!.deep.best).toBe('d1d8');
+    f.dispose();
+  }, 120_000);
   it('plays a paired match that validates, records engine identities, and resumes without replaying games', async () => {
     const out = join(tmp(), 'g.jsonl');
     const cfg = { run: 't', a: 'mini', b: 'mini', limitA: { type: 'nodes' as const, value: 300 }, limitB: { type: 'nodes' as const, value: 600 }, pairs: 2, seed: 3, randomPlies: 2, slots: 2, out };

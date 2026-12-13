@@ -1,5 +1,7 @@
-// Engines a training or research run may use, and how they are started. Two kinds only:
+// Engines a training or research run may use, and how they are started. Three kinds only:
 //   catalog:<id>      a release binary pinned in engines/catalog.json, used only if its SHA-256 and size match the pin exactly.
+//   shipped:<id>      an engine package this release ships for the command-line worker (src/shared/release.ts), run by Node
+//                     from public/engines after every file is checked against its pinned hash.
 //   mini[:<model>]    UCRN's own student engine (dist/ucrn-mini.mjs), with an optional evaluation model file whose hash is checked.
 // Nothing is ever downloaded or run from a path the catalogue does not vouch for; see docs/TRAINING.md.
 import { spawn } from 'node:child_process';
@@ -9,6 +11,8 @@ import { createInterface } from 'node:readline';
 import { fileURLToPath } from 'node:url';
 import { UciEngine, type Transport } from '../engine/uci-engine.ts';
 import { matches, readBinary, startNative, type LocalBinary } from '../cli/native-engine.ts';
+import { loadNodeEngine } from '../cli/node-engine.ts';
+import { RELEASE_PACKAGES } from '../shared/release.ts';
 import { sha256Hex } from './rng.ts';
 
 export interface CatalogEntry { id: string; engine: string; version: string; label: string; category: string; license: string; savedAs: string; expectedIdName?: string; binary: { sha256: string; sizeBytes: number } }
@@ -53,6 +57,17 @@ export class EngineFactory {
       this.identities.set(spec, { spec, idName: engine.idName, sha256: bin.sha256, options: options.filter(([n]) => engine.options.some(o => o.name === n)) });
       return engine;
     }
+    if (kind === 'shipped') {
+      const pkg = RELEASE_PACKAGES.find(p => p.id === arg);
+      if (!pkg) throw new Error(`No shipped engine "${arg}". Shipped engines: ${RELEASE_PACKAGES.filter(p => p.cli).map(p => p.id).join(', ')}.`);
+      if (!pkg.cli) throw new Error(`${pkg.id} runs in a browser only.`);
+      const engine = await loadNodeEngine(pkg.files.map(f => ({ path: f.path, sha256: f.sha256, size: f.sizeBytes })), join(repoRoot(), 'public/engines'));
+      const wanted = options.filter(([n]) => engine.options.some(o => o.name === n));
+      try { if (wanted.length) await engine.configure(wanted.map(([n, v]) => [n, v, v])); } catch (e) { engine.dispose(); throw e; }
+      const binary = pkg.files.find(f => f.role === 'binary')!;
+      this.identities.set(spec, { spec, idName: engine.idName, sha256: binary.sha256, options: wanted });
+      return engine;
+    }
     if (kind === 'mini') {
       if (!existsSync(this.miniScript)) throw new Error(`${this.miniScript} is missing; run npm run build.`);
       const args = [this.miniScript];
@@ -67,7 +82,7 @@ export class EngineFactory {
       this.identities.set(spec, { spec, idName: engine.idName, sha256: sha256Hex(readFileSync(this.miniScript)), modelSha256, options: options.filter(([n]) => engine.options.some(o => o.name === n)) });
       return engine;
     }
-    throw new Error(`Unknown engine spec "${spec}". Use catalog:<id> or mini[:<model.json>].`);
+    throw new Error(`Unknown engine spec "${spec}". Use catalog:<id>, shipped:<id> or mini[:<model.json>].`);
   }
 
   dispose() { for (const b of this.binaries.values()) b.then(x => x.dispose(), () => {}); this.binaries.clear(); }

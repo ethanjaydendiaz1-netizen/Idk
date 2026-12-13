@@ -38,7 +38,7 @@ All are subcommands of `node dist/ucrn-train.mjs` (built by `npm run build`). `n
 
 ### Self-play
 
-- Engines are named by spec: `catalog:<id>` (a binary pinned in `engines/catalog.json`, used only if SHA-256 and size match) or `mini[:model.json]`.
+- Engines are named by spec: `catalog:<id>` (a binary pinned in `engines/catalog.json`, used only if SHA-256 and size match), `shipped:stockfish-19-lite-single` (the WebAssembly Stockfish 19 lite build this release ships in `public/engines`, run by Node after every file is checked against the hashes in `src/shared/release.ts`; nothing is downloaded, so it works where native binaries cannot be fetched or run) or `mini[:model.json]`.
 - Pairings are configurable: an engine against itself, two versions, strong against weak (different node limits), or two different engines.
 - Openings: a built-in line chosen by a seeded RNG, then `--random-plies K` uniformly random legal moves. Each opening is played twice with colours swapped. Everything is fixed by `(seed, pair)`, independent of how many pairs ran before.
 - One engine thread per process and one slot per core, so the pool never oversubscribes the CPU. A slot keeps its engine processes from game to game (one start, one network load). A binary is read, hashed and privately copied once per run, not once per process.

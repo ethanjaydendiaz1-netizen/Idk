@@ -15,7 +15,8 @@ const HELP = `UCRN training and research tools
             Paired, colour-swapped games. Also the self-play generator (use the same SPEC twice).
 ${Object.entries(commands).map(([name, c]) => `  ${name.padEnd(9)} ${c.help}`).join('\n')}
 
-Engine SPEC: catalog:<id from engines/catalog.json> (pinned hash, from native/), or mini[:model.json] (UCRN's student engine).
+Engine SPEC: catalog:<id from engines/catalog.json> (pinned hash, from native/), shipped:stockfish-19-lite-single (the
+WebAssembly Stockfish this release ships, pinned hash, run by Node; no download), or mini[:model.json] (UCRN's student engine).
 Every random choice comes from --seed, and every output records what produced it.`;
 
 export function parseLimit(text: string): SearchLimit {
