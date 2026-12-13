@@ -113,8 +113,10 @@ place. Every result is a hypothesis with a trial plan (>= 8 runs over the spot v
 0.2 m/s boost is found from 6 laps without false alarms; 0.05 m/s is not. Never run on real logs yet.
 
 ## Not done
-PPO/SAC/IQN (no PyTorch code), image inputs, learned dynamics model, distillation, residual learning on a line follower,
-NN policies inside the research engine's generator/transfer, map geometry import (needed for v3 in-game), training against the real game.
+PPO/SAC/IQN (no PyTorch code), image inputs, residual learning on a line follower, NN policies inside the research
+engine's generator/transfer, map geometry import (needed for v3 and the route chain search in-game), training against the
+real game. (A learned residual dynamics model now exists: the predictive engine. Distillation was tried as expert
+iteration and failed; see above.)
 
 ## Failed hypothesis: hard-track replay (adaptive exploration)
 Replacing 1 of 4 training tracks per generation with a recently failed one did not help: nominal +0.47 s [-0.20, +1.61]
