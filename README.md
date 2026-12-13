@@ -127,7 +127,7 @@ Fixed-node, single-thread games usually repeat move for move, so playing more ga
 
 **Improve an engine: fork, test, send upstream (milestone 12c).** The Contribute page shows each engine's *main line*: for Stockfish, a commit of `official-stockfish/Stockfish` master that an administrator sets (with its bench), with links to fork it and to download that exact commit as a zip. This site does not host a fork of its own: each contributor forks the official repository. They change only files under `src` (`.cpp`/`.h`), build, put `Bench: N` in the commit message, push and submit the commit with its bench. The first change from a fork owner waits for a **reviewer** (an administrator hands out reviewer tokens in Settings); once a reviewer trusts that owner, later changes are tested at once. The test is automatic and strict by default (`PATCH_POLICY`, JSON): time per move 250 ms, SPRT [0, 5] Elo, α = 0.025 and β = 0.05 per stage, up to 2,000 games, then a confirmation 4× longer; both must pass. No single worker may play more than 34% of a stage's games. Each fork owner may have at most 3 changes waiting or under test, the same commit cannot be submitted twice, and the owner can pause all submissions. **If you run this site, read [docs/OWNER_GUIDE.md](docs/OWNER_GUIDE.md)**: what to do after a change passes, and what to do in a flood. It is played only by **desktop workers started with `--community-patches`**, which fetch both commits, refuse any diff touching anything but ordinary `src/*.cpp|h` files, fetch named networks only from the official Stockfish addresses checked against their hash names, build with `make build` and check `bench` — all inside a bubblewrap sandbox with no network, no home folder and read-only system folders (Linux only). Browsers never run submitted code. A change that passes gets a button to open a pull request upstream; once the author links it, the server checks it (a GitHub token in `GITHUB_TOKEN` raises the rate limit) and when it is merged the proposal is marked accepted, the author is rewarded and the main line moves to the merge commit. Passing here is not fishtest and does not get anything into Stockfish: only the Stockfish maintainers decide that.
 
-**Rewards and shop (milestone 12c).** Points belong to an anonymous **reward key** kept in the browser (Rewards page; `--reward-key` for the desktop worker); the server stores only its hash. 1 point per accepted result (at most 300 a day), **2,500 when a change passes both stages, 15,000 when it is merged upstream** (raised from 200 and 2,000: improving an engine is the hardest thing to do here). Points buy looks for this site only — boards, piece sets, board mods (coordinates, rounded corners, shadows) and a supporter badge — and have no money value. Results can be faked by a hostile worker (see the security model), which is why result points are capped and buy nothing but cosmetics. **Earning without engine work:** 20 points for each finished rated game of at least 20 plies (both players, up to 5 a day, once a day per opponent, players on different networks) and one-off milestones for games played and results contributed; both count toward rank. **Paying (optional, off by default):** if the owner sets up Stripe (see the owner guide), most perks and the supporter badges can also be bought with money; money buys items, never points, premoves and earned items are never sold, and an item is given only on Stripe's signed confirmation. Free for everyone: all play, standard game review (2 threads, 64 MB), the eval bar where allowed, Analyse and contributing; Deep review, the mistake trainer, the coach and the other features are perks.
+**Rewards and shop (milestone 12c).** Points belong to an anonymous **reward key** kept in the browser (Rewards page; `--reward-key` for the desktop worker); the server stores only its hash. 1 point per accepted result (at most 300 a day), **2,500 when a change passes both stages, 15,000 when it is merged upstream** (improving an engine is the hardest thing to do here). Points buy looks for this site only — boards, piece sets, board mods (coordinates, rounded corners, shadows) and a supporter badge — and have no money value. Results can be faked by a hostile worker (see the security model), which is why result points are capped and buy nothing but cosmetics. **Earning without engine work:** 20 points for each finished rated game of at least 20 plies in which both players took at least 20 seconds in all (both players, up to 5 a day, once a day per opponent, players on different networks) and one-off milestones for games played and results contributed; both count toward rank. **Paying (optional, off by default):** if the owner sets up Stripe (see the owner guide), most perks and the supporter badges can also be bought with money; money buys items, never points, premoves and earned items are never sold, and an item is given only on Stripe's signed confirmation. Free for everyone: all play, standard game review (2 threads, 64 MB), the eval bar where allowed, Analyse and contributing; Deep review, the mistake trainer, the coach and the other features are perks.
 
 ## Compare two engines (disagreement lab)
 
@@ -155,9 +155,15 @@ Export is newline-delimited JSON (`seq`, `fen`, `key`, `note`), 500 lines a page
 4. If a version should not have been offered, **Withdraw** it. The link disappears and the download answers `410`. The record stays. Records cannot otherwise be edited or deleted: record a new version.
 5. When a version's SHA-256 equals a file registered for an engine build on this site, the page says so. That is all the checking UCRN does; it never fetches the file at the link.
 
-## Train and benchmark (local tools, milestone 11)
+## Train and benchmark (local tools)
 
-On a computer you control, after `npm run build` and `node scripts/fetch-engines.mjs`:
+The whole loop in one resumable command, after `npm run build` (no downloads needed):
+
+```sh
+node dist/ucrn-train.mjs cycle --dir runs/c1 --cycles 3 --teacher shipped:stockfish-19-lite-single
+```
+
+Each cycle plays the champion against itself, labels the positions, builds a dataset from the last three cycles, trains a candidate and promotes it only if it wins a two-stage SPRT match in real games. Run the same command again to resume. The separate steps, on a computer you control, after `npm run build` and `node scripts/fetch-engines.mjs`:
 
 ```sh
 T=dist/ucrn-train.mjs
@@ -255,14 +261,14 @@ Points can also buy perks that are not looks.
   - **Mistake trainer** (30,000): your reviewed mistakes come back as puzzles. Find the better move, or show the answer.
   - **Coach** (40,000): in games against the computer on this device, a note on each of your moves (strong, good, inaccuracy, mistake or blunder, and the better move) and a Hint button. Never in online games.
 
-**Game review** (free). After a finished game, **Review this game** analyses every move in your browser and shows:
+**Game review** (free). After a finished game, **Review this game** analyses every move in your browser. **Review** in the menu also takes any game pasted as PGN (standard or Chess960, from any site or book); it is checked move by move and never uploaded. A review shows:
 
 - accuracy for each side;
 - counts of brilliant, great, best, excellent, good, book, forced, inaccuracy, mistake, miss and blunder moves;
 - the opening name and an evaluation graph;
 - for each move, a short explanation of what it does and what was better.
 
-The thresholds are this site's own rules, not chess.com's. With no approved Stockfish build on the server, the review uses the student engine, which counts material only and misjudges positions.
+The thresholds are this site's own rules. With no approved Stockfish build on the server, the review uses the student engine, which counts material only and misjudges positions.
 
 **Review engine settings.** The review page has an **Engine settings** panel, saved in your browser:
 
