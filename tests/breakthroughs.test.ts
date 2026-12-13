@@ -18,7 +18,7 @@ beforeAll(async () => {
   a = await admin(srv.url);
   build = await a.approvedBuild('first');
 }, 90_000);
-afterAll(() => { srv?.stop(); remove(dir); });
+afterAll(async () => { await srv?.stop(); remove(dir); });
 
 async function screening(extra: object = {}) {
   const engines = [1000, 2000].map(value => ({ buildId: build, limit: { type: 'nodes', value } }));

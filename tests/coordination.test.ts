@@ -20,7 +20,7 @@ beforeAll(async () => {
   build = await a.approvedBuild('exact');
   oddBuild = await a.approvedBuild('inexact', 'no');
 }, 90_000);
-afterAll(() => { srv?.stop(); remove(dir); });
+afterAll(async () => { await srv?.stop(); remove(dir); });
 // Each test starts with an empty queue.
 afterEach(async () => { for (const id of made.splice(0)) await a.call(`/experiments/${id}/cancel`, undefined, 'POST'); });
 

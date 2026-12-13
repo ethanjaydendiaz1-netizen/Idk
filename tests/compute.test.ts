@@ -29,7 +29,7 @@ beforeAll(async () => {
   srv = await start(dir, 8920, { ...SECRETS, ENVIRONMENT: 'development', REGISTER_PER_MINUTE: '1000' });
   a = await admin(srv.url);
 }, 90_000);
-afterAll(() => { srv?.stop(); remove(dir); rmSync(tmp, { recursive: true, force: true }); rmSync(TRACE, { force: true }); });
+afterAll(async () => { await srv?.stop(); remove(dir); rmSync(tmp, { recursive: true, force: true }); rmSync(TRACE, { force: true }); });
 
 /** A native build that is approved without a file behind it, which is enough for tests that never run it. */
 async function nativeBuild(uciOptions = ['Threads', 'Hash', 'MultiPV'], file?: { sha256: string; sizeBytes: number }) {

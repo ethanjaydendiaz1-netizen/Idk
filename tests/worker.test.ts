@@ -23,7 +23,7 @@ beforeAll(async () => {
   a = await admin(srv.url);
   build = await a.approvedBuild('shipped');
 }, 90_000);
-afterAll(() => { srv?.stop(); remove(dir); });
+afterAll(async () => { await srv?.stop(); remove(dir); });
 afterEach(async () => { for (const id of made.splice(0)) await a.call(`/experiments/${id}/cancel`, undefined, 'POST'); });
 const experiment = async (o: Parameters<typeof a.experiment>[1]) => { const id = await a.experiment(build, o); made.push(id); return id; };
 

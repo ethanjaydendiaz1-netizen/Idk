@@ -21,7 +21,7 @@ beforeAll(async () => {
   const engineId = (await a.call('/engines', lc0.engine)).body.id;
   build = (await a.call(`/engines/${engineId}/versions`, { version: lc0.version, build: { ...lc0.build, environment: 'browser_wasm', status: 'registered', files } })).body.buildId;
 }, 90_000);
-afterAll(() => { srv?.stop(); remove(dir); });
+afterAll(async () => { await srv?.stop(); remove(dir); });
 
 describe('package rules', () => {
   it('needs the network file to count as runnable', () => {

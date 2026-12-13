@@ -20,7 +20,7 @@ const engine = { name: 'Stockfish', category: 'nnue', license: 'GPL-3.0' };
 let engineId = '', buildId = '', experimentId = '';
 
 beforeAll(async () => { dir = newState(); migrate(dir); srv = await start(dir, 8790); }, 90_000);
-afterAll(() => { srv?.stop(); remove(dir); });
+afterAll(async () => { await srv?.stop(); remove(dir); });
 
 describe('API against the built worker and a local D1', () => {
   it('reports health', async () => {
@@ -125,7 +125,7 @@ describe('API against the built worker and a local D1', () => {
     expect((await call('/engines', { method: 'DELETE' })).status).toBe(405);
   });
   it('keeps data across a restart and records an audit trail', async () => {
-    srv.stop(); await new Promise(r => setTimeout(r, 1500));
+    await srv.stop();
     srv = await start(dir, 8791);
     expect((await call('/engines')).body.items[0].id).toBe(engineId);
     expect((await call(`/experiments/${experimentId}`)).status).toBe(200);
@@ -147,6 +147,6 @@ describe('API against the built worker and a local D1', () => {
       expect(list.status).toBe(503); expect(((await list.json()) as any).error.code).toBe('storage_unavailable');
       const login = await fetch(`${bare.url}/api/admin/session`, { method: 'POST', headers: { origin: bare.url, 'content-type': 'application/json' }, body: '{"secret":"x"}' });
       expect(login.status).toBe(503); expect(((await login.json()) as any).error.code).toBe('admin_not_configured');
-    } finally { bare.stop(); remove(empty); }
+    } finally { await bare.stop(); remove(empty); }
   }, 60_000);
 });

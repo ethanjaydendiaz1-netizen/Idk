@@ -31,7 +31,7 @@ beforeAll(async () => {
   await a.approvedBuild('shipped'); // creates the Stockfish engine
   engineId = (await a.call('/engines?limit=100')).body.items[0].id;
 }, 90_000);
-afterAll(() => { srv?.stop(); gh?.close(); remove(dir); });
+afterAll(async () => { await srv?.stop(); gh?.close(); remove(dir); });
 
 async function post(path: string, body: object, headers: Record<string, string> = {}, origin = srv.url) {
   const res = await fetch(`${srv.url}/api${path}`, { method: 'POST', body: JSON.stringify(body), headers: { 'content-type': 'application/json', origin, ...headers } });
@@ -161,7 +161,8 @@ describe('engine patches', () => {
   it('fails a test that ends without a decision, when the minute job runs', async () => {
     const p = (await submit({ title: 'Undecided', commit: hex('e') })).body;
     const x = await screeningOf(p.id);
-    await a.call(`/experiments/${x}/cancel`, undefined, 'POST');
+    const cancelled = await a.call(`/experiments/${x}/cancel`, undefined, 'POST');
+    expect(cancelled.status, JSON.stringify(cancelled.body)).toBe(200);
     sql(dir, `UPDATE experiments SET completed_at = completed_at - 120000 WHERE id='${x}'`);
     await tick();
     expect(await proposal(p.id)).toMatchObject({ status: 'failed', note: expect.stringMatching(/without the sequential test accepting/) });

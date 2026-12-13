@@ -16,7 +16,7 @@ beforeAll(async () => {
   build = await a.approvedBuild('first');
   other = await a.approvedBuild('second');
 }, 90_000);
-afterAll(() => { srv?.stop(); remove(dir); });
+afterAll(async () => { await srv?.stop(); remove(dir); });
 afterEach(async () => { for (const id of made.splice(0)) await a.call(`/experiments/${id}/cancel`, undefined, 'POST'); });
 
 async function match(o: { games?: number; builds?: [string, string]; nodes?: [number, number]; positions?: string[]; seed?: number; start?: boolean; randomPlies?: number } = {}) {

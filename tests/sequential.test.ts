@@ -17,7 +17,7 @@ beforeAll(async () => {
   a = await admin(srv.url);
   build = await a.approvedBuild('first');
 }, 90_000);
-afterAll(() => { srv?.stop(); remove(dir); });
+afterAll(async () => { await srv?.stop(); remove(dir); });
 afterEach(async () => { for (const id of made.splice(0)) await a.call(`/experiments/${id}/cancel`, undefined, 'POST'); });
 
 const SPRT = { elo0: 0, elo1: 100, alpha: 0.05, beta: 0.05 };

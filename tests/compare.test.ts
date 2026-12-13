@@ -11,7 +11,7 @@ beforeAll(async () => {
   a = await admin(srv.url);
   b1 = await a.approvedBuild('one'); b2 = await a.approvedBuild('two');
 }, 90_000);
-afterAll(() => { srv?.stop(); remove(dir); });
+afterAll(async () => { await srv?.stop(); remove(dir); });
 
 const compare = async (limits = [1000, 1000], positions = [START]) => {
   const made = await a.call('/experiments', { kind: 'analysis', name: 'cmp', compare: true, positions, engines: [b1, b2].map((buildId, i) => ({ buildId, limit: { type: 'nodes', value: limits[i] } })) });

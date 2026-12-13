@@ -58,7 +58,7 @@ beforeAll(async () => {
   srv = await start(dir, 8930, { ...SECRETS, ENVIRONMENT: 'development', PLAY_CREATE_PER_MINUTE: '100',
     STRIPE_SECRET_KEY: REAL_KEY ?? 'sk_test_not_a_real_key', STRIPE_WEBHOOK_SECRET: WHSEC });
 }, 120_000);
-afterAll(() => { srv?.stop(); off?.stop(); remove(dir); });
+afterAll(async () => { await srv?.stop(); await off?.stop(); remove(dir); });
 
 async function call(base: string, path: string, body?: object, token?: string, headers: Record<string, string> = {}) {
   const res = await fetch(`${base}/api${path}`, { method: body ? 'POST' : 'GET', body: body && JSON.stringify(body),
@@ -96,7 +96,7 @@ describe('payments', () => {
       expect((await call(off.url, '/pay/config')).body).toMatchObject({ enabled: false, prices: {} });
       expect((await call(off.url, '/pay/checkout', { itemId: 'feature-deep-review' }, newRewardKey())).status).toBe(404);
       expect((await fetch(`${off.url}/api/pay/webhook`, { method: 'POST', body: '{}' })).status).toBe(404);
-    } finally { off?.stop(); off = undefined; remove(d2); }
+    } finally { await off?.stop(); off = undefined; remove(d2); }
   }, 120_000);
 
   it('refuses what is not for sale and checks who is buying', async () => {

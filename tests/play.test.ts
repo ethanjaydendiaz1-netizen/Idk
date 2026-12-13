@@ -6,7 +6,7 @@ import { newRewardKey } from '../src/shared/rewards.ts';
 
 let dir: string, srv: any;
 beforeAll(async () => { dir = newState(); migrate(dir); srv = await start(dir, 8960, { ...SECRETS, ENVIRONMENT: 'development', PLAY_CREATE_PER_MINUTE: '100' }); }, 90_000);
-afterAll(() => { srv?.stop(); remove(dir); });
+afterAll(async () => { await srv?.stop(); remove(dir); });
 
 async function call(path: string, body?: object, token?: string) {
   const res = await fetch(`${srv.url}/api${path}`, { method: body ? 'POST' : 'GET', body: body && JSON.stringify(body),

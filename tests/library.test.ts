@@ -11,7 +11,7 @@ beforeAll(async () => {
   srv = await start(dir, 8900, { ...SECRETS, ENVIRONMENT: 'development', REGISTER_PER_MINUTE: '1000' });
   a = await admin(srv.url);
 }, 90_000);
-afterAll(() => { srv?.stop(); remove(dir); });
+afterAll(async () => { await srv?.stop(); remove(dir); });
 
 const HASH = 'a'.repeat(64);
 let n = 0;

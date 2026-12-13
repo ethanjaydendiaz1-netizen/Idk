@@ -40,7 +40,7 @@ beforeAll(async () => {
   real.items[0].result = real.items[0].result === '1-0' ? '0-1' : '1-0';
   fake = createServer((req, res) => res.writeHead(200, { 'content-type': 'application/json' }).end(req.url?.endsWith('/games') ? JSON.stringify(real) : detail)).listen(8966, '127.0.0.1');
 }, 120_000);
-afterAll(() => { srv?.stop(); fake?.close(); remove(dir); if (tmp) rmSync(tmp, { recursive: true, force: true }); });
+afterAll(async () => { await srv?.stop(); fake?.close(); remove(dir); if (tmp) rmSync(tmp, { recursive: true, force: true }); });
 
 describe('import-server', () => {
   it('imports every game, checked again here, and skips games it already has', async () => {
