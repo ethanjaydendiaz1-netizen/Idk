@@ -66,7 +66,7 @@ function saveMistakes(g: GameForReview, r: Review) {
   if (!g.you) return;
   const fens = [g.startFen, ...replay(g.startFen, g.moves).plies.map(p => p.fen)];
   const mine = r.moves.filter(m => m.color === g.you && ['mistake', 'blunder', 'miss'].includes(m.cls) && m.best)
-    .map(m => ({ key: `${g.id}:${m.ply}`, fen: fens[m.ply]!, played: m.san, best: m.best!, bestSan: m.bestSan, cls: m.cls, at: Date.now() }));
+    .map(m => ({ key: `${g.id === 'local' ? contentKey(g) : g.id}:${m.ply}`, fen: fens[m.ply]!, played: m.san, best: m.best!, bestSan: m.bestSan, cls: m.cls, at: Date.now() }));
   try {
     const all: typeof mine = JSON.parse(localStorage.getItem(MISTAKES) ?? '[]');
     const keys = new Set(all.map(x => x.key));
@@ -134,7 +134,7 @@ export function GameReview({ id }: { id: string }) {
   return (
     <>
       <header className="page"><h1>Game review</h1>{game && !pasting && <p><button type="button" className="link" onClick={() => setPasting(true)}>Review another game (paste PGN)</button></p>}</header>
-      {pasting ? <PasteGame onGame={pasted} /> : error ? <p className="notice bad" role="alert">{error}</p> : !game ? <p className="muted">Loading the game…</p> : <Reviewer key={JSON.stringify(game.moves)} game={game} />}
+      {pasting ? <PasteGame onGame={pasted} /> : error ? <p className="notice bad" role="alert">{error}</p> : !game ? <p className="muted">Loading the game…</p> : <Reviewer key={`${game.id}:${contentKey(game)}:${game.you}`} game={game} />}
     </>
   );
 }

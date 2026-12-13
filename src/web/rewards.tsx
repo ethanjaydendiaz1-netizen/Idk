@@ -320,7 +320,7 @@ export function Rewards() {
   return (
     <>
       <header className="page"><h1>Rewards</h1></header>
-      <p className="lede">Points for helping: computing results, and changes to engines that pass the site’s test or get merged by the engine’s own project.
+      <p className="lede">Points for playing real games, for lending your computer, and for changes to engines that pass the site’s test or get merged by the engine’s own project.
         Spend them on boards, pieces, mods and features for this site. Points have no money value and buy nothing else.</p>
       {paid === '1' && <p className="notice" role="status">Thank you. Your item appears here as soon as the payment provider confirms the payment, usually within a minute; this page checks again by itself.</p>}
       {paid === '0' && <p className="notice" role="status">Payment cancelled. Nothing was charged.</p>}
@@ -335,12 +335,14 @@ export function Rewards() {
       {earn && <ul className="terms">
         <li><b>Play.</b> {earn.perRatedGame} points for each finished rated online game of at least {earn.minPlies} plies in which each player thought for at least {earn.minSecondsEach} seconds, for both players, win or lose: up to {earn.ratedGamesPerDay} games a day, once a day per opponent, against someone on another network. They count toward your rank.</li>
         <li><b>Milestones.</b> One-off points for reaching {MILESTONES.map(m => `${m.name.toLowerCase()} (${m.points.toLocaleString('en')})`).join(', ')}.</li>
-        <li><b>Lend your computer.</b> Leave the Contribute page open, or run the desktop worker: no chess or coding needed.</li>
-        <li><b>Improve an engine</b> (the hard way, and the biggest rewards):</li>
-        <li>{earn.perResult} point for each accepted result from a browser or desktop worker using your key, up to {earn.perDayCap} a day.</li>
-        <li>{earn.patchPassed.toLocaleString('en')} points when a change you proposed passes both stages of the site’s test.</li>
-        <li>{earn.upstreamAccepted.toLocaleString('en')} points when the engine’s own project merges it, and the Upstream contributor badge.</li>
-        <li>Rated online games (Play, Online) change your Elo rating. They can also carry a stake: the pot is twice the stake, and each player puts in their expected share by rating, so the favourite risks more and wins less, the underdog the reverse. The winner takes the pot; a draw splits it. Staked points move between players, so they do not count toward your rank (the points for playing above do).</li>
+        <li><b>Lend your computer.</b> Leave the Contribute page open, or run the desktop worker: no chess or coding needed. {earn.perResult} point for each accepted result using your key, up to {earn.perDayCap} a day.</li>
+        <li><b>Improve an engine</b> (the hard way, and the biggest rewards):
+          <ul>
+            <li>{earn.patchPassed.toLocaleString('en')} points when a change you proposed passes both stages of the site’s test.</li>
+            <li>{earn.upstreamAccepted.toLocaleString('en')} points when the engine’s own project merges it, and the Upstream contributor badge.</li>
+          </ul>
+        </li>
+        <li><b>Stakes.</b> Rated online games (Play, Online) change your Elo rating. They can also carry a stake: the pot is twice the stake, and each player puts in their expected share by rating, so the favourite risks more and wins less, the underdog the reverse. The winner takes the pot; a draw splits it. Staked points move between players, so they do not count toward your rank (the points for playing above do).</li>
         <li>Every point you earn counts toward your rank, and spending never lowers it. Higher ranks get up to 25% off in the shop and looks that are never sold.</li>
       </ul>}
       <KeyCard onChange={load} />

@@ -1,6 +1,6 @@
 // The training pipeline (src/train, src/mini). Pure units: no server, no network. The student engine is the real program (built
 // into dist/ by `npm test`); teacher engines are not needed here (see tests/train-real.test.ts for real Stockfish).
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, describe, expect, it } from 'vitest';
@@ -350,7 +350,24 @@ describe('engines and matches (real student engine from dist/)', async () => {
     expect(again).toHaveLength(1);
     expect(readFileSync(join(dir, 'cycle.json'), 'utf8')).toBe(before);
     await expect(runCycles({ ...o, pairs: 13 })).rejects.toThrow(/other settings/);
+    // Slots only change speed, so a folder resumes with any number of them.
+    await runCycles({ ...o, cycles: 0, slots: 1 });
+    // Stopped after the gate's decision was recorded but before the cycle was saved: the decision is taken, not played again.
+    const st = JSON.parse(readFileSync(join(dir, 'cycle.json'), 'utf8'));
+    delete st.cycles[0].gate; delete st.cycles[0].finishedAt;
+    writeFileSync(join(dir, 'cycle.json'), JSON.stringify(st));
+    const resumed = await runCycles({ ...o, cycles: 1 });
+    expect(resumed[0]!.gate).toEqual(c!.gate);
+    expect(resumed[0]!.finishedAt).toBeTruthy();
   }, 300_000);
+  it('stops a cycle at the dataset, keeping nothing, when too few positions are held out to judge training', async () => {
+    const { runCycles, DEFAULT_CYCLE } = await import('../src/train/cycle.ts');
+    const dir = tmp();
+    const o = { ...DEFAULT_CYCLE, dir, cycles: 1, pairs: 2, slots: 4, selfPlay: { type: 'nodes' as const, value: 100 }, deep: { type: 'nodes' as const, value: 100 }, shallow: { type: 'nodes' as const, value: 20 } };
+    await expect(runCycles(o)).rejects.toThrow(/needs 200 of each.*more --pairs/);
+    expect(existsSync(join(dir, 'cycle-01', 'data'))).toBe(false);
+    expect(JSON.parse(readFileSync(join(dir, 'cycle.json'), 'utf8')).cycles[0].dataset).toBeUndefined();
+  }, 120_000);
   const { EngineFactory } = await import('../src/train/engines.ts');
   const { runMatch, readGames } = await import('../src/train/match.ts');
   it('refuses a catalogue engine whose file is not the pinned one, before running it', async () => {

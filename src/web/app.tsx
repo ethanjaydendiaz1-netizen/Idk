@@ -143,7 +143,7 @@ function App() {
           <a className="brand" href="#/"><b>UCRN</b><span>Universal Chess Research Network</span></a>
           <button type="button" className="menu-toggle" aria-expanded={menu} aria-controls="main-menu" onClick={() => setMenu(m => !m)}>{menu ? 'Close' : 'Menu'}</button>
         </div>
-        <ul id="main-menu" className={menu ? 'open' : undefined}>{NAV.map(([path, label]) => <li key={path}><a href={`#/${path}`} aria-current={(section ?? '') === path ? 'page' : undefined}>{label}</a></li>)}</ul>
+        <ul id="main-menu" className={menu ? 'open' : undefined}>{NAV.map(([path, label]) => <li key={path}><a href={`#/${path}`} onClick={() => setMenu(false)} aria-current={(section ?? '') === path ? 'page' : undefined}>{label}</a></li>)}</ul>
         <p className={`who ${menu ? 'open' : ''}`}>{session.admin ? 'Administrator' : 'Read only'}</p>
       </nav>
       <main>{section !== 'contribute' && <ContributionBar />}{!online && <p className="notice bad" role="status">You are offline. Nothing can be loaded or saved until you reconnect.</p>}{page}</main>

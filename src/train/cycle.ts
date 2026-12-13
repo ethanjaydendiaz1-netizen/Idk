@@ -2,7 +2,7 @@
 // them, a dataset is built from the last few cycles' data, a candidate is trained from the champion, and the candidate must win
 // a gate in real games to become the next champion. Every stage writes its output into the cycle's folder and is skipped when
 // that output is already there, so an interrupted run carries on where it stopped. Nothing is promoted by a loss.
-import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import type { SearchLimit } from '../engine/limits.ts';
 import { materialModel } from '../mini/model.ts';
@@ -44,7 +44,7 @@ export interface CycleRecord {
   candidate?: TrainOutcome;
   gate?: Pick<GateOutcome, 'accepted' | 'verdict' | 'reason' | 'reports'>;
 }
-interface CycleState { format: 'ucrn-cycle-1'; options: Omit<CycleOptions, 'dir' | 'cycles'>; cycles: CycleRecord[] }
+interface CycleState { format: 'ucrn-cycle-1'; options: Omit<CycleOptions, 'dir' | 'cycles' | 'slots'>; cycles: CycleRecord[] }
 
 const say = (s: string) => console.error(s);
 const spec = (reg: ModelRegistry, id: string) => `mini:${reg.pathOf(id)}`;
@@ -58,10 +58,13 @@ function saveState(file: string, st: CycleState) {
 export async function runCycles(o: CycleOptions): Promise<CycleRecord[]> {
   mkdirSync(o.dir, { recursive: true });
   const stateFile = join(o.dir, 'cycle.json'), regDir = join(o.dir, 'registry');
-  const { dir: _d, cycles: _c, ...options } = o;
+  // Hardware-only settings (slots) can change between resumes; everything that shapes the results cannot.
+  const { dir: _d, cycles: _c, slots: _s, ...options } = o;
   const st: CycleState = existsSync(stateFile) ? JSON.parse(readFileSync(stateFile, 'utf8')) : { format: 'ucrn-cycle-1', options, cycles: [] };
   // A folder keeps the settings it started with, so every cycle in it is comparable; change them in a new folder.
-  if (JSON.stringify(st.options) !== JSON.stringify(options)) throw new Error(`${o.dir} was started with other settings (see cycle.json). Use a new folder, or the same settings.`);
+  const { slots: _old, ...stored } = st.options as typeof st.options & { slots?: number };
+  st.options = stored;
+  if (JSON.stringify(stored) !== JSON.stringify(options)) throw new Error(`${o.dir} was started with other settings (see cycle.json). Use a new folder, or the same settings.`);
   const reg = new ModelRegistry(regDir);
   if (!reg.read().champion) {
     const id = reg.add(materialModel(), { parent: null, dataset: null, train: null, metrics: null, note: 'material values 100/320/330/500/900, untrained baseline' }).id;
@@ -100,7 +103,8 @@ export async function runCycles(o: CycleOptions): Promise<CycleRecord[]> {
     }
     if (!c.dataset) {
       const dir = join(cdir, 'data');
-      const files = st.cycles.filter(x => x.n > n - o.window && x.n <= n && x.labelled).map(x => x.labelled!.file);
+      // Newest first: a position labelled again by a later champion keeps the later label (the dataset keeps the first of each key).
+      const files = st.cycles.filter(x => x.n > n - o.window && x.n <= n && x.labelled).sort((a, b) => b.n - a.n).map(x => x.labelled!.file);
       const manifestFile = join(dir, 'manifest.json');
       let m;
       if (existsSync(manifestFile)) m = JSON.parse(readFileSync(manifestFile, 'utf8'));
@@ -108,6 +112,11 @@ export async function runCycles(o: CycleOptions): Promise<CycleRecord[]> {
         const all: LabelledSample[] = [];
         for (const f of files) for await (const s of readJsonl<LabelledSample>(f)) all.push(s);
         m = buildDataset(all, files.map(f => fileInfo(f)), { ...DEFAULT_BUILD, seed: o.seed, valFraction: o.holdOut, testFraction: o.holdOut, ...(o.quietBest ? { quietBest: true } : {}) }, dir);
+      }
+      if (m.counts.val.samples < 200 || m.counts.test.samples < 200) {
+        rmSync(dir, { recursive: true, force: true });
+        throw new Error(`Cycle ${n}'s dataset holds out ${m.counts.val.samples} validation and ${m.counts.test.samples} test positions; training needs 200 of each. `
+          + 'Start a new folder with more --pairs or a larger --hold-out.');
       }
       c.dataset = { dir, version: m.version, train: m.counts.train.samples, val: m.counts.val.samples, test: m.counts.test.samples, sources: files.length }; saveState(stateFile, st);
       say(`dataset: train ${m.counts.train.samples}, val ${m.counts.val.samples}, test ${m.counts.test.samples} from ${files.length} cycle(s)`);
@@ -120,7 +129,9 @@ export async function runCycles(o: CycleOptions): Promise<CycleRecord[]> {
       say(`candidate ${c.candidate.id}: test result loss ${c.candidate.test.result.toFixed(5)} (champion ${c.candidate.parentTest?.result.toFixed(5) ?? '-'}, material ${c.candidate.materialTest.result.toFixed(5)})`);
     }
     if (!c.gate) {
-      const g = await gateModel({ registry: regDir, candidate: c.candidate.id, limit: o.gate.limit, pairs: o.gate.pairs, sprt: o.gate.sprt, seed: deriveSeed(o.seed, 'gate', n),
+      // A decision already in the registry (the run stopped after recording it) is taken as it is, not played again.
+      const done = reg.read().decisions.find(d => d.candidate === c!.candidate!.id && d.champion === c!.champion && d.verdict !== 'seed');
+      const g = done ? { accepted: done.accepted, verdict: done.verdict, reason: done.reason, reports: done.report ? done.report.split(',') : [] } : await gateModel({ registry: regDir, candidate: c.candidate.id, limit: o.gate.limit, pairs: o.gate.pairs, sprt: o.gate.sprt, seed: deriveSeed(o.seed, 'gate', n),
         randomPlies: o.gate.randomPlies, confirmFactor: o.gate.confirmFactor, slots: o.slots });
       c.gate = { accepted: g.accepted, verdict: g.verdict, reason: g.reason, reports: g.reports };
       c.finishedAt = new Date().toISOString(); saveState(stateFile, st);

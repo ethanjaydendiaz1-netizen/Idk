@@ -103,11 +103,11 @@ Labelling is resumable and can label a seeded subsample (`--max`). Positions the
 `node dist/ucrn-train.mjs cycle --dir DIR [--cycles N]` runs self-play, extraction, labelling, dataset, training and the gate, then starts again with whatever the gate decided is the champion. It needs nothing but the student engine.
 
 - **Resumable.** `DIR/cycle.json` records each step as it finishes. Run the same command again after an interruption and it carries on from the first step not done. A step whose output is already there is never redone.
-- **Comparable.** A folder keeps the settings it started with. A run with other settings in the same folder is refused; use a new folder to compare settings.
+- **Comparable.** A folder keeps the settings it started with. A run with other settings in the same folder is refused; use a new folder to compare settings. `--slots` is the exception: it changes only speed, so a folder can be resumed with any number. A gate decision already in the registry (the run stopped just after recording it) is taken as it is, not played again.
 - **Self-play** is the champion at `--self-play nodes:3000` against itself at twice that, because equal fixed nodes would repeat every game.
 - **Labels** come from the champion's own deeper search (`--teacher champion`, deep 20000 / shallow 2000 nodes), or from any engine spec you give.
-- **Datasets** use the labelled positions of the last `--window 3` cycles, so each model learns from more than one generation of games. `--hold-out` sets the share of opening groups kept back for validation and again for testing (0.1 each by default). Training refuses to run with fewer than 200 positions in either.
-- **Training** warm-starts from the champion when it is the same kind of model.
+- **Datasets** use the labelled positions of the last `--window 3` cycles, so each model learns from more than one generation of games. `--hold-out` sets the share of opening groups kept back for validation and again for testing (0.1 each by default). If either holds fewer than 200 positions the cycle stops there, keeps no dataset and says to start a new folder with more `--pairs` or a larger `--hold-out`. The newest cycle's file is read first, so a position labelled again by a later champion keeps the later label.
+- **Training** warm-starts from the champion when it is the same kind of model. The anchor applies only to a warm start (a given model, or material values for a linear model); a network trained from random weights is not anchored.
 - **The gate** is the same two-stage SPRT gate as `gate` (5000 nodes, then ×2).
 
 The defaults differ from the separate commands in three ways, each tested in `tests/train.test.ts`:

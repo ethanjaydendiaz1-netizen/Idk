@@ -107,7 +107,9 @@ export function train(trainSet: Encoded, valSet: Encoded, cfg: TrainConfig, init
   const start: EvalModel = initial ?? (cfg.model === 'linear' ? (cfg.warmStart ? materialModel() : { ...materialModel(), w: new Array(INPUTS).fill(0) }) : freshMlp(cfg.hidden, deriveSeed(cfg.seed, 'init')));
   if (start.kind !== cfg.model) throw new Error(`initial model is ${start.kind}, config asks for ${cfg.model}`);
   const p = paramsOf(start, cfg);
-  const origin = p.groups.map(g => Float64Array.from(g.data)), anchor = cfg.anchor ?? 0, select = cfg.select ?? 'blended';
+  // The anchor pulls toward a meaningful start (a given model, or material values); never toward a random initialisation.
+  const anchored = !!initial || (cfg.model === 'linear' && cfg.warmStart);
+  const origin = p.groups.map(g => Float64Array.from(g.data)), anchor = anchored ? cfg.anchor ?? 0 : 0, select = cfg.select ?? 'blended';
   const m = p.groups.map(g => new Float64Array(g.data.length)), v = p.groups.map(g => new Float64Array(g.data.length)), grad = p.groups.map(g => new Float64Array(g.data.length));
   const b1 = 0.9, b2 = 0.999, eps = 1e-8;
   let step = 0;

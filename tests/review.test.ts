@@ -160,6 +160,10 @@ describe('PGN import for review', async () => {
     expect(importPgn('1. e4 e5 2. Qh5 Nc6 3. Bc4 Nf6 4. Qxf8+')).toEqual({ error: 'Move 4. Qxf8+ is not legal in that position.' });
     expect(importPgn('1. e4 e5 2. Nf3 Nf3')).toEqual({ error: 'Move 2... Nf3 is not legal in that position.' });
     expect('error' in importPgn('[Variant "Atomic"]\n\n1. e4 e5')).toBe(true);
+    expect(importPgn('[SetUp "1"]\n[FEN "4k3/8/8/8/8/8/4P3/4K3 b - - 0 20"]\n\n20... Kd7 21. Qe2')).toEqual({ error: 'Move 21. Qe2 is not legal in that position.' });
+    const c960 = importPgn('[Variant "Chess 960"]\n[SetUp "1"]\n[FEN "rnbqrkb1/pppppppp/8/8/8/8/PPPPPPPP/RNBQRK1R w HEhe - 0 1"]\n\n1. O-O e5');
+    if (!('game' in c960)) throw new Error(c960.error);
+    expect(c960.game).toMatchObject({ chess960: true, moves: ['f1h1', 'e7e5'] });
     expect('error' in importPgn('[White "A"]\n\n*')).toBe(true);
     expect('error' in importPgn('   ')).toBe(true);
     expect('error' in importPgn('1. e4 '.repeat(30_000))).toBe(true);
