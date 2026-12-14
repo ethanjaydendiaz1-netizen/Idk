@@ -226,6 +226,27 @@
       "savedAs": "Triumviratus_8.1_linux_avx2"
     },
     {
+      "id": "triumviratus-9.0-prerelease-20261124-macos-x86_64",
+      "engine": "Triumviratus",
+      "version": "9.0 pre-release 20261124",
+      "label": "macOS x86-64 (Intel, AVX2)",
+      "category": "nnue",
+      "license": "GPL-3.0",
+      "developer": "Francesco Torsello (with Maurizio Platino)",
+      "repositoryUrl": "https://github.com/Tors3/Triumviratus",
+      "platforms": "macOS x86-64 (Intel), AVX2",
+      "requirements": "An Intel Mac with AVX2 support. The network is embedded in the executable.",
+      "provenance": "Official Triumviratus 9.0 pre-release (24 November 2026) asset Triumviratus_9.0_20261124_macos_x86 from the project's GitHub release, downloaded 2026-12-14; SHA-256 equals the project's SHA256SUMS_macos.txt in the same release. Mach-O 64-bit x86-64 executable. A pre-release, not a final release. Network embedded in the executable. Not yet run inside UCRN: running it is pending (id name, options and a benchmark are not recorded).",
+      "download": {
+        "url": "https://github.com/Tors3/Triumviratus/releases/download/v9.0-prerelease-20261124/Triumviratus_9.0_20261124_macos_x86"
+      },
+      "binary": {
+        "sha256": "dd356651a4fd4c111ffb505b92562007d5430abb3cde77c2c4d7e3ab957fb9e6",
+        "sizeBytes": 206374032
+      },
+      "savedAs": "Triumviratus_9.0_20261124_macos_x86"
+    },
+    {
       "id": "pawnocchio-2.0.1-x86-64-v3",
       "engine": "pawnocchio",
       "version": "2.0.1",
@@ -245,6 +266,27 @@
         "sizeBytes": 70186576
       },
       "savedAs": "pawnocchio-2.0.1-linux-x86_64_v3"
+    },
+    {
+      "id": "pawnocchio-2.0.1-macos-x86_64",
+      "engine": "pawnocchio",
+      "version": "2.0.1",
+      "label": "macOS x86-64",
+      "category": "nnue",
+      "license": "GPL-3.0",
+      "developer": "Jonathan Hallström",
+      "repositoryUrl": "https://github.com/JonathanHallstrom/pawnocchio",
+      "platforms": "macOS x86-64 (Intel), statically linked",
+      "requirements": "macOS on Intel x86-64. The release also has Apple Silicon and other x86 builds, not pinned.",
+      "provenance": "Official release v2.0.1 (29 June 2026) asset pawnocchio-2.0.1-macos-x86_64 from the project's GitHub release, downloaded 2026-12-14; SHA-256 equals the digest GitHub lists for the asset. Network embedded in the binary. Supports Chess960 (project README). Not yet run inside UCRN: running it is pending (id name, options and a benchmark are not recorded).",
+      "download": {
+        "url": "https://github.com/JonathanHallstrom/pawnocchio/releases/download/v2.0.1/pawnocchio-2.0.1-macos-x86_64"
+      },
+      "binary": {
+        "sha256": "9d64aa5102f5c46239582beb6ce33f507c2311b59e85f4889658bb64e71b4bb3",
+        "sizeBytes": 70023331
+      },
+      "savedAs": "pawnocchio-2.0.1-macos-x86_64"
     }
   ]
 }
