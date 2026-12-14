@@ -13,9 +13,9 @@ import type { BuildItem } from '../analyse.tsx';
 import { api } from '../lib.tsx';
 import { assertEnginesAllowed, noteEngineUse } from '../fairplay.ts';
 
-export type IntroKind = 'stockfish' | 'lc0' | 'student' | 'bot' | 'human';
+export type EngineKind = 'stockfish' | 'lc0' | 'student' | 'bot';
 export interface Level { name: string; detail: string }
-export interface OpponentSpec { id: string; name: string; tagline: string; intro: IntroKind; variants: VariantId[] | 'all'; levels: Level[]; build?: BuildItem }
+export interface OpponentSpec { id: string; name: string; tagline: string; kind: EngineKind; variants: VariantId[] | 'all'; levels: Level[]; build?: BuildItem }
 export interface Mover { move(variant: VariantId, startFen: string, moves: string[], fen: string, signal: AbortSignal): Promise<string>; dispose(): void }
 
 const STOCKFISH_LEVELS = [
@@ -38,12 +38,12 @@ export async function availableOpponents(grandmaster = false): Promise<OpponentS
       if (b.status !== 'approved' || !b.runtime) continue;
       const pkg = matchPackage(b.runtime.files);
       if (!pkg) continue;
-      if (pkg.family === 'stockfish-js') out.push({ id: b.id, name: `Stockfish ${b.version}`, tagline: 'Alpha-beta search with an NNUE network: millions of positions, pruned to a handful of lines.', intro: 'stockfish', variants: ['standard', 'chess960'], levels: grandmaster ? [...STOCKFISH_LEVELS, GM_STOCKFISH] : STOCKFISH_LEVELS, build: b });
-      if (pkg.family === 'zerofish') out.push({ id: b.id, name: 'Leela (Maia 1500 network)', tagline: 'A neural network trained on human games, guiding a tree search.', intro: 'lc0', variants: ['standard'], levels: [{ name: 'One node', detail: 'the network’s first instinct' }], build: b });
+      if (pkg.family === 'stockfish-js') out.push({ id: b.id, name: `Stockfish ${b.version}`, tagline: 'Alpha-beta search with an NNUE network: millions of positions, pruned to a handful of lines.', kind: 'stockfish', variants: ['standard', 'chess960'], levels: grandmaster ? [...STOCKFISH_LEVELS, GM_STOCKFISH] : STOCKFISH_LEVELS, build: b });
+      if (pkg.family === 'zerofish') out.push({ id: b.id, name: 'Leela (Maia 1500 network)', tagline: 'A neural network trained on human games, guiding a tree search.', kind: 'lc0', variants: ['standard'], levels: [{ name: 'One node', detail: 'the network’s first instinct' }], build: b });
     }
   } catch { /* offline or no server: the built-in opponents still work */ }
-  out.push({ id: 'student', name: 'UCRN Student', tagline: 'The engine this network trains: alpha-beta search over a learned evaluation (here, material values).', intro: 'student', variants: ['standard'], levels: grandmaster ? [...STUDENT_LEVELS, GM_STUDENT] : STUDENT_LEVELS });
-  out.push({ id: 'bot', name: 'Variant bot', tagline: 'A small search that knows every mode on this page, fog of war included, and never peeks through the fog.', intro: 'bot', variants: 'all', levels: BOT_LEVELS.map(l => ({ name: l.name, detail: `depth ${l.o.depth}` })) });
+  out.push({ id: 'student', name: 'UCRN Student', tagline: 'The engine this network trains: alpha-beta search over a learned evaluation (here, material values).', kind: 'student', variants: ['standard'], levels: grandmaster ? [...STUDENT_LEVELS, GM_STUDENT] : STUDENT_LEVELS });
+  out.push({ id: 'bot', name: 'Variant bot', tagline: 'A small search that knows every mode on this page, fog of war included, and never peeks through the fog.', kind: 'bot', variants: 'all', levels: BOT_LEVELS.map(l => ({ name: l.name, detail: `depth ${l.o.depth}` })) });
   return out;
 }
 
@@ -90,7 +90,7 @@ async function startMover(o: OpponentSpec, level: number): Promise<Mover> {
   return {
     async move(variant, startFen, moves, _fen, signal) {
       if (variant === 'chess960' && !chess960 && engine.options.some(x => x.name === 'UCI_Chess960')) { engine.setOption('UCI_Chess960', true); chess960 = true; }
-      const limit = o.intro === 'lc0' ? { type: 'nodes' as const, value: 1 } : lv?.ms ? { type: 'movetime' as const, value: lv.ms } : { type: 'nodes' as const, value: lv?.nodes ?? 400 };
+      const limit = o.kind === 'lc0' ? { type: 'nodes' as const, value: 1 } : lv?.ms ? { type: 'movetime' as const, value: lv.ms } : { type: 'nodes' as const, value: lv?.nodes ?? 400 };
       const r = await engine.analyse({ fen: startFen, moves, limit }, { signal, wallTimeoutMs: 60_000 });
       if (r.completion !== 'complete' || !r.bestMove) throw new Error(`${o.name} did not finish its search (${r.completion}).`);
       return r.bestMove;

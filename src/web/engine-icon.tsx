@@ -1,6 +1,6 @@
 import { useState } from 'react';
 
-const LOGOS: [RegExp, string][] = [[/stockfish/i, '/brand/stockfish.png'], [/leela|lc0|maia/i, '/brand/lc0.svg']];
+const LOGOS: [RegExp, string][] = [[/stockfish/i, '/brand/stockfish.png'], [/leela|lc0|maia/i, '/brand/lc0.svg'], [/triumviratus/i, '/brand/triumviratus.svg'], [/pawnocchio/i, '/brand/pawnocchio.png']];
 
 const STUDENT = 'M6 21h12v-2H6zM7.5 17.5h9L15.4 10H8.6zM6.5 3.5h2.5v2h2v-2h2v2h2v-2h2.5v4.2L16 9H8L6.5 7.7z';
 const BOT = 'M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z';

@@ -198,16 +198,6 @@ The opponents:
 
 Every move an engine returns is checked. An illegal move or an engine failure loses the game. Local games are not saved.
 
-Each opponent has a short **cinematic intro**, drawn live on a canvas:
-
-- **Leela:** inside a neural network, pulling back to a brain that folds into a board.
-- **Stockfish:** a search tree in deep water, with branches pruned, diving down the main line.
-- **Student:** a blueprint.
-- **Variant bot:** clockwork.
-- **Online:** a globe.
-
-You can skip an intro with the button, Esc or a click, or switch intros off. With reduced motion turned on in the system, a still title card shows instead.
-
 The shop sells:
 
 - 14 drawn piece sets from the lichess project, under permissive licences. They are listed in `assets/pieces/LICENSES.md` and checked against their hashes at build time.

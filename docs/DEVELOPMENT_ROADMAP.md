@@ -74,7 +74,7 @@ Disagreement lab: compare two builds on real positions with every score componen
 Milestone 13: Play, stricter patch test, owner guide.
 - **Play page.**
   - Against the computer, computer vs computer, and online, in ten modes (`src/shared/variants.ts`, `src/shared/variant-bot.ts`, `src/api/play.ts`, migration 0010, `src/web/play.tsx`).
-  - Cinematic intros drawn on canvas (`src/web/play/intro.tsx`).
+  - Cinematic intros drawn on canvas (removed later at the owner's request).
 - **Patch test and floods.**
   - Stricter patch test: α 0.025 per stage, and a per-worker game share.
   - Flood controls: per-owner cap, duplicate refusal and a pause switch.

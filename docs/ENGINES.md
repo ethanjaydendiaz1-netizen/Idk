@@ -30,6 +30,17 @@ These four are in `engines/catalog.json` with their licence, official release UR
 | `halogen-16.0.0-avx2` | GPL-3.0 | matches GitHub's published asset digest |
 | `koivisto-9.0-avx2` | GPL-3.0 | no digest published: trust on first use |
 
+## Pinned, not yet run (2026-12-14)
+
+Added for the public site. Downloaded and hashed from each project's own release; **not run in UCRN** yet, for the same reasons as above.
+
+| Catalogue id | Licence | Hash source | Notes |
+|---|---|---|---|
+| `triumviratus-8.1-avx2` | GPL-3.0 | matches the project's `SHA256SUMS_linux.txt` and GitHub's asset digest | Statically linked, network embedded (about 247 MB). Other builds in the release: sse41, avx2-nopext, avx512 |
+| `pawnocchio-2.0.1-x86-64-v3` | GPL-3.0 (engine code); logo and art CC BY-ND 4.0 | matches GitHub's asset digest | Statically linked, network embedded (about 67 MB). Plays Chess960. Written in Zig |
+
+**These are native programs, not browser engines.** A visitor's browser cannot run them. They run where UCRN runs native engines: the desktop worker, the training tools and the lab on a machine you control. Neither project publishes a WebAssembly build. A third-party WebAssembly build of pawnocchio exists on GitHub; it is not used, because UCRN takes engines only from each project's own release. To offer one of them on the Play page, the project would have to publish a browser build (or you would build one from source with a reproducible procedure), and it would then be shipped and hash-pinned like Stockfish Lite.
+
 Checked and left out because the release has **Windows binaries only**: Berserk 14, Obsidian 16, Alexandria 9.1.0, Caissa 2.0, Integral v8 (Integral also has no licence file, so it could not be redistributed anyway). A Stockfish development pre-release exists but was not pinned: UCRN pins only releases.
 
 ## Investigated, not integrated

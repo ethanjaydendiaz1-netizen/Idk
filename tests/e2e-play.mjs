@@ -1,4 +1,4 @@
-// The Play page in Chromium: a fog-of-war game against the variant bot (with its intro, skipped), a game between two built-in
+// The Play page in Chromium: a fog-of-war game against the variant bot, a game between two built-in
 // engines, and an online game between two browsers (create, join by link, moves, draw offer accepted), then a phone-width check.
 import { chromium } from 'playwright';
 import assert from 'node:assert/strict';
@@ -25,13 +25,7 @@ try {
   await a.getByLabel('Strength').selectOption({ index: 0 });
   await a.getByLabel('You play').selectOption('white');
   await a.getByRole('button', { name: 'Play Variant bot' }).click();
-  const intro = a.getByRole('dialog', { name: /Intro: Variant bot/ });
-  await intro.waitFor();
-  await a.waitForTimeout(2500);
-  await a.screenshot({ path: 'tests/shots/40-intro-bot.png' });
-  await a.getByRole('button', { name: 'Skip intro' }).click();
-  await intro.waitFor({ state: 'detached' });
-  step('the intro plays fullscreen and can be skipped');
+  await a.locator('.board.play').waitFor();
 
   assert.equal(await a.locator('.board.play button.fog').count() > 20, true, 'most of the board is fogged at the start');
   assert.match(await sq(a, 'e7').getAttribute('aria-label'), /hidden/, "black's pawns are hidden");
@@ -45,16 +39,14 @@ try {
   await a.getByText('Game review covers ordinary chess and Chess960.').waitFor();
   await a.getByRole('button', { name: 'New game' }).click();
 
-  // Computer vs computer, intro off.
+  // Computer vs computer.
   await a.getByRole('tab', { name: 'Computer vs computer' }).click();
-  await a.getByLabel('Play the cinematic intro').uncheck();
   await a.getByRole('group', { name: 'White engine' }).getByRole('button', { name: /^UCRN Student/ }).click();
   await a.getByRole('group', { name: 'Black engine' }).getByRole('button', { name: /^Variant bot/ }).click();
   await a.getByLabel('Black strength').selectOption({ index: 0 });
   assert.equal(await a.getByRole('button', { name: /^Atomic/ }).isDisabled(), true, 'modes one engine cannot play are disabled');
   await a.getByRole('button', { name: 'Start the game' }).click();
   await a.waitForFunction(() => document.querySelectorAll('.movelist div').length >= 3, null, { timeout: 60_000 });
-  assert.equal(await a.getByRole('dialog').count(), 0, 'no intro when switched off');
   await a.screenshot({ path: 'tests/shots/42-play-engines.png' });
   step('two engines play each other, move by move');
   await a.getByRole('button', { name: 'New game' }).click();
@@ -75,11 +67,8 @@ try {
   await b.getByRole('cell', { name: 'Ada (white)' }).waitFor();
   await b.goto(link);
   await b.getByRole('button', { name: 'Join this game' }).click();
-  await b.getByRole('dialog', { name: /Intro: online game against Ada/ }).waitFor();
-  await b.keyboard.press('Escape');
-  await b.getByRole('dialog').waitFor({ state: 'detached' });
-  assert.equal(await a.getByRole('dialog').count(), 0, 'the first browser switched intros off');
-  step('the second browser finds the game in the lobby and joins by link; its intro plays (the first has intros off)');
+  assert.equal(await b.getByRole('dialog').count(), 0, 'joining opens no overlay');
+  step('the second browser finds the game in the lobby and joins by link');
 
   await a.getByText('Your move.').waitFor();
   await sq(a, 'e2').click(); await sq(a, 'e4').click();
@@ -105,7 +94,7 @@ try {
   step('a finished game reads on a phone without sideways scrolling');
 
   const t = watch(await browser.newPage({ viewport: { width: 1280, height: 900 } }));
-  await t.addInitScript(() => { localStorage.setItem('ucrn-equipped', JSON.stringify({ board: 'classic', pieces: 'cburnett', mods: ['mod-3d'] })); localStorage.setItem('ucrn-play-intros', 'off'); });
+  await t.addInitScript(() => { localStorage.setItem('ucrn-equipped', JSON.stringify({ board: 'classic', pieces: 'cburnett', mods: ['mod-3d'] })); });
   await t.goto(`${srv.url}/#/play`);
   await t.getByRole('button', { name: /^Variant bot/ }).click();
   await t.getByLabel('You play').selectOption('white');

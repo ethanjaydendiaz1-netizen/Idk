@@ -220,14 +220,6 @@ a.button.lg, button.lg { padding:10px 20px; font-size:15px; }
 .opponents { display:grid; grid-template-columns:repeat(auto-fill,minmax(210px,1fr)); gap:8px; }
 .opponents button { text-align:left; padding:14px; background:var(--panel); border-color:var(--line); } .opponents button[aria-pressed=true] { border-color:var(--brass); background:var(--brass-soft); box-shadow:inset 0 0 0 1px var(--brass); }
 .opponents button b { display:block; font-size:15px; } .opponents button small { display:block; line-height:1.35; }
-/* Cinematic intros: fullscreen, above everything. */
-.intro { position:fixed; inset:0; z-index:1000; background:#000; cursor:pointer; }
-.intro canvas { width:100%; height:100%; display:block; }
-.intro-skip { position:absolute; right:24px; bottom:calc(8.5vh + 14px); background:rgba(0,0,0,.45); color:#e8ecf2; border:1px solid rgba(255,255,255,.35); border-radius:20px; padding:6px 14px; font-size:13px; backdrop-filter:blur(4px); }
-.intro-skip:hover { border-color:#fff; }
-.intro-still { height:100%; display:grid; place-content:center; text-align:center; animation:introStill 1.6s ease both; }
-.intro-still h2 { font-size:48px; margin:0; letter-spacing:.08em; } .intro-still p { color:#b8c2d0; text-transform:uppercase; letter-spacing:.2em; }
-@keyframes introStill { 0% { opacity:0; } 25%,75% { opacity:1; } 100% { opacity:0; } }
 /* Texture boards (Poly Haven, CC0): the same photo on every square, darkened on dark squares. */
 .board.look-tex .light { background:var(--tex) center/cover; }
 .board.look-tex .dark { background:linear-gradient(rgba(25,14,6,.58),rgba(25,14,6,.58)), var(--tex) center/cover; }
@@ -308,3 +300,4 @@ button.link { background:none; border:none; color:var(--brass); text-decoration:
 .engine-icon.letters { background:var(--raised); color:var(--muted); box-shadow:inset 0 0 0 1px var(--line-strong); }
 .opp-head { display:flex; align-items:center; gap:10px; margin-bottom:4px; }
 .engine-name { display:inline-flex; align-items:center; gap:10px; }
+.credits { margin-top:28px; font-size:.82rem; }

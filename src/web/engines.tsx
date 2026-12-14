@@ -93,6 +93,7 @@ export function Engines({ admin }: { admin: boolean }) {
           <div className="pager">{cursor && <button onClick={() => setCursor('')}>Newest</button>}{nextCursor && <button onClick={() => setCursor(nextCursor)}>Older</button>}</div>
         </>
       )}</Loaded>
+      <p className="muted credits">Engine logos belong to their projects and are shown only to name each engine. Stockfish icon by Klein Maetschke. pawnocchio logo by the pawnocchio project, <a href="https://creativecommons.org/licenses/by-nd/4.0/" rel="noopener noreferrer" target="_blank">CC BY-ND 4.0</a>.</p>
     </>
   );
 }

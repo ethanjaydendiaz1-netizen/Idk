@@ -18,13 +18,10 @@ import { Board3DView } from './play/board3d.tsx';
 
 /** The 3D board when it is switched on (not in Crazyhouse, whose pockets need the flat board), else the flat one. */
 const AnyBoard = ({ three, ...p }: PlayBoardProps & { three: boolean }) => (three ? <Board3DView {...p} /> : <PlayBoard {...p} />);
-import { Intro } from './play/intro.tsx';
-import { availableOpponents, checkedMove, plays, startOpponent, type IntroKind, type Mover, type OpponentSpec } from './play/opponents.ts';
+import { availableOpponents, checkedMove, plays, startOpponent, type Mover, type OpponentSpec } from './play/opponents.ts';
 
 type Color = 'white' | 'black';
 const other = (c: Color): Color => (c === 'white' ? 'black' : 'white');
-const INTROS_KEY = 'ucrn-play-intros';
-const introsOn = () => localStorage.getItem(INTROS_KEY) !== 'off';
 
 function VariantPicker({ value, onChange, allowed }: { value: VariantId; onChange: (v: VariantId) => void; allowed?: (v: VariantId) => boolean }) {
   return (
@@ -246,12 +243,7 @@ function useOpponents() {
   return list;
 }
 
-function IntroToggle() {
-  const [on, set] = useState(introsOn);
-  return <label className="check"><input type="checkbox" checked={on} onChange={e => { localStorage.setItem(INTROS_KEY, e.target.checked ? 'on' : 'off'); set(e.target.checked); }} /> Play the cinematic intro</label>;
-}
-
-function VsComputer({ onStart }: { onStart: (s: LocalSetup, intro: { kind: IntroKind; name: string }) => void }) {
+function VsComputer({ onStart }: { onStart: (s: LocalSetup) => void }) {
   const list = useOpponents();
   const [variant, setVariant] = useState<VariantId>('standard');
   const [pick, setPick] = useState(0);
@@ -265,7 +257,7 @@ function VsComputer({ onStart }: { onStart: (s: LocalSetup, intro: { kind: Intro
     <>
       <h2>Opponent</h2>
       <OpponentPicker list={list} value={pick} onChange={i => { setPick(i); setLevel(Math.min(1, list[i]!.levels.length - 1)); if (!plays(list[i]!, variant)) setVariant('standard'); }} label="Opponent" />
-      {!list.some(x => x.intro === 'stockfish') && <p className="muted">Stockfish appears here once the site owner has approved a browser build of it (Engines page). Leela appears when its network file is installed.</p>}
+      {!list.some(x => x.kind === 'stockfish') && <p className="muted">Stockfish appears here once the site owner has approved a browser build of it (Engines page). Leela appears when its network file is installed.</p>}
       <h2>Game mode</h2>
       <VariantPicker value={variant} onChange={setVariant} allowed={v => plays(o, v)} />
       <div className="form">
@@ -273,17 +265,17 @@ function VsComputer({ onStart }: { onStart: (s: LocalSetup, intro: { kind: Intro
         <Field label="You play"><select value={color} onChange={e => setColor(e.target.value as typeof color)}><option value="white">White</option><option value="black">Black</option><option value="random">Random</option></select></Field>
         <Position960 variant={variant} value={pos} onChange={setPos} />
       </div>
-      <p className="actions"><IntroToggle />
+      <p className="actions">
         <button className="primary" onClick={() => {
           const me: Color = color === 'random' ? (Math.random() < 0.5 ? 'white' : 'black') : color;
           const engine: Seat = { kind: 'engine', spec: o, level: lv };
-          onStart({ variant, white: me === 'white' ? { kind: 'human' } : engine, black: me === 'black' ? { kind: 'human' } : engine, n960: n960(pos) }, { kind: o.intro, name: o.name });
+          onStart({ variant, white: me === 'white' ? { kind: 'human' } : engine, black: me === 'black' ? { kind: 'human' } : engine, n960: n960(pos) });
         }}>Play {o.name}</button></p>
     </>
   );
 }
 
-function EngineVsEngine({ onStart }: { onStart: (s: LocalSetup, intro: { kind: IntroKind; name: string }) => void }) {
+function EngineVsEngine({ onStart }: { onStart: (s: LocalSetup) => void }) {
   const list = useOpponents();
   const [variant, setVariant] = useState<VariantId>('standard');
   const [a, setA] = useState(0), [b, setB] = useState(0);
@@ -302,10 +294,9 @@ function EngineVsEngine({ onStart }: { onStart: (s: LocalSetup, intro: { kind: I
       <VariantPicker value={variant} onChange={setVariant} allowed={v => plays(wa, v) && plays(wb, v)} />
       <div className="form"><Position960 variant={variant} value={pos} onChange={setPos} /></div>
       <p className="muted">One game, shown move by move. For results that mean something, use an experiment: one game says almost nothing about strength.</p>
-      <p className="actions"><IntroToggle />
+      <p className="actions">
         <button className="primary" disabled={!ok} onClick={() => onStart({ variant, n960: n960(pos),
-          white: { kind: 'engine', spec: wa, level: Math.min(la, wa.levels.length - 1) }, black: { kind: 'engine', spec: wb, level: Math.min(lb, wb.levels.length - 1) } },
-        { kind: wa.intro, name: wa.name })}>Start the game</button></p>
+          white: { kind: 'engine', spec: wa, level: Math.min(la, wa.levels.length - 1) }, black: { kind: 'engine', spec: wb, level: Math.min(lb, wb.levels.length - 1) } })}>Start the game</button></p>
     </>
   );
 }
@@ -484,7 +475,6 @@ function OnlineGame({ id }: { id: string }) {
   const [fetchedAt, setFetchedAt] = useState(Date.now());
   const [now, setNow] = useState(Date.now());
   const [flip, setFlip] = useState(false);
-  const [intro, setIntro] = useState(false);
   const [joinName] = useState(() => localStorage.getItem(NAME_KEY) ?? '');
   const [, on3d] = use3d();
   const seq = useRef(0);
@@ -500,13 +490,6 @@ function OnlineGame({ id }: { id: string }) {
   };
   useEffect(() => { load(); const t = setInterval(() => { if (document.visibilityState === 'visible') load(); }, 1500); return () => clearInterval(t); }, [id]);
   useEffect(() => { const t = setInterval(() => setNow(Date.now()), 250); return () => clearInterval(t); }, []);
-  // The intro plays once, when a seated player's game begins.
-  useEffect(() => {
-    if (!g?.you || g.status !== 'active' || !introsOn()) return;
-    const k = `ucrn-play-intro-seen:${id}`;
-    if (sessionStorage.getItem(k) || localStorage.getItem(k)) return;
-    localStorage.setItem(k, '1'); setIntro(true);
-  }, [g?.status, g?.you]);
 
   // Fair play: the page watches your thinking time and reports it with each move; while a rated game is on, the site's engines
   // are off in every tab of this browser (src/web/fairplay.ts).
@@ -543,7 +526,6 @@ function OnlineGame({ id }: { id: string }) {
   const Clock = ({ c }: { c: Color }) => { const m = ms(c); return m == null ? null : <span className={`clock${g.status === 'active' && g.turn === c ? ' running' : ''}${m < 20_000 ? ' low' : ''}`} aria-label={`${c} clock`}>{fmt(m)}</span>; };
   const link = `${location.origin}${location.pathname}#/play/${id}`;
   const over = g.status === 'finished' || g.status === 'aborted';
-  const opponent = me ? g[other(me)].name ?? 'Anonymous' : 'opponent';
   // Each side's pieces wear that player's own finish, so both players see each other's style. Your own side, if you sat down
   // without a reward key, wears what you have on.
   const looks = { ...mine, finish: null, finishWhite: g.white.look ?? (me === 'white' ? finishOf(mine, 'white') : null), finishBlack: g.black.look ?? (me === 'black' ? finishOf(mine, 'black') : null) };
@@ -551,7 +533,6 @@ function OnlineGame({ id }: { id: string }) {
   const Side = ({ c }: { c: Color }) => <span className={`side-chip ${c}`}>{c === 'white' ? 'White' : 'Black'}{c === 'white' ? ' · moves first' : ''}</span>;
   return (
     <>
-      {intro && <Intro kind="human" opponent={opponent} onDone={() => setIntro(false)} />}
       <p><a href="#/play">← Play</a></p>
       <div className="play-layout">
         <div>
@@ -626,16 +607,14 @@ function EnginesOffNotice() {
 export function Play({ id }: { id?: string }) {
   const [tab, setTab] = useState<Tab>(() => (sessionStorage.getItem('ucrn-play-tab') as Tab) ?? 'computer');
   const [game, setGame] = useState<LocalSetup | null>(null);
-  const [intro, setIntro] = useState<{ kind: IntroKind; name: string } | null>(null);
   const [n, setN] = useState(0);
   const choose = (t: Tab) => { sessionStorage.setItem('ucrn-play-tab', t); setTab(t); };
-  const start = (s: LocalSetup, i: { kind: IntroKind; name: string }) => { setGame(s); setN(x => x + 1); setIntro(introsOn() ? i : null); };
+  const start = (s: LocalSetup) => { setGame(s); setN(x => x + 1); };
   const tabs = useMemo(() => [['computer', 'Against the computer'], ['engines', 'Computer vs computer'], ['online', 'Online']] as const, []);
   if (id) return <><header className="page"><h1>Play</h1></header><OnlineGame key={id} id={id} /></>;
   return (
     <>
       <header className="page"><h1>Play</h1></header>
-      {intro && <Intro kind={intro.kind} opponent={intro.name} onDone={() => setIntro(null)} />}
       {game ? <LocalGame key={n} setup={game} onExit={() => setGame(null)} /> : <>
         <div className="tabs" role="tablist">{tabs.map(([t, label]) => <button key={t} role="tab" aria-selected={tab === t} onClick={() => choose(t)}>{label}</button>)}</div>
         <div role="tabpanel">
