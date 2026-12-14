@@ -7,3 +7,4 @@ tests/shots/
 networks/
 native/
 runs/
+engines/pawnocchio-wasm/out/

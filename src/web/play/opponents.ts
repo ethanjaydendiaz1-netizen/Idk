@@ -13,7 +13,7 @@ import type { BuildItem } from '../analyse.tsx';
 import { api } from '../lib.tsx';
 import { assertEnginesAllowed, noteEngineUse } from '../fairplay.ts';
 
-export type EngineKind = 'stockfish' | 'lc0' | 'student' | 'bot';
+export type EngineKind = 'stockfish' | 'lc0' | 'pawnocchio' | 'student' | 'bot';
 export interface Level { name: string; detail: string }
 export interface OpponentSpec { id: string; name: string; tagline: string; kind: EngineKind; variants: VariantId[] | 'all'; levels: Level[]; build?: BuildItem }
 export interface Mover { move(variant: VariantId, startFen: string, moves: string[], fen: string, signal: AbortSignal): Promise<string>; dispose(): void }
@@ -39,6 +39,7 @@ export async function availableOpponents(grandmaster = false): Promise<OpponentS
       const pkg = matchPackage(b.runtime.files);
       if (!pkg) continue;
       if (pkg.family === 'stockfish-js') out.push({ id: b.id, name: `Stockfish ${b.version}`, tagline: 'Alpha-beta search with an NNUE network: millions of positions, pruned to a handful of lines.', kind: 'stockfish', variants: ['standard', 'chess960'], levels: grandmaster ? [...STOCKFISH_LEVELS, GM_STOCKFISH] : STOCKFISH_LEVELS, build: b });
+      if (pkg.family === 'wasi-uci') out.push({ id: b.id, name: `pawnocchio ${b.version}`, tagline: 'An NNUE engine written in Zig, its network trained from zero on its own games. A 41 MB download the first time.', kind: 'pawnocchio', variants: ['standard', 'chess960'], levels: grandmaster ? [...STOCKFISH_LEVELS, GM_STOCKFISH] : STOCKFISH_LEVELS, build: b });
       if (pkg.family === 'zerofish') out.push({ id: b.id, name: 'Leela (Maia 1500 network)', tagline: 'A neural network trained on human games, guiding a tree search.', kind: 'lc0', variants: ['standard'], levels: [{ name: 'One node', detail: 'the network’s first instinct' }], build: b });
     }
   } catch { /* offline or no server: the built-in opponents still work */ }

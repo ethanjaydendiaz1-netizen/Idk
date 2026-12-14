@@ -41,7 +41,11 @@ Added for the public site. Downloaded and hashed from each project's own release
 | `pawnocchio-2.0.1-x86-64-v3` | GPL-3.0 (engine code); logo and art CC BY-ND 4.0 | matches GitHub's asset digest | Statically linked, network embedded (about 67 MB). Plays Chess960. Written in Zig |
 | `pawnocchio-2.0.1-macos-x86_64` | GPL-3.0 | matches GitHub's asset digest | macOS on Intel (x86-64). Network embedded (about 70 MB) |
 
-**These are native programs, not browser engines.** A visitor's browser cannot run them. They run where UCRN runs native engines: the desktop worker, the training tools and the lab on a machine you control. Neither project publishes a WebAssembly build. A third-party WebAssembly build of pawnocchio exists on GitHub; it is not used, because UCRN takes engines only from each project's own release. To offer one of them on the Play page, the project would have to publish a browser build (or you would build one from source with a reproducible procedure), and it would then be shipped and hash-pinned like Stockfish Lite.
+**These are native programs, not browser engines.** A visitor's browser cannot run them. They run where UCRN runs native engines: the desktop worker, the training tools and the lab on a machine you control. Neither project publishes a WebAssembly build.
+
+**pawnocchio in the browser (2026-12-14).** UCRN builds its own WebAssembly version of pawnocchio 2.0.1 from the official source with a small patch, reproducibly, and ships it like Stockfish Lite (`engines/pawnocchio-wasm/README.md`, package `pawnocchio-2.0.1-wasm`). Single thread, 41 MB download. Checked: UCI handshake, legal moves through a game, exact repeats, time limits and Chess960 in Node (`tests/wasi.test.ts`), and the self-test plus a game on the Play page in Chromium (`tests/e2e-pawnocchio.mjs`). Its strength in the browser has not been measured. A third-party WebAssembly build exists on GitHub and is not used.
+
+**Triumviratus in the browser: not attempted.** Its networks are 160 to 256 MB, so a visitor would download about 200 MB before the first move, and the C++ source targets x86 and ARM SIMD with threads. It stays a native engine.
 
 Checked and left out because the release has **Windows binaries only**: Berserk 14, Obsidian 16, Alexandria 9.1.0, Caissa 2.0, Integral v8 (Integral also has no licence file, so it could not be redistributed anyway). A Stockfish development pre-release exists but was not pinned: UCRN pins only releases.
 

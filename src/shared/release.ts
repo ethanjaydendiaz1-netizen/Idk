@@ -10,7 +10,7 @@ type Limits = { nodes: number; depth: number; movetime: number };
 export interface ReleasePackage {
   id: string;
   /** Which loader runs it. */
-  family: 'stockfish-js' | 'zerofish';
+  family: 'stockfish-js' | 'zerofish' | 'wasi-uci';
   /** Whether the command-line worker can run it. */
   cli: boolean;
   /** Fixed UCI options applied after start-up; part of what this build is. */
@@ -74,6 +74,23 @@ export const RELEASE_PACKAGES: ReleasePackage[] = [
       { path: 'zerofishEngine.wasm', from: 'node_modules/@lichess-org/zerofish/dist/zerofishEngine.wasm', role: 'binary', sizeBytes: 775166, sha256: '9f240e9175b8f449cc2b3f9e9ccd3bf01f6923d3de81c49f3d75f1bbda1331df' },
       { path: 'maia-1500.pb', from: 'networks/maia-1500.pb', role: 'network', supplied: true, sizeBytes: 1738564, sha256: '179b81ab2d19a555f3fc85c72669d21f9712964d507bd500408a52a77f077778' },
       { path: 'LICENSE.txt', from: 'node_modules/@lichess-org/zerofish/LICENSE', role: 'license', sizeBytes: 34522, sha256: '4df3c306dddaaf4baffdff5ca820cc679ac8cd6dc263c6a74517783e42fa7a3b' },
+    ],
+  },
+  {
+    id: 'pawnocchio-2.0.1-wasm', family: 'wasi-uci', cli: false, options: [],
+    limits: { max: { nodes: 3_000_000, depth: 18, movetime: 10_000 }, default: { nodes: 300_000, depth: 12, movetime: 1000 }, selfTest: { nodes: 100_000, depth: 6, movetime: 200 } },
+    note: 'Built for this site from the official 2.0.1 source with a small patch (engines/pawnocchio-wasm/). One thread, no tablebases. It cannot be stopped in the middle of a search and starts each search afresh, so its time and node limits are capped.',
+    engine: { name: 'pawnocchio', developer: 'Jonathan Hallström', category: 'nnue', license: 'GPL-3.0 (engine), CC BY-SA 4.0 (network)',
+      repositoryUrl: 'https://github.com/JonathanHallstrom/pawnocchio', description: 'Alpha-beta search with an NNUE network trained from zero knowledge on its own games. Written in Zig.' },
+    version: '2.0.1',
+    build: { label: 'WebAssembly, single thread', platforms: 'Browsers with WebAssembly SIMD', provenance: 'Built from tag v2.0.1 (commit 2903efa) and pawnocchio-nets bbaf113 by scripts/build-pawnocchio-wasm.mjs with Zig 0.16.0; reproducible', requirements: 'About 41 MB download (69 MB unpacked); 16 MB hash' },
+    source: 'https://github.com/JonathanHallstrom/pawnocchio/tree/v2.0.1 (commit 2903efa, pawnocchio-nets bbaf113) with wasm.patch from this folder, built with Zig 0.16.0 for wasm32-wasi',
+    files: [
+      { path: 'pawnocchio-2.0.1.wasm.gz.1', from: 'engines/pawnocchio-wasm/out/pawnocchio-2.0.1.wasm.gz.1', role: 'binary', supplied: true, sizeBytes: 25165824, sha256: 'aca072e7310bd600284af1e3e5c1b210012ef817fe6a9c92265c34c83ad75b06' },
+      { path: 'pawnocchio-2.0.1.wasm.gz.2', from: 'engines/pawnocchio-wasm/out/pawnocchio-2.0.1.wasm.gz.2', role: 'binary', supplied: true, sizeBytes: 16071094, sha256: 'c62b80b4fc0a453dc363517f28ca1f5472e50e22df3e7b7ebd4665ea4a26476b' },
+      { path: 'LICENSE.txt', from: 'engines/pawnocchio-wasm/LICENSE.txt', role: 'license', sizeBytes: 35149, sha256: '3972dc9744f6499f0f9b2dbf76696f2ae7ad8af9b23dde66d6af86c9dfb36986' },
+      { path: 'NETWORK-LICENSE.txt', from: 'engines/pawnocchio-wasm/NETWORK-LICENSE.txt', role: 'license', sizeBytes: 20136, sha256: '925e1b06fa82e379bad225eb67723f7f296266d61b9fe6ac83445cc9778b8e2c' },
+      { path: 'wasm.patch', from: 'engines/pawnocchio-wasm/wasm.patch', role: 'license', sizeBytes: 5979, sha256: '74aee63308afbb9a7f6907ccca79f72ee1d983944773e5921f9a1f674517fa33' },
     ],
   },
 ];

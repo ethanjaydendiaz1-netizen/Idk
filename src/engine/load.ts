@@ -72,7 +72,21 @@ async function zerofish(files: ArrayBuffer[]): Promise<{ transport: Transport }>
   return { transport: workerTransport(worker, free) };
 }
 
-const FAMILIES: Record<ReleasePackage['family'], (files: ArrayBuffer[], pkg: ReleasePackage) => Promise<{ transport: Transport }>> = { 'stockfish-js': stockfish, zerofish };
+// The engine arrives as gzipped parts (each under the host's file size limit); the worker joins, unpacks and compiles them.
+async function wasiUci(files: ArrayBuffer[]): Promise<{ transport: Transport }> {
+  const worker = new Worker('/wasi-uci.js', { type: 'module' });
+  try {
+    await new Promise<void>((resolve, reject) => {
+      const timer = setTimeout(() => reject(new Error('The engine did not start.')), 60_000);
+      worker.onmessage = e => { clearTimeout(timer); e.data?.ready ? resolve() : reject(new Error(`The engine did not start: ${e.data?.failed ?? 'unexpected output'}`)); };
+      worker.onerror = e => { e.preventDefault(); clearTimeout(timer); reject(new Error(`The engine crashed while starting: ${e.message || 'unknown error'}`)); };
+      worker.postMessage({ parts: files }, files);
+    });
+  } catch (e) { worker.terminate(); throw e; }
+  return { transport: workerTransport(worker) };
+}
+
+const FAMILIES: Record<ReleasePackage['family'], (files: ArrayBuffer[], pkg: ReleasePackage) => Promise<{ transport: Transport }>> = { 'stockfish-js': stockfish, zerofish, 'wasi-uci': wasiUci };
 
 export async function loadEngine(build: Runnable): Promise<UciEngine> {
   const pkg = matchPackage(build.files);

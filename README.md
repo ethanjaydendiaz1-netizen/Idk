@@ -195,6 +195,7 @@ The opponents:
 - **The UCRN Student** plays standard chess only.
 - **Stockfish** appears after a Stockfish browser build is approved. It plays standard chess and Chess960.
 - **Leela** appears when its network is installed. It plays standard chess only.
+- **pawnocchio** appears after its browser build is approved. It plays standard chess and Chess960. Visitors download about 41 MB the first time. The build is made from the official source: `node scripts/build-pawnocchio-wasm.mjs` writes `engines/pawnocchio-wasm/out/`, which must be present when you run `npm run build` (see `engines/pawnocchio-wasm/README.md`).
 
 Every move an engine returns is checked. An illegal move or an engine failure loses the game. Local games are not saved.
 
