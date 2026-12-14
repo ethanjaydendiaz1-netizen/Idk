@@ -75,7 +75,8 @@ tbody tr:hover td { background:rgba(255,255,255,.015); }
 
 /* Controls */
 button { font:inherit; font-size:14px; font-weight:500; color:var(--text); background:var(--raised); border:1px solid var(--line-strong); border-radius:var(--radius-sm); padding:7px 14px; cursor:pointer; transition:background .12s, border-color .12s, color .12s; }
-button:hover:not(:disabled) { border-color:var(--brass); background:#262c35; } button:disabled { opacity:.55; cursor:not-allowed; }
+button:not(.board > button):hover:not(:disabled) { border-color:var(--brass); background:#262c35; }
+.board > button { transition:none; } button:disabled { opacity:.55; cursor:not-allowed; }
 button.primary, a.button.primary { background:var(--brass); border-color:var(--brass); color:var(--brass-ink); font-weight:650; justify-self:start; box-shadow:inset 0 1px 0 rgba(255,255,255,.25); }
 button.primary:hover:not(:disabled), a.button.primary:hover { background:var(--brass-hover); border-color:var(--brass-hover); color:var(--brass-ink); }
 button.link { border:0; background:none; padding:2px 0; text-align:left; color:var(--muted); overflow-wrap:anywhere; } button.link[aria-pressed=true] { color:var(--brass); }
