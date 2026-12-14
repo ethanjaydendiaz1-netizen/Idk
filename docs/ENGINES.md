@@ -45,6 +45,14 @@ Added for the public site. Downloaded and hashed from each project's own release
 
 Checked and left out because the release has **Windows binaries only**: Berserk 14, Obsidian 16, Alexandria 9.1.0, Caissa 2.0, Integral v8 (Integral also has no licence file, so it could not be redistributed anyway). A Stockfish development pre-release exists but was not pinned: UCRN pins only releases.
 
+## Browser-only human-move model (optional network)
+
+| Model | File | SHA-256 | Size | Status |
+|---|---|---|---:|---|
+| Maia 1500 (Lc0 via zerofish) | `networks/maia-1500.pb` | `179b81ab2d19a555f3fc85c72669d21f9712964d507bd500408a52a77f077778` | 1,738,564 bytes | Optional browser network; human-move predictor, not a playing-strength engine; CPU/WASM only; not available to native desktop workers |
+
+The file is `maia-1500.pb.gz` from the Maia project's v1.0 release, decompressed. `src/shared/release.ts` already pins this uncompressed SHA-256 and size, so the build includes Leela only when the file matches exactly. `networks/` is not committed to the repository. The licence for the network weights is not stated apart from the Maia software licence (GPL-3.0); **do not deploy or redistribute this network publicly until the Maia authors confirm redistribution is allowed**.
+
 ## Investigated, not integrated
 
 | Engine | Finding | Why not |
