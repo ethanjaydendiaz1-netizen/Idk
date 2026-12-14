@@ -217,7 +217,9 @@ export const datasetFromExperimentInput = z.strictObject({
   minScore: z.number().min(0).max(100).default(0),
   limit: z.number().int().min(1).max(500).default(100),
 });
-export const importInput = z.strictObject({ fens: z.array(fen).min(1).max(500) });
+/** Positions in one import request. */
+export const MAX_IMPORT = 500;
+export const importInput = z.strictObject({ fens: z.array(fen).min(1).max(MAX_IMPORT) });
 
 export const RESOURCE_KINDS = { engine: 'Engine', network: 'Network or weights', dataset: 'Dataset', paper: 'Paper', tool: 'Tool', other: 'Other' } as const;
 

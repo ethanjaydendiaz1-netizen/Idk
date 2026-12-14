@@ -2,7 +2,7 @@
 // It exists so that UCRN can train an evaluation and measure the result in real games on CPU-only hardware.
 // It is deliberately simple and deterministic under a node limit: the same position, history and limit give the same move.
 import { Chess } from 'chessops/chess';
-import type { NormalMove, Square } from 'chessops/types';
+import type { NormalMove } from 'chessops/types';
 import { makeUci, squareFile, squareRank } from 'chessops/util';
 import { Board, castleZ, epZ, toNormal, TURN_Z, ZA, ZB, type Move } from './board.ts';
 import { featureIndex, type Evaluator } from './model.ts';
@@ -294,4 +294,3 @@ export function uciScore(score: number): string {
   return `cp ${Math.round(score)}`;
 }
 
-export const squareIndex = (s: Square) => s;

@@ -8,7 +8,7 @@ import { Board, toNormal } from '../src/mini/board.ts';
 import { positionHash } from '../src/mini/search.ts';
 
 const PROMOTIONS: Role[] = ['queen', 'knight', 'rook', 'bishop'];
-/** The move list the search used to build from chessops, in its order. */
+/** chessops' legal moves in its own order, which the board's generator must reproduce. */
 function chessopsMoves(pos: Chess, capturesOnly: boolean): NormalMove[] {
   const out: NormalMove[] = [];
   const them = pos.board[pos.turn === 'white' ? 'black' : 'white'];

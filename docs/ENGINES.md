@@ -21,7 +21,7 @@ Stormphrax caveats: the project publishes no checksum, so its pin is "hash recor
 
 ## Pinned, not yet run (milestone 12, 2026-12-10)
 
-These four are in `engines/catalog.json` with their licence, official release URL, size and SHA-256. The binaries were downloaded and hashed, but **not run in UCRN**: running a newly downloaded program needs the operator's permission in the environment used, and that permission was not given in this session. So there is no `expectedIdName`, no bench and no match for them. Run `node scripts/fetch-engines.mjs --only <id>` and a UCI handshake before using one in an experiment.
+These four are in `engines/catalog.json` with their licence, official release URL, size and SHA-256. The binaries were downloaded and hashed, but **not yet run in UCRN**. So there is no `expectedIdName`, no bench and no match for them. Run `node scripts/fetch-engines.mjs --only <id>` and a UCI handshake before using one in an experiment.
 
 | Catalogue id | Licence | Hash source |
 |---|---|---|

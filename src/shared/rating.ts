@@ -15,12 +15,6 @@ export const RATING_FLOOR = 100;
 export const expected = (rating: number, opponent: number) => 1 / (1 + Math.pow(10, (opponent - rating) / 400));
 export const kFactor = (games: number) => (games < PROVISIONAL_GAMES ? 40 : 20);
 
-/** Rating change for a score of 1, 0.5 or 0, never taking a rating below the floor. */
-export function ratingDelta(rating: number, opponent: number, games: number, score: number): number {
-  const d = kFactor(games) * (score - expected(rating, opponent));
-  return Math.max(RATING_FLOOR - rating, d);
-}
-
 /** Points each side puts into a pot of 2 × stake: whole numbers, at least 1 each, adding up to the pot. */
 export function stakesFor(stake: number, white: number, black: number): { white: number; black: number } {
   if (stake <= 0) return { white: 0, black: 0 };
@@ -36,6 +30,5 @@ export function payout(pot: number, result: '1-0' | '0-1' | '1/2-1/2'): { white:
   return { white: Math.ceil(pot / 2), black: Math.floor(pot / 2) };
 }
 
-/** A fair opponent: the gap a lobby search starts with, and widens by, until something is found. */
-export const MATCH_WINDOW = 150;
+/** The largest rating gap a lobby search accepts. */
 export const MAX_MATCH_WINDOW = 600;

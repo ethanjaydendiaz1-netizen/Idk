@@ -53,7 +53,7 @@ describe('reference worker', () => {
     expect(r.jobs).toEqual({ completed: 6 });
     expect(r.items.map((x: any) => x.verification)).toEqual(Array(6).fill('replicated_match'));
     const at = (fen: string) => r.items.find((x: any) => x.fen.split(' ')[0] === fen.split(' ')[0]);
-    expect(at(ITALIAN).bestMove).toEqual({ uci: 'g8f6', san: 'Nf6' }); // the move measured in Milestones 0 and 2
+    expect(at(ITALIAN).bestMove).toEqual({ uci: 'g8f6', san: 'Nf6' });
     expect(at(ITALIAN).lines).toHaveLength(3);
     expect(at(START).bestMove.uci).toBe('e2e4');
     expect(at(MATED)).toMatchObject({ bestMove: null, status: 'accepted' });

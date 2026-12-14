@@ -239,5 +239,4 @@ export function fogView(fen: string, color: Color): { fen: string; visible: stri
   return { fen: makeFen({ ...s, board, castlingRights: rights, epSquare: s.turn === color ? s.epSquare : undefined }), visible };
 }
 
-export const squareName = (sq: number) => makeSquare(sq);
 export { squareFile, squareRank };

@@ -108,7 +108,7 @@ function Item({ item, me, onDone, side = 'both', pay }: { item: ShopItem; me: Me
   return (
     <article aria-label={item.name + (item.kind === 'board' || item.kind === 'pieces' ? ` ${item.kind}` : item.kind === 'finish' && !/finish$/i.test(item.name) ? ' finish' : '')} className={item.unlock ? `earned${owned ? '' : ' lock'}` : undefined}>
       {item.kind === 'title' ? <p className="title-preview"><span className="player-title">{item.name}</span> Your name</p>
-        : item.kind === 'feature' ? <p className="feature-icon" aria-hidden="true">{FEATURE_ICON[item.id] ?? '★'}</p>
+        : item.kind === 'feature' ? <p className="feature-icon" aria-hidden="true">{item.id === 'feature-coach' ? <span className="coach-mark big">?</span> : FEATURE_ICON[item.id] ?? '★'}</p>
         : item.kind !== 'badge' ? <Board fen={PREVIEW} looks={preview} /> : <p><span className="badge">{item.name}</span></p>}
       <h4>{item.name} {owned && <small className="muted">· {on ? (item.kind === 'finish' ? `on ${wornOn}` : 'in use') : 'owned'}</small>}</h4>
       <p className="muted">{item.description}</p>
@@ -129,7 +129,7 @@ function Item({ item, me, onDone, side = 'both', pay }: { item: ShopItem; me: Me
   );
 }
 
-const FEATURE_ICON: Record<string, string> = { 'feature-designer': '🎨', 'feature-history': '📈', 'feature-gm-bot': '♚', 'feature-premove': '⏩', 'feature-openings': '📖', 'feature-accuracy': '🎯', 'feature-deep-review': '🔬', 'feature-mistake-trainer': '🧩', 'feature-coach': '🧑‍🏫' };
+const FEATURE_ICON: Record<string, string> = { 'feature-designer': '🎨', 'feature-history': '📈', 'feature-gm-bot': '♚', 'feature-premove': '⏩', 'feature-openings': '📖', 'feature-accuracy': '🎯', 'feature-deep-review': '🔬', 'feature-mistake-trainer': '🧩' };
 const FEATURE_WHERE: Record<string, string> = { 'feature-designer': 'Yours: pick colours under “Your rating and perks”.', 'feature-history': 'Yours: see it under “Your rating and perks”.',
   'feature-gm-bot': 'Yours: choose “Grandmaster” as the computer’s level on the Play page.', 'feature-premove': 'Yours: in an online game, move while your opponent thinks.',
   'feature-openings': 'Yours: see it under “Your rating and perks”.', 'feature-accuracy': 'Yours: see it under “Your rating and perks”.',

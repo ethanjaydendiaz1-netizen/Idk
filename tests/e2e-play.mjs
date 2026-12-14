@@ -42,6 +42,7 @@ try {
   step("in fog you see only your side's squares, and the bot's moves stay hidden");
   await a.getByRole('button', { name: 'Resign' }).click();
   await a.getByText('Variant bot won: you resigned.').waitFor();
+  await a.getByText('Game review covers ordinary chess and Chess960.').waitFor();
   await a.getByRole('button', { name: 'New game' }).click();
 
   // Computer vs computer, intro off.
@@ -91,7 +92,10 @@ try {
   await b.screenshot({ path: 'tests/shots/43-play-online.png' });
   await b.getByRole('button', { name: 'Accept' }).click();
   await a.getByText('Draw: draw agreed.').waitFor();
-  step('moves reach the other browser, clocks run, a draw offer is accepted');
+  const review = a.getByRole('link', { name: 'Review this game' });
+  await review.waitFor();
+  await a.getByText('See your mistakes and the better moves, move by move.').waitFor();
+  step('moves reach the other browser, clocks run, a draw offer is accepted, and both players are offered a review');
 
   const phone = watch(await browser.newPage({ viewport: { width: 390, height: 844 } }));
   await phone.goto(link);
@@ -113,6 +117,11 @@ try {
   await t.evaluate(() => document.activeElement?.blur?.());
   await t.locator('.board3d').screenshot({ path: 'tests/shots/45-play-3d.png' });
   step('the 3D board draws with WebGL and is playable from the keyboard');
+
+  await review.click();
+  await a.getByRole('heading', { name: 'Game review' }).waitFor();
+  await a.getByText(/Ada \(White\) against/).waitFor();
+  step('the review link opens the finished online game in game review');
 
   assert.deepEqual(problems, [], problems.join('\n'));
   console.log('Play browser test: passed');

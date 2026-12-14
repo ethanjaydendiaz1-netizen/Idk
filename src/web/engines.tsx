@@ -1,3 +1,4 @@
+import { EngineIcon } from './engine-icon.tsx';
 import { useState } from 'react';
 import { CATEGORIES, ENVIRONMENTS } from '../shared/labels.ts';
 import { matchPackage, type ReleasePackage } from '../shared/release.ts';
@@ -87,7 +88,7 @@ export function Engines({ admin }: { admin: boolean }) {
         <>
           <div className="scroll"><table>
             <thead><tr><th>Name</th><th>Architecture</th><th>Developer</th><th>Licence</th><th>Added</th></tr></thead>
-            <tbody>{items.map(e => <tr key={e.id}><td><a href={`#/engines/${e.id}`}>{e.name}</a></td><td>{CATEGORIES[e.category]}</td><td>{e.developer ?? '—'}</td><td>{e.license}</td><td>{when(e.createdAt)}</td></tr>)}</tbody>
+            <tbody>{items.map(e => <tr key={e.id}><td><a className="engine-name" href={`#/engines/${e.id}`}><EngineIcon name={e.name} size={26} />{e.name}</a></td><td>{CATEGORIES[e.category]}</td><td>{e.developer ?? '—'}</td><td>{e.license}</td><td>{when(e.createdAt)}</td></tr>)}</tbody>
           </table></div>
           <div className="pager">{cursor && <button onClick={() => setCursor('')}>Newest</button>}{nextCursor && <button onClick={() => setCursor(nextCursor)}>Older</button>}</div>
         </>

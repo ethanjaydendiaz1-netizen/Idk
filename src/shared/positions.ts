@@ -16,5 +16,4 @@ export function exportLine(item: { seq: number; fen: string; key: string; note: 
   return `${JSON.stringify({ seq: item.seq, fen: item.fen, key: item.key, note })}\n`;
 }
 
-export const MAX_IMPORT = 500;
 export const MAX_DATASET = 2000;

@@ -46,7 +46,7 @@ Milestone 12c, fork → strict test → upstream → rewards (migration 0009, `s
 ## Milestone 11 (in progress): matches, SPRT, local training pipeline
 
 Built and tested, not yet deployed:
-- Server: multi-slot desktop workers and per-experiment threads and hash (started before this milestone's research session); SPRT for match experiments (`src/shared/sprt.ts`); optional `randomPlies` so that every pair of a match starts from its own seeded position (`extendOpening` in `src/shared/openings.ts`), with no database change and an unchanged config hash when absent.
+- Server: multi-slot desktop workers and per-experiment threads and hash; SPRT for match experiments (`src/shared/sprt.ts`); optional `randomPlies` so that every pair of a match starts from its own seeded position (`extendOpening` in `src/shared/openings.ts`), with no database change and an unchanged config hash when absent.
 - Local tools, not part of the website: `dist/ucrn-train.mjs` (match, extract, label, build, train, champion, gate, bench, registry) and the student engine `dist/ucrn-mini.mjs`. Design and threat model in `docs/TRAINING.md`; engines in `docs/ENGINES.md`; every measurement in `docs/research/LOG.md`. Tests: `tests/train.test.ts`.
 
 **Not built in M11:** server-side self-play experiments (the kind still returns `409 not_supported`), uploading local training results to the server, GPU training, NNUE with incremental updates in the student engine, multithreaded search in the student engine.

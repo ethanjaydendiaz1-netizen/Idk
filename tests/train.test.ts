@@ -287,7 +287,7 @@ describe('training', () => {
     expect(blended.some(l => /val blended /.test(l))).toBe(true);
   }, 60_000);
   it('weight decay shrinks weights without wrecking the fit (decoupled, not added to the gradient)', () => {
-    // Regression: l2*w added to the gradient swamped the data gradient after Adam's normalisation and drove every weight to zero.
+    // With Adam, l2*w added to the gradient would swamp the data gradient and drive every weight to zero.
     const tr = encode(synthetic(2000, 7, values), 1), va = encode(synthetic(400, 8, values), 1);
     const cfg = { ...DEFAULT_TRAIN, model: 'mlp' as const, hidden: 16, epochs: 8, lambda: 1, lrAct: 0.01, lrCp: 20 };
     const plain = train(tr, va, cfg), decayed = train(tr, va, { ...cfg, l2: 1e-4 });

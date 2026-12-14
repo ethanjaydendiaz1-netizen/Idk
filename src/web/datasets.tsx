@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { MAX_IMPORT } from '../shared/schemas.ts';
 import { api, Board, CreateForm, Field, Loaded, RequestError, useLoad, when } from './lib.tsx';
 
 interface Dataset { id: string; name: string; description: string; source: string; license: string; redistributable: boolean; experimentId: string | null; positionCount: number; frozen: boolean; frozenAt: number | null; checksum: string | null; createdAt: number }
@@ -68,8 +69,8 @@ export function DatasetDetail({ id, admin }: { id: string; admin: boolean }) {
     const lines = text.split('\n').map(l => l.trim()).filter(Boolean);
     if (!lines.length) throw new Error('Paste at least one position, one FEN per line.');
     const total = { added: 0, duplicates: 0, newToRegistry: 0 };
-    for (let i = 0; i < lines.length; i += 500) {
-      const r = await api<typeof total>(`/datasets/${id}/positions`, { method: 'POST', body: JSON.stringify({ fens: lines.slice(i, i + 500) }) });
+    for (let i = 0; i < lines.length; i += MAX_IMPORT) {
+      const r = await api<typeof total>(`/datasets/${id}/positions`, { method: 'POST', body: JSON.stringify({ fens: lines.slice(i, i + MAX_IMPORT) }) });
       total.added += r.added; total.duplicates += r.duplicates; total.newToRegistry += r.newToRegistry;
     }
     setText('');

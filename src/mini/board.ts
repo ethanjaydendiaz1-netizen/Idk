@@ -13,9 +13,7 @@ import { featureIndex } from './model.ts';
 
 /** A move as one integer: from | to << 6 | promotion << 12, where promotion is a role index (1 knight … 4 queen) or 0. */
 export type Move = number;
-export const moveFrom = (m: Move) => m & 63;
 export const moveTo = (m: Move) => (m >> 6) & 63;
-export const movePromotion = (m: Move) => m >> 12;
 const ROLE_NAMES: Role[] = ['pawn', 'knight', 'bishop', 'rook', 'queen', 'king'];
 export const toNormal = (m: Move): NormalMove => {
   const p = m >> 12;

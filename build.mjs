@@ -37,6 +37,15 @@ for (const [set, files] of Object.entries(pieceHashes)) {
   }
 }
 for (const f of readdirSync('assets/pieces').filter(f => /^LICENSE/.test(f))) writeFileSync(`public/pieces/${f}`, readFileSync(`assets/pieces/${f}`));
+// Engine logos (assets/brand/README.md), each checked against its pinned hash. A missing file is left out.
+mkdirSync('public/brand', { recursive: true });
+for (const l of JSON.parse(readFileSync('assets/brand/manifest.json', 'utf8'))) {
+  if (!/^[a-z0-9-]+\.(png|svg)$/.test(l.file)) throw new Error(`assets/brand/manifest.json: bad file ${l.file}`);
+  if (!existsSync(`assets/brand/${l.file}`)) continue;
+  const bytes = readFileSync(`assets/brand/${l.file}`);
+  if (createHash('sha256').update(bytes).digest('hex') !== l.sha256) throw new Error(`assets/brand/${l.file} does not match assets/brand/manifest.json`);
+  writeFileSync(`public/brand/${l.file}`, bytes);
+}
 // Board textures from Poly Haven (src/shared/textures.ts), each checked against the SHA-256 recorded when it was fetched.
 mkdirSync('public/textures', { recursive: true });
 for (const t of JSON.parse(readFileSync('assets/textures/manifest.json', 'utf8'))) {

@@ -57,6 +57,7 @@ A buyer should treat these as open until checked on their side:
 | Native Stockfish releases (catalogue only) | GPL-3.0-or-later | Not shipped. Listed by SHA-256 in `engines/catalog.json`; an operator downloads them. |
 | @lichess-org/zerofish (Leela in the browser) | AGPL-3.0-or-later | Optional; no Leela network is shipped because no licence for the networks was found (R2). |
 | React, three.js, zod | MIT | No restriction beyond keeping the notices. |
+| Engine logos under `assets/brand/` (Stockfish icon by Klein Maetschke; Leela Chess Zero logo) | None stated | Copied from each project's website to identify the engine (`assets/brand/README.md`). A logo can be a trademark and its artwork is copyrighted apart from the code. **Get written permission from each project before commercial use**, or delete the files: the site then shows a lettered tile. |
 | Piece sets under `public/pieces/` | GPL-2.0+, GPL-3.0+, AGPL-3.0+, Apache-2.0, MIT, CC BY 4.0, CC BY-SA 4.0, CC0 | Authors and licences per set in `public/pieces/LICENSES.md`. Sets under non-commercial or unclear licences were left out on purpose. |
 | Board textures and 3D models | Generated in code (CSS, SVG, three.js) | No outside image assets are needed for the defaults. |
 

@@ -2,7 +2,7 @@
 // a few variant-specific terms. It is weak on purpose and by necessity (a few thousand nodes, no tuning): Stockfish plays the
 // variants it supports (standard and Chess960) on the Play page; this bot covers the rest. In fog of war it searches only what its
 // side can see, so it does not cheat.
-import { makeFen, parseFen } from 'chessops/fen';
+import { parseFen } from 'chessops/fen';
 import type { Move, Role } from 'chessops/types';
 import { makeUci, squareFile, squareRank } from 'chessops/util';
 import { setupPosition, type Position } from 'chessops/variant';
@@ -140,4 +140,3 @@ function fogBot(fen: string, o: BotOptions): { move: string; score: number; node
   return { move: bestMove, score: Math.round(bestScore), nodes };
 }
 
-export const fenAfter = (fen: string) => makeFen(parseFen(fen).unwrap());

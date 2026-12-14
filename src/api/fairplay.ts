@@ -5,7 +5,7 @@
 // put up for review. Only the administrator closes an account. Closing it ends its rated play, takes it off the rating list, and
 // returns what it won to the opponents who lost it: points and rating, once per opponent and game.
 import { assess, baseline, FAIRPLAY, resultsContext, type ReportRow } from '../shared/fairplay.ts';
-import { expected } from '../shared/rating.ts';
+import { expected, START_RATING } from '../shared/rating.ts';
 import { fairplayDecisionInput, fairplayReportsInput } from '../shared/schemas.ts';
 import { ApiError, json, readBody, type Env } from './http.ts';
 import { authAccount, state } from './rewards.ts';
@@ -43,7 +43,7 @@ export async function submitReports(req: Request, env: Env) {
         throw new ApiError(422, 'validation_failed', `The ${s} report of ${it.gameId} does not add up.`);
       for (const [ply, played] of r.perMove) if (moves[ply] !== played) throw new ApiError(422, 'validation_failed', `The ${s} report of ${it.gameId} names a move that was not played.`);
       await env.DB.prepare(`INSERT OR REPLACE INTO fairplay_reports(game_id,account_id,rating,engine,moves,analysed,matches,hard,hard_matches,cpl_sum,accuracy,time_cv,time_corr,blurred,blurred_matches,flags,per_move,created_at)
-        VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`).bind(g.id, g[`${s}_account`], g[`${s}_rating`] ?? 1500, body.engine, r.moves, r.analysed, r.matches, r.hard, r.hardMatches, r.cplSum,
+        VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`).bind(g.id, g[`${s}_account`], g[`${s}_rating`] ?? START_RATING, body.engine, r.moves, r.analysed, r.matches, r.hard, r.hardMatches, r.cplSum,
         r.accuracy, r.timeCv, r.timeCorr, r.blurred, r.blurredMatches, JSON.stringify(r.flags), JSON.stringify(r.perMove), now).run();
       touched.add(g[`${s}_account`]); stored++;
     }
@@ -73,7 +73,7 @@ export async function recompute(env: Env, id: string) {
   const own = (await env.DB.prepare('SELECT * FROM fairplay_reports WHERE account_id=? ORDER BY created_at DESC LIMIT ?').bind(id, FAIRPLAY.maxGames).all<Row>()).results.map(toRow);
   const others = (await env.DB.prepare(`SELECT r.* FROM fairplay_reports r JOIN reward_accounts a ON a.id=r.account_id WHERE a.fair_play='ok' AND r.account_id<>? ORDER BY r.created_at DESC LIMIT 5000`).bind(id).all<Row>()).results.map(toRow);
   const acct = await env.DB.prepare('SELECT rating FROM reward_accounts WHERE id=?').bind(id).first<Row>();
-  const a = assess(own, baseline(others, own[0]?.rating ?? acct?.rating ?? 1500));
+  const a = assess(own, baseline(others, own[0]?.rating ?? acct?.rating ?? START_RATING));
   const ctx = await context(env, id);
   // Opponents' reports ask for a look; one report alone keeps the case on watch, reports from two different players open it.
   const flagged = (await env.DB.prepare(`SELECT COUNT(*) n, COUNT(DISTINCT COALESCE(reporter_account, game_id || seat)) who FROM fairplay_flags WHERE reported_account=? AND at > ?`)

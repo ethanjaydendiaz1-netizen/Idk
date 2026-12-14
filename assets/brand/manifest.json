@@ -1,0 +1,4 @@
+[
+  { "file": "stockfish.png", "engine": "Stockfish", "source": "https://stockfishchess.org/images/logo/icon_128x128@2x.png", "author": "Klein Maetschke (credited on https://stockfishchess.org/about/)", "license": "none stated", "sha256": "6818d5d19b03e7fb02ef5b38e7a1bbad15a4fe2ddbf710930c94d6524b828906" },
+  { "file": "lc0.svg", "engine": "Leela Chess Zero", "source": "https://lczero.org/images/logo.svg", "author": "The LCZero project", "license": "none stated", "sha256": "b61a0d86b71ab186200cd279794a97534d72a8304afea566a258f32a9a035290" }
+]

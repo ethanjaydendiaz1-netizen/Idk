@@ -5,6 +5,7 @@ import { fogView, gameEnd, legalMoves, play, sideToMove, startFen, VARIANTS, var
 import { finishOf, rewardKey, useCosmetics } from './cosmetics.ts';
 import { holdRatedLock, MoveMonitor, useRatedLock } from './fairplay.ts';
 import { EvalBar, reviewLocal } from './review.tsx';
+import { EngineIcon } from './engine-icon.tsx';
 import { savedSettings, startReviewEngine, type ReviewEngine } from './review-engine.ts';
 import { LOSS, toCp, type PositionEval } from '../shared/review.ts';
 import { winPercent } from '../shared/fairplay.ts';
@@ -178,27 +179,29 @@ function LocalGame({ setup, onExit }: { setup: LocalSetup; onExit: () => void })
   return (
     <div className="play-layout">
       <div>
-        <div className="seat"><b>{names[other(orientation)]}</b>{thinking === other(orientation) && <span className="muted" role="status">thinking…</span>}</div>
+        <div className="seat">{human !== other(orientation) && <EngineIcon name={names[other(orientation)]} size={30} />}<b>{names[other(orientation)]}</b>{thinking === other(orientation) && <span className="muted" role="status">thinking…</span>}</div>
         <div className="board-with-bar">
         {canEval && barOn && <EvalBar cp={here ? toCp(here) * whiteSign : 0} mate={here?.mate != null && here.mate !== 0 ? here.mate * whiteSign : null} flipped={orientation === 'black'} />}
         <AnyBoard three={on3d && setup.variant !== 'crazyhouse'} fen={shown.fen} orientation={orientation} legal={legal} onMove={uci => apply(uci)} lastMove={lastShown} visible={shown.visible}
           label={`${variantOf(setup.variant)!.name} board, ${turn} to move`} />
         </div>
-        <div className="seat"><b>{names[orientation]}</b>{thinking === orientation && <span className="muted" role="status">thinking…</span>}</div>
+        <div className="seat">{human !== orientation && <EngineIcon name={names[orientation]} size={30} />}<b>{names[orientation]}</b>{thinking === orientation && <span className="muted" role="status">thinking…</span>}</div>
       </div>
       <aside>
         <h2>{variantOf(setup.variant)!.name}</h2>
         <p className="muted">{variantOf(setup.variant)!.description}</p>
         {error && <p className="notice bad" role="alert">{error}</p>}
         {!movers && !error && <p className="muted" role="status">Starting the engines…</p>}
-        {end ? <p className="notice" role="status"><b>{end.result}</b> {resultText(end, names)}</p>
+        {end ? <div className="gameover" role="status"><p><b>{end.result}</b> {resultText(end, names)}</p>
+            {canEval && moves.length > 1 ? <><button className="primary lg" onClick={() => reviewLocal({ startFen: fens[0]!, moves, white: names.white, black: names.black, result: end.result, you: human })}>Review this game</button>
+              <small>{human ? 'See your mistakes and the better moves, move by move.' : 'Every move classified and explained.'}</small></>
+              : <small>Game review covers ordinary chess and Chess960.</small>}</div>
           : <p role="status">{turn === human ? 'Your move.' : `${names[turn]} to move.`}</p>}
-        {coach && <div className="coach" role="status"><b>Coach</b> {coachNote ?? (turn === human ? 'Your move.' : 'Watching.')}
+        {coach && <div className="coach" role="status"><span className="coach-mark" aria-hidden="true">?</span><b>Coach</b> {coachNote ?? (turn === human ? 'Your move.' : 'Watching.')}
           {turn === human && !end && (hint ? <span> Hint: <b>{hintSan ?? '…'}</b></span> : <button onClick={() => setHint(true)}>Hint</button>)}</div>}
         <MoveList moves={shownMoves} />
         <p className="actions">
           {canEval && <label className="check"><input type="checkbox" checked={barOn} onChange={e => { localStorage.setItem('ucrn-evalbar', e.target.checked ? 'on' : 'off'); setBarOn(e.target.checked); }} /> Evaluation bar</label>}
-          {end && canEval && moves.length > 1 && <button className="primary" onClick={() => reviewLocal({ startFen: fens[0]!, moves, white: names.white, black: names.black, result: end.result, you: human })}>Review this game</button>}
           {!end && human && moves.length > 0 && <button onClick={() => setEnd({ result: human === 'white' ? '0-1' : '1-0', reason: 'you resigned' })}>Resign</button>}
           <button onClick={() => setFlip(f => !f)}>Flip board</button>
           {has3d && <label className="check"><input type="checkbox" checked={on3d} onChange={e => set3d(e.target.checked)} /> 3D board</label>}
@@ -214,7 +217,7 @@ function LocalGame({ setup, onExit }: { setup: LocalSetup; onExit: () => void })
 function OpponentPicker({ list, value, onChange, label }: { list: OpponentSpec[]; value: number; onChange: (i: number) => void; label: string }) {
   return <div className="opponents" role="group" aria-label={label}>
     {list.map((o, i) => <button key={o.id} type="button" aria-pressed={value === i} onClick={() => onChange(i)}>
-      <b>{o.name}</b><small className="muted">{o.tagline}</small><small>{o.variants === 'all' ? 'Every mode' : o.variants.map(v => variantOf(v)!.name).join(', ')}</small>
+      <span className="opp-head"><EngineIcon name={o.name} /><b>{o.name}</b></span><small className="muted">{o.tagline}</small><small>{o.variants === 'all' ? 'Every mode' : o.variants.map(v => variantOf(v)!.name).join(', ')}</small>
     </button>)}
   </div>;
 }
@@ -572,6 +575,10 @@ function OnlineGame({ id }: { id: string }) {
           <p role="status">{g.status === 'open' ? (me ? 'Waiting for someone to join. Send them the link below.' : 'This game is waiting for a second player.')
             : g.status === 'active' ? (me ? (g.turn === me ? 'Your move.' : 'Their move.') : `${g.turn} to move.`)
             : g.status === 'aborted' ? `Called off: ${g.reason}.` : <><b>{g.result}</b> {g.result === '1/2-1/2' ? `Draw: ${g.reason}.` : `${name(g.result === '1-0' ? 'white' : 'black')} won: ${g.reason}.`}</>}</p>
+          {over && <div className="gameover">
+            {g.moves.length > 1 && (g.variant === 'standard' || g.variant === 'chess960')
+              ? <><a className="button primary lg" href={`#/review/${g.id}`}>Review this game</a><small>{g.you ? 'See your mistakes and the better moves, move by move.' : 'Every move classified and explained.'}</small></>
+              : <small>{g.moves.length > 1 ? 'Game review covers ordinary chess and Chess960.' : 'Too short to review.'}</small>}</div>}
           {g.status === 'open' && !me && <p><button className="primary" onClick={join}>Join this game</button></p>}
           {premove && <p className="notice">Premove: <b>{premove}</b>, played when it is your turn. <button onClick={() => setPremove(null)}>Cancel</button></p>}
           {canPremove && !premove && <p className="muted">Premoves are on: make your next move now and it is played the moment it is your turn.</p>}
@@ -586,7 +593,6 @@ function OnlineGame({ id }: { id: string }) {
               {g.drawOffer !== me && <button onClick={() => act('draw', { action: 'offer' })}>Offer a draw</button>}</>}
             <button onClick={() => setFlip(f => !f)}>Flip board</button>
             {over && <a className="button" href="#/play">New game</a>}
-            {over && g.moves.length > 1 && (g.variant === 'standard' || g.variant === 'chess960') && <a className="button primary" href={`#/review/${g.id}`}>Review this game</a>}
             {over && g.you && <ReportOpponent id={g.id} />}
           </p>
           {!over && <Field label="Link to this game" wide><input readOnly value={link} onFocus={e => e.target.select()} /></Field>}

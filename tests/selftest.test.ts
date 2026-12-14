@@ -42,7 +42,7 @@ describe('selfTest', () => {
   });
 
   it('does not record it for an engine that ignores "searchmoves" and plays its own favourite', async () => {
-    // Its favourite is f8c5 in the old test position, which is exactly why asking for f8c5 proved nothing.
+    // Its favourite is f8c5 in the standard test position, so asking for f8c5 there would prove nothing.
     const r = await test({ honours: false });
     expect(r.capabilities.searchmoves).toBe(false);
     expect(r.capabilities.multipv).toBe(true);

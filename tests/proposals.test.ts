@@ -258,7 +258,7 @@ describe('rewards shop', () => {
 
     expect((await post('/rewards/equip', { board: 'board-lux-lapis', pieces: 'pieces-classic', mods: ['mod-finish-silver', 'mod-finish-gilded'] }, auth)).status).toBe(422);
     const worn = await post('/rewards/equip', { board: 'board-lux-lapis', pieces: 'pieces-classic', mods: ['mod-finish-gilded'] }, auth);
-    // Finishes used to be sent among the mods; that still works, and they come back as the finish.
+    // A finish sent among the mods is accepted and comes back as the finish.
     expect(worn.body.equipped).toEqual({ board: 'board-lux-lapis', pieces: 'pieces-classic', finish: 'mod-finish-gilded', mods: [], title: null, colors: null, finishWhite: null, finishBlack: null });
     const now = await post('/rewards/equip', { board: 'board-lux-lapis', pieces: 'pieces-classic', finish: 'mod-finish-ruby', mods: [] }, auth);
     expect(now.body.equipped).toMatchObject({ finish: 'mod-finish-ruby', mods: [] });

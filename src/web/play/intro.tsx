@@ -461,12 +461,6 @@ function sceneFor(kind: IntroKind, opponent: string): Scene {
 }
 const NAMES: Record<IntroKind, [string, string]> = { lc0: ['Leela', 'neural network'], stockfish: ['Stockfish', 'alpha-beta search'], student: ['UCRN Student', 'learning engine'], bot: ['Variant bot', 'every mode'], human: ['Online', 'a person'] };
 
-/** Draws one frame of an intro at time `t` (seconds). Exported for tests and previews. */
-export function renderIntroFrame(canvas: HTMLCanvasElement, kind: IntroKind, t: number, opponent = 'opponent') {
-  const c = canvas.getContext('2d')!;
-  const scene = sceneFor(kind, opponent);
-  for (let s = 0; s <= t; s += 1 / 30) scene.draw(c, s, canvas.width, canvas.height); // replays so animated state (pulses) is consistent
-}
 
 export function Intro({ kind, opponent = 'opponent', onDone }: { kind: IntroKind; opponent?: string; onDone: () => void }) {
   const ref = useRef<HTMLCanvasElement>(null);
