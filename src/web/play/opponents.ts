@@ -12,16 +12,22 @@ import { legalMoves, type VariantId } from '../../shared/variants.ts';
 import type { BuildItem } from '../analyse.tsx';
 import { api } from '../lib.tsx';
 import { assertEnginesAllowed, noteEngineUse } from '../fairplay.ts';
+import { listMyEngines, startMyEngine, type MyEngine } from './my-engines.ts';
 
-export type EngineKind = 'stockfish' | 'lc0' | 'pawnocchio' | 'student' | 'bot';
+export type EngineKind = 'stockfish' | 'lc0' | 'pawnocchio' | 'own' | 'student' | 'bot';
 export interface Level { name: string; detail: string }
-export interface OpponentSpec { id: string; name: string; tagline: string; kind: EngineKind; variants: VariantId[] | 'all'; levels: Level[]; build?: BuildItem }
+export interface OpponentSpec { id: string; name: string; tagline: string; kind: EngineKind; variants: VariantId[] | 'all'; levels: Level[]; build?: BuildItem; own?: MyEngine }
 export interface Mover { move(variant: VariantId, startFen: string, moves: string[], fen: string, signal: AbortSignal): Promise<string>; dispose(): void }
 
 const STOCKFISH_LEVELS = [
   { name: 'Level 1', detail: '50 nodes a move', nodes: 50 }, { name: 'Level 2', detail: '400 nodes', nodes: 400 },
   { name: 'Level 3', detail: '3,000 nodes', nodes: 3_000 }, { name: 'Level 4', detail: '30,000 nodes', nodes: 30_000 },
   { name: 'Level 5', detail: '1 second a move', ms: 1000 },
+];
+/** A visitor's own engine cannot be stopped mid-search, so its levels are times it keeps to itself. */
+const OWN_LEVELS = [
+  { name: 'Quick', detail: '0.2 seconds a move', ms: 200 }, { name: '1 second', detail: '1 second a move', ms: 1000 },
+  { name: '3 seconds', detail: '3 seconds a move', ms: 3000 }, { name: '10 seconds', detail: '10 seconds a move', ms: 10_000 },
 ];
 const STUDENT_LEVELS = [{ name: 'Quick', detail: '2,000 nodes', nodes: 2_000 }, { name: 'Thinking', detail: '20,000 nodes', nodes: 20_000 }, { name: 'Deep', detail: '100,000 nodes', nodes: 100_000 }];
 
@@ -43,6 +49,7 @@ export async function availableOpponents(grandmaster = false): Promise<OpponentS
       if (pkg.family === 'zerofish') out.push({ id: b.id, name: 'Leela (Maia 1500 network)', tagline: 'A neural network trained on human games, guiding a tree search.', kind: 'lc0', variants: ['standard'], levels: [{ name: 'One node', detail: 'the network’s first instinct' }], build: b });
     }
   } catch { /* offline or no server: the built-in opponents still work */ }
+  for (const m of await listMyEngines()) out.push({ id: `own:${m.id}`, name: m.name, tagline: `Your engine, from ${m.fileName}. Saved in this browser only; nobody else can see it.`, kind: 'own', variants: m.chess960 ? ['standard', 'chess960'] : ['standard'], levels: OWN_LEVELS, own: m });
   out.push({ id: 'student', name: 'UCRN Student', tagline: 'The engine this network trains: alpha-beta search over a learned evaluation (here, material values).', kind: 'student', variants: ['standard'], levels: grandmaster ? [...STUDENT_LEVELS, GM_STUDENT] : STUDENT_LEVELS });
   out.push({ id: 'bot', name: 'Variant bot', tagline: 'A small search that knows every mode on this page, fog of war included, and never peeks through the fog.', kind: 'bot', variants: 'all', levels: BOT_LEVELS.map(l => ({ name: l.name, detail: `depth ${l.o.depth}` })) });
   return out;
@@ -85,8 +92,8 @@ async function startMover(o: OpponentSpec, level: number): Promise<Mover> {
       dispose() {},
     };
   }
-  const engine: UciEngine = await loadEngine(o.build!.runtime!);
-  const lv = STOCKFISH_LEVELS[level];
+  const engine: UciEngine = o.own ? await startMyEngine(o.own.id) : await loadEngine(o.build!.runtime!);
+  const lv: { ms?: number; nodes?: number } | undefined = (o.own ? OWN_LEVELS : STOCKFISH_LEVELS)[level];
   let chess960 = false;
   return {
     async move(variant, startFen, moves, _fen, signal) {

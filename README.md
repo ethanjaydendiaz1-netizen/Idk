@@ -196,6 +196,7 @@ The opponents:
 - **Stockfish** appears after a Stockfish browser build is approved. It plays standard chess and Chess960.
 - **Leela** appears when its network is installed. It plays standard chess only.
 - **pawnocchio** appears after its browser build is approved. It plays standard chess and Chess960. Visitors download about 41 MB the first time. The build is made from the official source: `node scripts/build-pawnocchio-wasm.mjs` writes `engines/pawnocchio-wasm/out/`, which must be present when you run `npm run build` (see `engines/pawnocchio-wasm/README.md`).
+- **Your engines:** a visitor can add their own engine under "Your engines" on the Play page. It must be a UCI engine built as WebAssembly for WASI (wasm32-wasi, one thread; `.wasm` or `.wasm.gz`, at most 300 MB). It is checked (format, UCI handshake, a legal move), saved in that browser only and never uploaded, so nobody else can see or play it. It then appears with the other opponents, also in computer vs computer. It cannot be stopped mid-search, so its levels are times per move (0.2 to 10 seconds).
 
 Every move an engine returns is checked. An illegal move or an engine failure loses the game. Local games are not saved.
 

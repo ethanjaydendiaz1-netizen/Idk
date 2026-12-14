@@ -128,8 +128,8 @@ progress { width:100%; max-width:520px; accent-color:var(--brass); } tr.chosen t
   .counts { grid-template-columns:repeat(2,minmax(0,1fr)); } .counts dd { font-size:22px; }
   .form, .positions, .analysis { grid-template-columns:minmax(0,1fr); }
 }
-a.button { display:inline-flex; align-items:center; gap:8px; font:inherit; font-size:14px; font-weight:500; color:var(--text); background:var(--raised); border:1px solid var(--line-strong); border-radius:var(--radius-sm); padding:7px 14px; text-decoration:none; transition:background .12s, border-color .12s; }
-a.button:hover { border-color:var(--brass); color:var(--text); }
+a.button, label.button { display:inline-flex; align-items:center; gap:8px; font:inherit; font-size:14px; font-weight:500; color:var(--text); background:var(--raised); border:1px solid var(--line-strong); border-radius:var(--radius-sm); padding:7px 14px; text-decoration:none; transition:background .12s, border-color .12s; }
+a.button:hover, label.button:hover { border-color:var(--brass); color:var(--text); }
 a.button.lg, button.lg { padding:10px 20px; font-size:15px; }
 
 .s-testing, .s-needs_rebase, .s-submitted { border-color:var(--brass); color:var(--brass); }
@@ -301,3 +301,12 @@ button.link { background:none; border:none; color:var(--brass); text-decoration:
 .opp-head { display:flex; align-items:center; gap:10px; margin-bottom:4px; }
 .engine-name { display:inline-flex; align-items:center; gap:10px; }
 .credits { margin-top:28px; font-size:.82rem; }
+.notice.good { border-left-color:var(--good); }
+.my-engines { margin:14px 0 4px; border:1px solid var(--line); border-radius:var(--radius); background:var(--panel); padding:12px 16px; }
+.my-engines summary { cursor:pointer; font-weight:650; }
+.my-engines[open] summary { margin-bottom:8px; }
+.my-engine-list { list-style:none; margin:0 0 12px; padding:0; display:grid; gap:8px; }
+.my-engine-list li { display:flex; align-items:center; gap:10px; }
+.my-engine-list li > span:not(.engine-icon) { flex:1; min-width:0; overflow-wrap:anywhere; }
+.file-button { position:relative; display:inline-block; cursor:pointer; }
+.file-button input { position:absolute; inset:0; opacity:0; cursor:pointer; width:100%; }

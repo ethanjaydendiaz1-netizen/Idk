@@ -19,6 +19,7 @@ import { Board3DView } from './play/board3d.tsx';
 /** The 3D board when it is switched on (not in Crazyhouse, whose pockets need the flat board), else the flat one. */
 const AnyBoard = ({ three, ...p }: PlayBoardProps & { three: boolean }) => (three ? <Board3DView {...p} /> : <PlayBoard {...p} />);
 import { availableOpponents, checkedMove, plays, startOpponent, type Mover, type OpponentSpec } from './play/opponents.ts';
+import { addMyEngine, MAX_ENGINE_BYTES, removeMyEngine } from './play/my-engines.ts';
 
 type Color = 'white' | 'black';
 const other = (c: Color): Color => (c === 'white' ? 'black' : 'white');
@@ -234,17 +235,51 @@ const n960 = (s: string) => { const n = Number(s); return s.trim() !== '' && Num
 
 function useOpponents() {
   const [list, set] = useState<OpponentSpec[] | null>(null);
+  const [version, setVersion] = useState(0);
   const { key } = useCosmetics();
   useEffect(() => {
     // The Grandmaster level comes with the shop feature of that name.
     const owned = key ? api<{ owned: string[] }>('/rewards/me', { method: 'POST', body: '{}', headers: { authorization: `Bearer ${key}` } }).then(m => m.owned.includes('feature-gm-bot'), () => false) : Promise.resolve(false);
     owned.then(gm => availableOpponents(gm)).then(set);
-  }, [key]);
-  return list;
+  }, [key, version]);
+  return [list, () => setVersion(v => v + 1)] as const;
+}
+
+/** Engines the visitor adds from their own computer: checked here, kept in this browser, never uploaded. */
+function MyEngines({ list, onChange }: { list: OpponentSpec[]; onChange: () => void }) {
+  const [step, setStep] = useState('');
+  const [error, setError] = useState('');
+  const [added, setAdded] = useState('');
+  const mine = list.filter(o => o.own);
+  return (
+    <details className="my-engines" open={mine.length > 0 || !!error || !!step}>
+      <summary>Your engines{mine.length ? ` (${mine.length})` : ''}</summary>
+      <p className="muted">Play an engine of your own. It is checked and run in this browser and saved here, so it is still here next time. It is never uploaded: nobody else can see or play it. The file must be a UCI engine built as WebAssembly for WASI (wasm32-wasi, one thread), as a <code>.wasm</code> or gzipped <code>.wasm.gz</code> file of at most {MAX_ENGINE_BYTES / 1024 / 1024} MB. It can only read the moves it is sent and print its answer: it gets no network, files or access to this page.</p>
+      {mine.length > 0 && <ul className="my-engine-list">{mine.map(o => <li key={o.id}>
+        <EngineIcon name={o.name} size={26} /><span><b>{o.name}</b> <small className="muted">{o.own!.fileName}, {(o.own!.sizeBytes / 1024 / 1024).toFixed(1)} MB{o.own!.chess960 ? ', plays Chess960' : ''}</small></span>
+        <button type="button" onClick={async () => { if (!confirm(`Remove ${o.name} from this browser?`)) return; await removeMyEngine(o.own!.id); onChange(); }}>Remove</button>
+      </li>)}</ul>}
+      <label className="button file-button">
+        <input type="file" accept=".wasm,.gz,application/wasm" aria-label="Add your engine" disabled={!!step} onChange={async e => {
+          const file = e.target.files?.[0];
+          e.target.value = '';
+          if (!file) return;
+          setError(''); setAdded('');
+          try { const m = await addMyEngine(file, setStep); setAdded(`${m.name} passed the checks and is saved in this browser.`); onChange(); }
+          catch (x) { setError((x as Error).message); }
+          setStep('');
+        }} />
+        {step ? 'Checking…' : 'Add your engine'}
+      </label>
+      {step && <span role="status" className="muted"> {step}…</span>}
+      {added && <p className="notice good" role="status">{added}</p>}
+      {error && <p className="notice bad" role="alert">That file was not added. {error}</p>}
+    </details>
+  );
 }
 
 function VsComputer({ onStart }: { onStart: (s: LocalSetup) => void }) {
-  const list = useOpponents();
+  const [list, reload] = useOpponents();
   const [variant, setVariant] = useState<VariantId>('standard');
   const [pick, setPick] = useState(0);
   const [level, setLevel] = useState(1);
@@ -257,6 +292,7 @@ function VsComputer({ onStart }: { onStart: (s: LocalSetup) => void }) {
     <>
       <h2>Opponent</h2>
       <OpponentPicker list={list} value={pick} onChange={i => { setPick(i); setLevel(Math.min(1, list[i]!.levels.length - 1)); if (!plays(list[i]!, variant)) setVariant('standard'); }} label="Opponent" />
+      <MyEngines list={list} onChange={() => { setPick(0); reload(); }} />
       {!list.some(x => x.kind === 'stockfish') && <p className="muted">Stockfish appears here once the site owner has approved a browser build of it (Engines page). Leela appears when its network file is installed.</p>}
       <h2>Game mode</h2>
       <VariantPicker value={variant} onChange={setVariant} allowed={v => plays(o, v)} />
@@ -276,7 +312,7 @@ function VsComputer({ onStart }: { onStart: (s: LocalSetup) => void }) {
 }
 
 function EngineVsEngine({ onStart }: { onStart: (s: LocalSetup) => void }) {
-  const list = useOpponents();
+  const [list] = useOpponents();
   const [variant, setVariant] = useState<VariantId>('standard');
   const [a, setA] = useState(0), [b, setB] = useState(0);
   const [la, setLa] = useState(1), [lb, setLb] = useState(2);

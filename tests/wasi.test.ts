@@ -9,6 +9,7 @@ import { Chess } from 'chessops/chess';
 import { makeUci, parseUci } from 'chessops/util';
 import { UciSession } from '../src/engine/wasi.ts';
 import { RELEASE_PACKAGES } from '../src/shared/release.ts';
+import { wasiProblem } from '../src/web/play/my-engines.ts';
 
 const root = new URL('..', import.meta.url).pathname;
 const pkg = RELEASE_PACKAGES.find(p => p.id === 'pawnocchio-2.0.1-wasm')!;
@@ -28,6 +29,18 @@ describe('pawnocchio browser package', () => {
     expect(pkg.files.filter(f => f.role === 'license').map(f => f.path)).toEqual(['LICENSE.txt', 'NETWORK-LICENSE.txt', 'wasm.patch']);
     for (const f of pkg.files.filter(f => f.role === 'license')) expect(createHash('sha256').update(readFileSync(join(root, f.from))).digest('hex')).toBe(f.sha256);
     expect(pkg.limits.max.movetime).toBeLessThanOrEqual(10_000);
+  });
+});
+
+describe('engines visitors add themselves', () => {
+  it('refuses an Emscripten build, which needs its own JavaScript, with the reason', () => {
+    const sf = new WebAssembly.Module(readFileSync(join(root, 'node_modules/stockfish/bin/stockfish-19-lite-single.wasm')));
+    expect(wasiProblem(sf)).toMatch(/Emscripten/);
+  });
+  it('refuses a WASI module that is not a command program', () => {
+    // (module (import "wasi_snapshot_preview1" "proc_exit" (func (param i32))))
+    const lib = new Uint8Array([0, 97, 115, 109, 1, 0, 0, 0, 1, 5, 1, 96, 1, 127, 0, 2, 36, 1, 22, 119, 97, 115, 105, 95, 115, 110, 97, 112, 115, 104, 111, 116, 95, 112, 114, 101, 118, 105, 101, 119, 49, 9, 112, 114, 111, 99, 95, 101, 120, 105, 116, 0, 0]);
+    expect(wasiProblem(new WebAssembly.Module(lib))).toMatch(/_start/);
   });
 });
 
@@ -81,6 +94,8 @@ describe.skipIf(!present)('pawnocchio 2.0.1 built for WebAssembly', () => {
     const pos = Chess.fromSetup(parseFen(fen).unwrap()).unwrap();
     expect(pos.isLegal(parseUci(best)!)).toBe(true);
   });
+
+  it('is accepted as an engine a visitor can add', () => { expect(wasiProblem(module)).toBeNull(); });
 
   it('refuses an unlimited search instead of hanging', () => {
     const { send } = session(module);

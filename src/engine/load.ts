@@ -72,7 +72,7 @@ async function zerofish(files: ArrayBuffer[]): Promise<{ transport: Transport }>
   return { transport: workerTransport(worker, free) };
 }
 
-// The engine arrives as gzipped parts (each under the host's file size limit); the worker joins, unpacks and compiles them.
+// The engine arrives as parts (gzipped ones are each under the host's file size limit); the worker joins, unpacks and compiles them.
 async function wasiUci(files: ArrayBuffer[]): Promise<{ transport: Transport }> {
   const worker = new Worker('/wasi-uci.js', { type: 'module' });
   try {
@@ -95,5 +95,12 @@ export async function loadEngine(build: Runnable): Promise<UciEngine> {
   const files = await Promise.all(pkg.files.filter(f => f.role !== 'license').map(f => verified(build.base, build.files.find(x => x.path === f.path)!)));
   const engine = new UciEngine((await FAMILIES[pkg.family](files, pkg)).transport);
   try { await engine.start(pkg.options); } catch (e) { engine.dispose(); throw e; }
+  return engine;
+}
+
+/** Starts a WASI engine from bytes the visitor supplied from their own computer (see web/play/my-engines.ts). */
+export async function loadWasiEngine(bytes: ArrayBuffer): Promise<UciEngine> {
+  const engine = new UciEngine((await wasiUci([bytes.slice(0)])).transport);
+  try { await engine.start(); } catch (e) { engine.dispose(); throw e; }
   return engine;
 }
