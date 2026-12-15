@@ -79,7 +79,7 @@ export const RELEASE_PACKAGES: ReleasePackage[] = [
   {
     id: 'pawnocchio-2.0.1-wasm', family: 'wasi-uci', cli: false, options: [],
     limits: { max: { nodes: 3_000_000, depth: 18, movetime: 10_000 }, default: { nodes: 300_000, depth: 12, movetime: 1000 }, selfTest: { nodes: 100_000, depth: 6, movetime: 200 } },
-    note: 'Built for this site from the official 2.0.1 source with a small patch (engines/pawnocchio-wasm/). One thread, no tablebases. It cannot be stopped in the middle of a search and starts each search afresh, so its time and node limits are capped.',
+    note: 'Built for this site from the official 2.0.1 source with a small patch (engines/pawnocchio-wasm/). One thread, no tablebases. It searches on the thread that reads its commands, so it cannot be stopped in the middle of a search and its time and node limits are capped. The threaded build below can.',
     engine: { name: 'pawnocchio', developer: 'Jonathan Hallström', category: 'nnue', license: 'GPL-3.0 (engine), CC BY-SA 4.0 (network)',
       repositoryUrl: 'https://github.com/JonathanHallstrom/pawnocchio', description: 'Alpha-beta search with an NNUE network trained from zero knowledge on its own games. Written in Zig.' },
     version: '2.0.1',
@@ -91,6 +91,24 @@ export const RELEASE_PACKAGES: ReleasePackage[] = [
       { path: 'LICENSE.txt', from: 'engines/pawnocchio-wasm/LICENSE.txt', role: 'license', sizeBytes: 35149, sha256: '3972dc9744f6499f0f9b2dbf76696f2ae7ad8af9b23dde66d6af86c9dfb36986' },
       { path: 'NETWORK-LICENSE.txt', from: 'engines/pawnocchio-wasm/NETWORK-LICENSE.txt', role: 'license', sizeBytes: 20136, sha256: '925e1b06fa82e379bad225eb67723f7f296266d61b9fe6ac83445cc9778b8e2c' },
       { path: 'wasm.patch', from: 'engines/pawnocchio-wasm/wasm.patch', role: 'license', sizeBytes: 5979, sha256: '74aee63308afbb9a7f6907ccca79f72ee1d983944773e5921f9a1f674517fa33' },
+    ],
+  },
+  {
+    id: 'pawnocchio-2.0.1-wasm-threads', family: 'wasi-uci', cli: false, threaded: true, options: [],
+    limits: { max: { nodes: 20_000_000, depth: 40, movetime: 60_000 }, default: { nodes: 1_000_000, depth: 18, movetime: 1000 }, selfTest: { nodes: 100_000, depth: 6, movetime: 200 } },
+    note: 'Built for this site from the official 2.0.1 source with a small patch (engines/pawnocchio-wasm/), using WebAssembly threads: each search thread is a Web Worker on shared memory, and "stop" ends a search at once. Zig 0.16.0 needed three fixes to its WebAssembly thread support (zig-std-threads.patch). No tablebases. One thread unless asked for more.',
+    engine: { name: 'pawnocchio', developer: 'Jonathan Hallström', category: 'nnue', license: 'GPL-3.0 (engine), CC BY-SA 4.0 (network)',
+      repositoryUrl: 'https://github.com/JonathanHallstrom/pawnocchio', description: 'Alpha-beta search with an NNUE network trained from zero knowledge on its own games. Written in Zig.' },
+    version: '2.0.1',
+    build: { label: 'WebAssembly, multi-threaded', platforms: 'Browsers with WebAssembly threads and SIMD on a cross-origin isolated page', provenance: 'Built from tag v2.0.1 (commit 2903efa) and pawnocchio-nets bbaf113 by scripts/build-pawnocchio-wasm.mjs with Zig 0.16.0 and zig-std-threads.patch; reproducible', requirements: 'About 41 MB download (69 MB unpacked); 16 MB hash by default' },
+    source: 'https://github.com/JonathanHallstrom/pawnocchio/tree/v2.0.1 (commit 2903efa, pawnocchio-nets bbaf113) with wasm-threads.patch from this folder, built with Zig 0.16.0 (its standard library patched by zig-std-threads.patch) for wasm32-wasi with atomics and shared memory',
+    files: [
+      { path: 'pawnocchio-2.0.1-threads.wasm.gz.1', from: 'engines/pawnocchio-wasm/out/pawnocchio-2.0.1-threads.wasm.gz.1', role: 'binary', supplied: true, sizeBytes: 25165824, sha256: 'eaeead696c862b121d3c828b5d3546da7d80a2e573cd2b8a085b57012ee32c5d' },
+      { path: 'pawnocchio-2.0.1-threads.wasm.gz.2', from: 'engines/pawnocchio-wasm/out/pawnocchio-2.0.1-threads.wasm.gz.2', role: 'binary', supplied: true, sizeBytes: 16078176, sha256: '6b9e49b5c2465fd0811489393b60198ac1845fcce08301224de67076f33bbd97' },
+      { path: 'LICENSE.txt', from: 'engines/pawnocchio-wasm/LICENSE.txt', role: 'license', sizeBytes: 35149, sha256: '3972dc9744f6499f0f9b2dbf76696f2ae7ad8af9b23dde66d6af86c9dfb36986' },
+      { path: 'NETWORK-LICENSE.txt', from: 'engines/pawnocchio-wasm/NETWORK-LICENSE.txt', role: 'license', sizeBytes: 20136, sha256: '925e1b06fa82e379bad225eb67723f7f296266d61b9fe6ac83445cc9778b8e2c' },
+      { path: 'wasm-threads.patch', from: 'engines/pawnocchio-wasm/wasm-threads.patch', role: 'license', sizeBytes: 7226, sha256: '81f6ba67b7b9be180cdf7ba5878461a9f81fb460253429de24917874210b9831' },
+      { path: 'zig-std-threads.patch', from: 'engines/pawnocchio-wasm/zig-std-threads.patch', role: 'license', sizeBytes: 3292, sha256: 'a65cd56a456403ce350f84835df7b87ac9b3ab6e60166f7baf278d542d401599' },
     ],
   },
 ];

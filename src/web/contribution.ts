@@ -65,7 +65,7 @@ const identity = {
   },
 };
 
-const runsHere = (pkg: ReturnType<typeof matchPackage>) => pkg !== undefined && (pkg.family !== 'zerofish' || crossOriginIsolated);
+const runsHere = (pkg: ReturnType<typeof matchPackage>) => pkg !== undefined && ((pkg.family !== 'zerofish' && !pkg.threaded) || crossOriginIsolated);
 const family = () => (/Firefox\//.test(navigator.userAgent) ? 'Firefox' : /Chrom(e|ium)\//.test(navigator.userAgent) ? 'Chromium' : /Safari\//.test(navigator.userAgent) ? 'Safari' : 'Other browser');
 
 /** Runs only engines this release ships, and only after their bytes match the hashes. */

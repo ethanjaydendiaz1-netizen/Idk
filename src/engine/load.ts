@@ -1,6 +1,7 @@
 // Loads a shipped engine into a Web Worker, running exactly the bytes whose hashes were checked.
 import { UciEngine, type Transport } from './uci-engine.ts';
 import { matchPackage, type ReleasePackage } from '../shared/release.ts';
+import { usesThreads, WasiProcess, type ThreadWorker } from './wasi-proc.ts';
 
 export interface Runnable { base: string; files: { path: string; role: string; sha256: string; sizeBytes: number }[] }
 
@@ -72,15 +73,57 @@ async function zerofish(files: ArrayBuffer[]): Promise<{ transport: Transport }>
   return { transport: workerTransport(worker, free) };
 }
 
-// The engine arrives as parts (gzipped ones are each under the host's file size limit); the worker joins, unpacks and compiles them.
+async function unpack(files: ArrayBuffer[]): Promise<ArrayBuffer> {
+  const head = new Uint8Array(files[0] ?? new ArrayBuffer(0), 0, Math.min(2, files[0]?.byteLength ?? 0));
+  const joined = new Blob(files);
+  return head[0] === 0x1f && head[1] === 0x8b
+    ? new Response(joined.stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer()
+    : joined.arrayBuffer();
+}
+
+function threadWorker(): ThreadWorker {
+  const w = new Worker('/wasi-thread.js', { type: 'module' });
+  return {
+    postMessage: m => w.postMessage(m),
+    onMessage: fn => { w.onmessage = e => fn(e.data); },
+    onError: fn => { w.onerror = e => { e.preventDefault(); fn(e.message || 'unknown error'); }; },
+    terminate: () => w.terminate(),
+  };
+}
+
+/** A WASI engine running as one process (wasi-proc.ts): it keeps its state between searches and reads "stop" while it searches if it has threads. */
+function processTransport(module: WebAssembly.Module, bytes: Uint8Array): Transport {
+  const threaded = usesThreads(module);
+  let onLine: (line: string) => void = () => {}, onFail: (reason: string) => void = () => {};
+  let quitting = false;
+  const proc = new WasiProcess(module, bytes, threadWorker, l => onLine(l), reason => { if (!quitting) onFail(reason); });
+  return {
+    post(c) {
+      // An engine without threads searches on the thread that reads commands, so a search without a limit would never end.
+      if (!threaded && /^go\b/.test(c) && /\binfinite\b/.test(c)) { onLine('info string this engine cannot search without a limit'); onLine('bestmove 0000'); return; }
+      if (c.trim() === 'quit') quitting = true;
+      try { proc.send(c); } catch (e) { onFail((e as Error).message); }
+    },
+    listen(line, fail) { onLine = line; onFail = fail; proc.start(); },
+    terminate: () => { quitting = true; proc.terminate(); },
+  };
+}
+
+// The engine arrives as parts (gzipped ones are each under the host's file size limit), joined and unpacked here. With shared
+// memory (a cross-origin isolated page) it runs as a process; otherwise only an engine without threads can run, one search at
+// a time in the batch worker (wasi.ts).
 async function wasiUci(files: ArrayBuffer[]): Promise<{ transport: Transport }> {
+  const bytes = await unpack(files);
+  const module = await WebAssembly.compile(bytes);
+  if (typeof SharedArrayBuffer === 'function' && globalThis.crossOriginIsolated !== false) return { transport: processTransport(module, new Uint8Array(bytes)) };
+  if (usesThreads(module)) throw new Error('This engine uses threads, which need a cross-origin isolated page, which this browser tab is not.');
   const worker = new Worker('/wasi-uci.js', { type: 'module' });
   try {
     await new Promise<void>((resolve, reject) => {
       const timer = setTimeout(() => reject(new Error('The engine did not start.')), 60_000);
       worker.onmessage = e => { clearTimeout(timer); e.data?.ready ? resolve() : reject(new Error(`The engine did not start: ${e.data?.failed ?? 'unexpected output'}`)); };
       worker.onerror = e => { e.preventDefault(); clearTimeout(timer); reject(new Error(`The engine crashed while starting: ${e.message || 'unknown error'}`)); };
-      worker.postMessage({ parts: files }, files);
+      worker.postMessage({ parts: [bytes] }, [bytes]);
     });
   } catch (e) { worker.terminate(); throw e; }
   return { transport: workerTransport(worker) };

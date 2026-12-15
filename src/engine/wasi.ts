@@ -1,7 +1,7 @@
-// Runs a UCI engine compiled to WebAssembly (WASI preview 1) that has no threads. Such an engine reads its commands from stdin
-// and blocks while it searches, so it cannot listen for "stop". A session keeps the position and options, and for each "go"
-// starts the engine afresh with exactly those commands, then "quit". The engine gets no files, no environment and no clock
-// other than the real one.
+// Runs a UCI engine compiled to WebAssembly (WASI preview 1) without threads, one search at a time, where shared memory is not
+// available (a page that is not cross-origin isolated); otherwise wasi-proc.ts runs it as a process. A session keeps the
+// position and options, and for each "go" starts the engine afresh with exactly those commands, then "quit". The engine gets
+// no files, no environment and no clock other than the real one.
 
 export class WasiExit { constructor(readonly code: number) {} }
 

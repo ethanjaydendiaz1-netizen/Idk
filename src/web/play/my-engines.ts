@@ -1,12 +1,14 @@
 // Engines a visitor adds from their own computer. They are kept in this browser's IndexedDB and never sent to the server, so no
-// one else can see or play them. Only WASI WebAssembly programs are accepted: such a program can call nothing but the few
-// functions in engine/wasi.ts, so a hostile file cannot reach the page, the network or the visitor's account.
+// one else can see or play them. Only WASI WebAssembly programs are accepted, with or without wasi-threads: such a program can
+// call nothing but the few functions in engine/wasi-proc.ts, so a hostile file cannot reach the page, the network or the
+// visitor's account.
 import { Chess } from 'chessops/chess';
 import { parseUci } from 'chessops/util';
 import { loadWasiEngine } from '../../engine/load.ts';
+import { usesThreads } from '../../engine/wasi-proc.ts';
 import type { UciEngine } from '../../engine/uci-engine.ts';
 
-export interface MyEngine { id: string; name: string; fileName: string; sizeBytes: number; sha256: string; chess960: boolean; addedAt: number }
+export interface MyEngine { id: string; name: string; fileName: string; sizeBytes: number; sha256: string; chess960: boolean; addedAt: number; /** Built with wasi-threads. */ threads?: boolean }
 interface Stored extends MyEngine { bytes: ArrayBuffer }
 
 export const MAX_ENGINE_BYTES = 300 * 1024 * 1024;
@@ -63,11 +65,19 @@ async function unpacked(bytes: ArrayBuffer): Promise<ArrayBuffer> {
 /** What is wrong with this module as a UCI engine for this page, or null if it is the right kind of program. */
 export function wasiProblem(module: WebAssembly.Module): string | null {
   const imports = WebAssembly.Module.imports(module);
-  const foreign = [...new Set(imports.filter(i => i.module !== 'wasi_snapshot_preview1').map(i => i.module))];
-  if (foreign.length) return `It needs functions from "${foreign.slice(0, 3).join('", "')}", so it is not a plain WASI program. Engines built with Emscripten come with their own JavaScript loader, which this page does not run. Build for wasm32-wasi without threads.`;
-  if (imports.some(i => i.kind === 'memory')) return 'It expects shared memory from outside, which means a threaded build. Build it without threads.';
+  const allowed = (i: WebAssembly.ModuleImportDescriptor) => i.kind === 'memory' ||
+    (i.kind === 'function' && (i.module === 'wasi_snapshot_preview1' || (i.module === 'wasi' && i.name === 'thread-spawn')));
+  const foreign = [...new Set(imports.filter(i => !allowed(i)).map(i => i.module))];
+  if (foreign.length) return `It needs "${foreign.slice(0, 3).join('", "')}", so it is not a WASI program. Engines built with Emscripten come with their own JavaScript loader, which this page does not run. Build for wasm32-wasi, with or without wasi-threads.`;
+  const memories = imports.filter(i => i.kind === 'memory');
+  if (memories.length > 1) return 'It expects more than one memory from outside, which no WASI program does.';
   const exports = WebAssembly.Module.exports(module).map(e => e.name);
-  if (!exports.includes('_start') || !exports.includes('memory')) return 'It has no "_start" entry point or memory export, so it is not a WASI command program.';
+  if (!exports.includes('_start')) return 'It has no "_start" entry point, so it is not a WASI command program.';
+  if (!memories.length && !exports.includes('memory')) return 'It neither exports its memory nor expects one from outside, so its output could not be read.';
+  if (usesThreads(module)) {
+    if (!memories.length) return 'It starts threads but does not import its memory, so the threads could not share it. Link it with --import-memory and --shared-memory.';
+    if (!exports.includes('wasi_thread_start')) return 'It starts threads but has no "wasi_thread_start" export, so they would have nowhere to begin.';
+  }
   return null;
 }
 
@@ -95,6 +105,7 @@ export async function addMyEngine(file: File, progress: (step: string) => void):
       id: sha256, sha256, bytes: raw, sizeBytes: raw.byteLength, fileName: file.name.slice(0, 120), addedAt: Date.now(),
       name: (engine.idName || file.name.replace(/\.wasm(\.gz)?$/i, '')).slice(0, 60),
       chess960: engine.options.some(o => o.name === 'UCI_Chess960'),
+      threads: usesThreads(module),
     };
     progress('Saving it in this browser');
     await tx('readwrite', s => s.put(entry));

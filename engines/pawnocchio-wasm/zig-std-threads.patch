@@ -1,0 +1,81 @@
+diff --git a/std/Io/Threaded.zig b/std/Io/Threaded.zig
+--- a/std/Io/Threaded.zig
++++ b/std/Io/Threaded.zig
+@@ -956,7 +956,7 @@
+             comptime assert(builtin.cpu.has(.wasm, .atomics));
+             // TODO implement cancelation for WASM futex waits by signaling the futex
+             if (!uncancelable) try Thread.checkCancel();
+-            const to: i64 = if (timeout_ns) |ns| ns else -1;
++            const to: i64 = if (timeout_ns) |ns| @intCast(@min(ns, std.math.maxInt(i64))) else -1;
+             const signed_expect: i32 = @bitCast(expect);
+             const result = asm volatile (
+                 \\local.get %[ptr]
+diff --git a/std/Thread.zig b/std/Thread.zig
+--- a/std/Thread.zig
++++ b/std/Thread.zig
+@@ -960,8 +960,9 @@
+             var bytes: usize = std.wasm.page_size;
+ 
+             bytes = std.mem.alignForward(usize, bytes, 16); // align stack to 16 bytes
+-            stack_offset = bytes;
+             bytes += @max(std.wasm.page_size, config.stack_size);
++            // The stack grows down, so the thread starts at its top.
++            stack_offset = bytes;
+ 
+             bytes = std.mem.alignForward(usize, bytes, __tls_align());
+             tls_offset = bytes;
+diff --git a/std/heap/BrkAllocator.zig b/std/heap/BrkAllocator.zig
+--- a/std/heap/BrkAllocator.zig
++++ b/std/heap/BrkAllocator.zig
+@@ -12,7 +12,20 @@
+ const math = std.math;
+ 
+ comptime {
+-    if (!builtin.single_threaded) @compileError("unsupported");
++    if (!builtin.single_threaded and !builtin.cpu.arch.isWasm()) @compileError("unsupported");
++}
++
++/// With WebAssembly threads, alloc and free take this lock. They are short and never wait for anything else.
++var lock_word: std.atomic.Value(u32) = .init(0);
++
++fn lock() void {
++    if (builtin.single_threaded) return;
++    while (lock_word.cmpxchgWeak(0, 1, .acquire, .monotonic) != null) std.atomic.spinLoopHint();
++}
++
++fn unlock() void {
++    if (builtin.single_threaded) return;
++    lock_word.store(0, .release);
+ }
+ 
+ next_addrs: [size_class_count]usize = @splat(0),
+@@ -50,6 +63,8 @@
+ fn alloc(ctx: *anyopaque, len: usize, alignment: Alignment, return_address: usize) ?[*]u8 {
+     _ = ctx;
+     _ = return_address;
++    lock();
++    defer unlock();
+     // Make room for the freelist next pointer.
+     const actual_len = @max(len +| @sizeOf(usize), alignment.toByteUnits());
+     const slot_size = math.ceilPowerOfTwo(usize, actual_len) catch return null;
+@@ -129,6 +144,8 @@
+ ) void {
+     _ = ctx;
+     _ = return_address;
++    lock();
++    defer unlock();
+     const buf_align = alignment.toByteUnits();
+     const actual_len = @max(buf.len + @sizeOf(usize), buf_align);
+     const slot_size = math.ceilPowerOfTwoAssert(usize, actual_len);
+diff --git a/std/heap.zig b/std/heap.zig
+--- a/std/heap.zig
++++ b/std/heap.zig
+@@ -13,7 +13,7 @@
+ pub const SmpAllocator = @import("heap/SmpAllocator.zig");
+ pub const FixedBufferAllocator = @import("heap/FixedBufferAllocator.zig");
+ pub const PageAllocator = @import("heap/PageAllocator.zig");
+-pub const WasmAllocator = if (builtin.single_threaded) BrkAllocator else @compileError("unimplemented");
++pub const WasmAllocator = BrkAllocator;
+ pub const BrkAllocator = @import("heap/BrkAllocator.zig");
+ 
+ pub const DebugAllocatorConfig = @import("heap/debug_allocator.zig").Config;

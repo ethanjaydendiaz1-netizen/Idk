@@ -24,12 +24,15 @@ const STOCKFISH_LEVELS = [
   { name: 'Level 3', detail: '3,000 nodes', nodes: 3_000 }, { name: 'Level 4', detail: '30,000 nodes', nodes: 30_000 },
   { name: 'Level 5', detail: '1 second a move', ms: 1000 },
 ];
-/** A visitor's own engine cannot be stopped mid-search, so its levels are times it keeps to itself. */
+/** A visitor's own engine may not stop mid-search (one without threads cannot), so its levels are times it keeps to itself. */
 const OWN_LEVELS = [
   { name: 'Quick', detail: '0.2 seconds a move', ms: 200 }, { name: '1 second', detail: '1 second a move', ms: 1000 },
   { name: '3 seconds', detail: '3 seconds a move', ms: 3000 }, { name: '10 seconds', detail: '10 seconds a move', ms: 10_000 },
 ];
 const STUDENT_LEVELS = [{ name: 'Quick', detail: '2,000 nodes', nodes: 2_000 }, { name: 'Thinking', detail: '20,000 nodes', nodes: 20_000 }, { name: 'Deep', detail: '100,000 nodes', nodes: 100_000 }];
+
+/** Search threads for an engine built with WebAssembly threads: this computer's cores but one, for the page, and at most four. */
+export const playThreads = () => Math.max(1, Math.min(4, (globalThis.navigator?.hardwareConcurrency || 2) - 1));
 
 /** The Grandmaster computer feature (shop): one more level, ten times the strongest free one, searched on this computer. */
 const GM_STOCKFISH = { name: 'Grandmaster', detail: '10 seconds a move', ms: 10_000 };
@@ -45,11 +48,12 @@ export async function availableOpponents(grandmaster = false): Promise<OpponentS
       const pkg = matchPackage(b.runtime.files);
       if (!pkg) continue;
       if (pkg.family === 'stockfish-js') out.push({ id: b.id, name: `Stockfish ${b.version}`, tagline: 'Alpha-beta search with an NNUE network: millions of positions, pruned to a handful of lines.', kind: 'stockfish', variants: ['standard', 'chess960'], levels: grandmaster ? [...STOCKFISH_LEVELS, GM_STOCKFISH] : STOCKFISH_LEVELS, build: b });
-      if (pkg.family === 'wasi-uci') out.push({ id: b.id, name: `pawnocchio ${b.version}`, tagline: 'An NNUE engine written in Zig, its network trained from zero on its own games. A 41 MB download the first time.', kind: 'pawnocchio', variants: ['standard', 'chess960'], levels: grandmaster ? [...STOCKFISH_LEVELS, GM_STOCKFISH] : STOCKFISH_LEVELS, build: b });
+      if (pkg.family === 'wasi-uci') out.push({ id: b.id, name: `pawnocchio ${b.version}${pkg.threaded ? '' : ' (one thread)'}`, kind: 'pawnocchio', variants: ['standard', 'chess960'], levels: grandmaster ? [...STOCKFISH_LEVELS, GM_STOCKFISH] : STOCKFISH_LEVELS, build: b,
+        tagline: `An NNUE engine written in Zig, its network trained from zero on its own games.${pkg.threaded ? ` Searches with ${playThreads()} thread${playThreads() === 1 ? '' : 's'} on this computer.` : ''} A 41 MB download the first time.` });
       if (pkg.family === 'zerofish') out.push({ id: b.id, name: 'Leela (Maia 1500 network)', tagline: 'A neural network trained on human games, guiding a tree search.', kind: 'lc0', variants: ['standard'], levels: [{ name: 'One node', detail: 'the network’s first instinct' }], build: b });
     }
   } catch { /* offline or no server: the built-in opponents still work */ }
-  for (const m of await listMyEngines()) out.push({ id: `own:${m.id}`, name: m.name, tagline: `Your engine, from ${m.fileName}. Saved in this browser only; nobody else can see it.`, kind: 'own', variants: m.chess960 ? ['standard', 'chess960'] : ['standard'], levels: OWN_LEVELS, own: m });
+  for (const m of await listMyEngines()) out.push({ id: `own:${m.id}`, name: m.name, tagline: `Your engine, from ${m.fileName}${m.threads ? `, searching with ${playThreads()} thread${playThreads() === 1 ? '' : 's'}` : ''}. Saved in this browser only; nobody else can see it.`, kind: 'own', variants: m.chess960 ? ['standard', 'chess960'] : ['standard'], levels: OWN_LEVELS, own: m });
   out.push({ id: 'student', name: 'UCRN Student', tagline: 'The engine this network trains: alpha-beta search over a learned evaluation (here, material values).', kind: 'student', variants: ['standard'], levels: grandmaster ? [...STUDENT_LEVELS, GM_STUDENT] : STUDENT_LEVELS });
   out.push({ id: 'bot', name: 'Variant bot', tagline: 'A small search that knows every mode on this page, fog of war included, and never peeks through the fog.', kind: 'bot', variants: 'all', levels: BOT_LEVELS.map(l => ({ name: l.name, detail: `depth ${l.o.depth}` })) });
   return out;
@@ -93,6 +97,8 @@ async function startMover(o: OpponentSpec, level: number): Promise<Mover> {
     };
   }
   const engine: UciEngine = o.own ? await startMyEngine(o.own.id) : await loadEngine(o.build!.runtime!);
+  const pkg = o.build?.runtime ? matchPackage(o.build.runtime.files) : undefined;
+  if ((o.own?.threads || (pkg?.family === 'wasi-uci' && pkg.threaded)) && engine.options.some(x => x.name === 'Threads')) engine.setOption('Threads', playThreads());
   const lv: { ms?: number; nodes?: number } | undefined = (o.own ? OWN_LEVELS : STOCKFISH_LEVELS)[level];
   let chess960 = false;
   return {

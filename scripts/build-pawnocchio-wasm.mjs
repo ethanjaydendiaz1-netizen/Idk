@@ -1,12 +1,15 @@
 #!/usr/bin/env node
-// Builds the browser version of pawnocchio 2.0.1 from the project's own source, the way the shipped files were made:
-// Zig 0.16.0 (checked against its published hash), tag v2.0.1 at a pinned commit, its network submodule at a pinned commit,
-// engines/pawnocchio-wasm/wasm.patch, then a WebAssembly build. The result must have the pinned SHA-256; it is then gzipped
-// and split into parts small enough for Cloudflare's 25 MiB static-file limit, in engines/pawnocchio-wasm/out/.
+// Builds the browser versions of pawnocchio 2.0.1 from the project's own source, the way the shipped files were made:
+// Zig 0.16.0 (checked against its published hash), tag v2.0.1 at a pinned commit, its network submodule at a pinned commit.
+// - single thread: engines/pawnocchio-wasm/wasm.patch, then a wasm32-wasi build;
+// - threads: wasm-threads.patch, then a wasm32-wasi build with atomics and shared memory, made by Zig's standard library
+//   with zig-std-threads.patch applied to a copy of it (three bugs in 0.16.0's WebAssembly thread support, see README.md).
+// Each result must have its pinned SHA-256; it is then gzipped and split into parts small enough for Cloudflare's 25 MiB
+// static-file limit, in engines/pawnocchio-wasm/out/.
 // Needs git, tar and network access to ziglang.org and github.com. Usage: node scripts/build-pawnocchio-wasm.mjs [--work DIR]
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { arch, platform, tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -26,8 +29,11 @@ const ZIG = {
 };
 const SOURCE = { repo: 'https://github.com/JonathanHallstrom/pawnocchio', tag: 'v2.0.1', commit: '2903efa6652d1b00d0bdd2fb5983ba35165e9282', nets: 'bbaf11347430bfedbf27461a1c3c2b360aa5e930' };
 const NETWORK_SHA256 = '8b1d78b2908d330ace30ab69c3679a44db8176e0d6bf4116b60da8c383a4bc17';
-const WASM_SHA256 = '1ab1f3dfdfdc36a1e4ebc18521fef33dd43e47fa4e4a374aefe4a1ea5b98d609';
 const CPU = 'generic+simd128+bulk_memory+sign_ext+nontrapping_fptoint';
+const BUILDS = [
+  { name: 'pawnocchio-2.0.1', patch: 'wasm.patch', cpu: CPU, zigPatch: null, sha256: '1ab1f3dfdfdc36a1e4ebc18521fef33dd43e47fa4e4a374aefe4a1ea5b98d609' },
+  { name: 'pawnocchio-2.0.1-threads', patch: 'wasm-threads.patch', cpu: `${CPU}+atomics`, zigPatch: 'zig-std-threads.patch', sha256: '0e2699623b9a8b5b948f9d8dc1a5fe17c93f3fe9ea7d5e32c46376cd0e139b07' },
+];
 const PART_BYTES = 24 * 1024 * 1024;
 
 const sha256 = b => createHash('sha256').update(b).digest('hex');
@@ -48,30 +54,41 @@ if (!existsSync(join(zigDir, 'zig'))) {
   run('tar', ['-xJf', tarball], work);
 }
 
-const src = join(work, 'pawnocchio');
-if (!existsSync(src)) {
-  console.log(`Cloning ${SOURCE.repo} ${SOURCE.tag}…`);
-  run('git', ['clone', '--quiet', '--depth', '1', '--branch', SOURCE.tag, SOURCE.repo, src], work);
-  run('git', ['submodule', 'update', '--init', '--depth', '1'], src);
-  run('git', ['apply', join(here, 'wasm.patch')], src);
-}
-if (run('git', ['rev-parse', 'HEAD'], src) !== SOURCE.commit) fail(`${SOURCE.tag} is not at the pinned commit ${SOURCE.commit}.`);
-if (run('git', ['rev-parse', 'HEAD'], join(src, 'pawnocchio-nets')) !== SOURCE.nets) fail('The network submodule is not at the pinned commit.');
-if (sha256(readFileSync(join(src, 'pawnocchio-nets/networks/pp_new2.nnue'))) !== NETWORK_SHA256) fail('The network file does not match its pinned SHA-256.');
-
-console.log('Building (a minute or two)…');
-const prefix = join(work, 'install');
-execFileSync(join(zigDir, 'zig'), ['build', '--release=fast', '-Dtarget=wasm32-wasi', `-Dcpu=${CPU}`, '-Duse_tbs=false', '-Dversion_string=2.0.1', '--prefix', prefix],
-  { cwd: src, stdio: 'inherit', env: { ...process.env, ZIG_GLOBAL_CACHE_DIR: join(work, 'zig-cache') } });
-const wasm = readFileSync(join(prefix, 'bin/pawnocchio.wasm'));
-if (sha256(wasm) !== WASM_SHA256) fail(`The build is ${sha256(wasm)}, not the pinned ${WASM_SHA256}. Not written.`);
-
-const gz = gzipSync(wasm, { level: 9 });
 const out = join(here, 'out');
 mkdirSync(out, { recursive: true });
-for (let i = 0, n = 1; i < gz.length; i += PART_BYTES, n++) {
-  const part = gz.subarray(i, i + PART_BYTES);
-  writeFileSync(join(out, `pawnocchio-2.0.1.wasm.gz.${n}`), part);
-  console.log(`pawnocchio-2.0.1.wasm.gz.${n}  ${part.length} bytes  sha256 ${sha256(part)}`);
+for (const b of BUILDS) {
+  const src = join(work, b.name);
+  if (!existsSync(src)) {
+    console.log(`Cloning ${SOURCE.repo} ${SOURCE.tag} for ${b.name}…`);
+    run('git', ['clone', '--quiet', '--depth', '1', '--branch', SOURCE.tag, SOURCE.repo, src], work);
+    run('git', ['submodule', 'update', '--init', '--depth', '1'], src);
+    run('git', ['apply', join(here, b.patch)], src);
+  }
+  if (run('git', ['rev-parse', 'HEAD'], src) !== SOURCE.commit) fail(`${SOURCE.tag} is not at the pinned commit ${SOURCE.commit}.`);
+  if (run('git', ['rev-parse', 'HEAD'], join(src, 'pawnocchio-nets')) !== SOURCE.nets) fail('The network submodule is not at the pinned commit.');
+  if (sha256(readFileSync(join(src, 'pawnocchio-nets/networks/pp_new2.nnue'))) !== NETWORK_SHA256) fail('The network file does not match its pinned SHA-256.');
+
+  const libArgs = [];
+  if (b.zigPatch) {
+    const lib = join(work, `zig-lib-${b.name}`);
+    if (!existsSync(lib)) {
+      cpSync(join(zigDir, 'lib'), lib, { recursive: true });
+      run('git', ['apply', join(here, b.zigPatch)], lib);
+    }
+    libArgs.push('--zig-lib-dir', lib);
+  }
+  console.log(`Building ${b.name} (a minute or two)…`);
+  const prefix = join(work, `install-${b.name}`);
+  execFileSync(join(zigDir, 'zig'), ['build', ...libArgs, '--release=fast', '-Dtarget=wasm32-wasi', `-Dcpu=${b.cpu}`, '-Duse_tbs=false', '-Dversion_string=2.0.1', '--prefix', prefix],
+    { cwd: src, stdio: 'inherit', env: { ...process.env, ZIG_GLOBAL_CACHE_DIR: join(work, 'zig-cache') } });
+  const wasm = readFileSync(join(prefix, 'bin/pawnocchio.wasm'));
+  if (sha256(wasm) !== b.sha256) fail(`${b.name} is ${sha256(wasm)}, not the pinned ${b.sha256}. Not written.`);
+
+  const gz = gzipSync(wasm, { level: 9 });
+  for (let i = 0, n = 1; i < gz.length; i += PART_BYTES, n++) {
+    const part = gz.subarray(i, i + PART_BYTES);
+    writeFileSync(join(out, `${b.name}.wasm.gz.${n}`), part);
+    console.log(`${b.name}.wasm.gz.${n}  ${part.length} bytes  sha256 ${sha256(part)}`);
+  }
 }
 console.log(`Done: the parts are in ${out}. Their hashes must equal the ones in src/shared/release.ts.`);

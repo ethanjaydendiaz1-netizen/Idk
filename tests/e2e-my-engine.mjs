@@ -9,11 +9,13 @@ import { join } from 'node:path';
 import { migrate, newState, remove, SECRETS, start } from './server.mjs';
 
 const OUT = 'engines/pawnocchio-wasm/out';
-if (!existsSync(`${OUT}/pawnocchio-2.0.1.wasm.gz.1`)) { console.log('Your-engines end-to-end: SKIPPED, engines/pawnocchio-wasm/out/ is not present.'); process.exit(0); }
+if (!existsSync(`${OUT}/pawnocchio-2.0.1.wasm.gz.1`) || !existsSync(`${OUT}/pawnocchio-2.0.1-threads.wasm.gz.1`)) { console.log('Your-engines end-to-end: SKIPPED, engines/pawnocchio-wasm/out/ is not present.'); process.exit(0); }
 mkdirSync('tests/shots', { recursive: true });
 const files = mkdtempSync(join(tmpdir(), 'ucrn-my-engine-'));
 const engineFile = join(files, 'my-pawnocchio.wasm.gz');
 writeFileSync(engineFile, Buffer.concat([readFileSync(`${OUT}/pawnocchio-2.0.1.wasm.gz.1`), readFileSync(`${OUT}/pawnocchio-2.0.1.wasm.gz.2`)]));
+const threadedFile = join(files, 'my-pawnocchio-threads.wasm.gz');
+writeFileSync(threadedFile, Buffer.concat([readFileSync(`${OUT}/pawnocchio-2.0.1-threads.wasm.gz.1`), readFileSync(`${OUT}/pawnocchio-2.0.1-threads.wasm.gz.2`)]));
 const emscripten = 'node_modules/stockfish/bin/stockfish-19-lite-single.wasm';
 const junk = join(files, 'notes.wasm'); writeFileSync(junk, 'this is not an engine');
 
@@ -79,6 +81,23 @@ try {
   await a.locator('.my-engine-list').waitFor({ state: 'detached' });
   assert.equal(await a.getByRole('button', { name: /Your engine, from/ }).count(), 0);
   step('the visitor can remove it again');
+
+  const workers = [];
+  a.on('worker', w => workers.push(w.url()));
+  await openPanel(a);
+  await a.getByLabel('Add your engine').setInputFiles(threadedFile);
+  await a.getByText('pawnocchio 2.0.1 passed the checks and is saved in this browser.').waitFor({ timeout: 120_000 });
+  const cores = await a.evaluate(() => navigator.hardwareConcurrency);
+  const threads = Math.max(1, Math.min(4, (cores || 2) - 1));
+  await a.getByRole('button', { name: new RegExp(`^pawnocchio 2\\.0\\.1 Your engine, from my-pawnocchio-threads\\.wasm\\.gz, searching with ${threads} thread`) }).click();
+  await a.getByLabel('Strength').selectOption({ index: 1 });
+  await a.getByLabel('You play').selectOption('white');
+  await a.getByRole('button', { name: 'Play pawnocchio 2.0.1' }).click();
+  await sq(a, 'd2').click(); await sq(a, 'd4').click();
+  await a.waitForFunction(() => /^1\. d2d4 \S+/.test(document.querySelector('.movelist div')?.textContent ?? ''), null, { timeout: 60_000 });
+  const engineWorkers = workers.filter(u => u.endsWith('/wasi-thread.js')).length;
+  assert.ok(engineWorkers >= 1 + threads, `the engine ran on its own threads (${engineWorkers} engine workers for ${threads} search threads)`);
+  step(`an engine built with WebAssembly threads is accepted too, and plays with ${threads} search threads (${engineWorkers} engine workers)`);
 
   assert.deepEqual(problems, [], 'no page errors');
   console.log('Your-engines end-to-end: passed');

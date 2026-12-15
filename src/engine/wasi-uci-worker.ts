@@ -1,4 +1,4 @@
-// Web Worker for engines built as WASI programs without threads (see wasi.ts). The first message carries the engine (one file
+// Web Worker for engines built as WASI programs without threads, on pages without shared memory (see wasi.ts). The first message carries the engine (one file
 // or several parts, gzipped or not), already checked by the page; every later message is one UCI command. The program can call
 // only the WASI functions in wasi.ts: no network, no page, no storage.
 import { UciSession } from './wasi.ts';
