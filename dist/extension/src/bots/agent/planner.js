@@ -63,7 +63,7 @@ export class Planner {
       if (k > t.end || k < t.lethalFrom) continue;
       const rr = R + t.r + t.grow * k + this.P.safety;
       const d2 = segPointDist2(t.xs[k - 1], t.ys[k - 1], t.xs[k], t.ys[k], x, y);
-      if (d2 < rr * rr) return -1;
+      if (d2 < rr * rr) { if (t.soft) { c += t.soft; continue; } return -1; }
       const d = Math.sqrt(d2) - rr;
       if (d < comfort) c += wc * (comfort - d) * (comfort - d);
     }

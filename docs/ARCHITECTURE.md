@@ -468,3 +468,19 @@ Point-blank deaths came from fire around other tanks: shells are thickest next t
   (deaths 77 vs 79 over 4 runs, fewer kills), wHeat 30 for all, Ambusher first-strike threshold (fewer kills),
   Vulture close-range revenge trigger (even), Sniper without pressure shots, Sniper standoff 300, trapAim 6,
   lower Sniper exposure weight.
+
+### Round 35: thinking like the shooter (kill boxes, phantom shells, strike first)
+
+- **Kill box** (`killBox`): the bot runs its own trap-shot check against itself. For each enemy in range with ammo,
+  it tries the direct angle plus angles the enemy's barrel can reach in 0.35 s. If any shot fired now would leave
+  the spot with no escape, the spot is a kill box. It is predictive: 70–83% of shell deaths had a kill box in the
+  second BEFORE the killing shell was fired, vs 10% for any 1 s window. Each check costs about 0.6 ms.
+- **Phantom shell**: the enemy's trap shot is added to the dodge planner as if fired 16 ticks after it was
+  spotted, as a soft threat (cost 600, not a hit). The planner keeps the bot dodgeable if the shot does come.
+- **Strike first** (`kbStrike` 0.6): an enemy holding a trap shot is about to fire, so the bot's shot threshold
+  against that enemy drops to 0.6×.
+- Measured (A/B, 10 runs × 8 matches, plain and frenzy): deaths 264 vs 283 (−7%), kills 255 vs 255, ahead in 7 of
+  10 runs. Rejected: escaping kill boxes by goal (87/116 vs 107/98, and time in kill boxes did not drop), heavy
+  phantoms (cost 3000: 81/107 vs 110/103; bots stopped attacking).
+- On for Hard, Insane and Untouchable. Off for Rookie and Normal, and when a weak device lightens to quality
+  level 2+. CPU: +12% with 8 bots.

@@ -24,7 +24,7 @@ export const DEFAULT_PARAMS = Object.freeze({
   fireThr: [0.22, 0.32, 0.5], doubleThr: 0.25, shotgunThr: 0.5,
   shieldTrigger: 15, homingMaxCells: 2, wLaserDanger: 250,
   gatlingThr: 0.2, fragThr: 0.35, fragBlast: 75, deathrayThr: 0.55,
-  rcMaxCells: 6, sideTargets: 0, ramDist: 60, wRam: 400, wPB: 0, pbDist: 120, pbFacing: true, doomBoost: 6, ruleAdapt: true, ruleDistance: false, trapFire: false, sureShot: 0, trapAim: 0, fireBase: 0.85, mineSpacing: 2, wBlastDanger: 400, blastPredict: true,
+  rcMaxCells: 6, sideTargets: 0, ramDist: 60, wRam: 400, wPB: 0, pbDist: 120, pbFacing: true, doomBoost: 6, phantom: true, kbEvery: 6, kbDelay: 16, phantomMax: 1, phantomCost: 600, kbStrike: 0.6, ruleAdapt: true, ruleDistance: false, trapFire: false, sureShot: 0, trapAim: 0, fireBase: 0.85, mineSpacing: 2, wBlastDanger: 400, blastPredict: true,
   reactTicks: 0, maxTracks: 64, calmSkip: true, squeeze: true, deepBeam: 40, deepSeg: 5, longTicks: 150, longBeam: 10, longSeg: 10,
   wSpace: 60, spaceDist: 115, zoneMargin: 30, wZone: 4,
   gapTiming: true, gapCount: 6, gapEvery: 6, wSched: 2.5, replanEvery: 2, clearTicks: 15, wBump: 40, weaponPatience: 4, maxIdle: 30, idleQuick: 15,
@@ -139,9 +139,10 @@ export class Agent {
     level = this.P.noLighten ? 0 : Math.max(0, level + (this.P.qualityBias || 0));
     if (level === this.quality) return;
     this.quality = level;
-    if (!this.baseQ) this.baseQ = { k1: this.P.k1, aimEvery: this.P.aimEvery, beam: this.P.beam, emergencySamples: this.P.emergencySamples, hypTicks: this.P.hypTicks, maxTracks: this.P.maxTracks, escapeTop: this.P.escapeTop, heatEvery: this.P.heatEvery, longBeam: this.P.longBeam, deepBeam: this.P.deepBeam, replanEvery: this.P.replanEvery, doomBoost: this.P.doomBoost, trapAim: this.P.trapAim, duelHeat: this.P.duelHeat };
+    if (!this.baseQ) this.baseQ = { k1: this.P.k1, aimEvery: this.P.aimEvery, beam: this.P.beam, emergencySamples: this.P.emergencySamples, hypTicks: this.P.hypTicks, maxTracks: this.P.maxTracks, escapeTop: this.P.escapeTop, heatEvery: this.P.heatEvery, longBeam: this.P.longBeam, deepBeam: this.P.deepBeam, replanEvery: this.P.replanEvery, doomBoost: this.P.doomBoost, trapAim: this.P.trapAim, duelHeat: this.P.duelHeat, phantom: this.P.phantom };
     const b = this.baseQ;
     const q = level >= 1 ? { k1: b.k1.filter((_, i) => i % 2 === 0 || i === b.k1.length - 1), aimEvery: b.aimEvery + 3 * level, beam: Math.max(2, b.beam - 2), emergencySamples: Math.round(b.emergencySamples / 2), hypTicks: Math.min(b.hypTicks, 120), maxTracks: Math.min(b.maxTracks, 44), longBeam: Math.max(6, Math.round(b.longBeam * 0.7)), deepBeam: Math.round(b.deepBeam / 2), replanEvery: Math.max(b.replanEvery, 3) } : b;
+    if (level >= 1) q.phantom = level >= 2 ? false : b.phantom;
     if (level >= 2) Object.assign(q, { k1: [b.k1[0], b.k1[Math.floor(b.k1.length / 2)], b.k1[b.k1.length - 1]], hypTicks: Math.min(b.hypTicks, 90), maxTracks: Math.min(b.maxTracks, 32), escapeTop: Math.min(b.escapeTop, 3), heatEvery: b.heatEvery * 2, longBeam: Math.min(b.longBeam, 6), deepBeam: Math.min(b.deepBeam, 20), replanEvery: Math.max(b.replanEvery, 4) });
     if (level >= 3) Object.assign(q, { k1: [b.k1[0], b.k1[b.k1.length - 1]], aimEvery: b.aimEvery + 9, hypTicks: Math.min(b.hypTicks, 60), maxTracks: Math.min(b.maxTracks, 24), longBeam: 4, deepBeam: 12, replanEvery: Math.max(b.replanEvery, 6), emergencySamples: 40, heatEvery: b.heatEvery * 3 });
     if (this.P.keepAim) { q.aimEvery = b.aimEvery; q.hypTicks = b.hypTicks; }
@@ -339,15 +340,20 @@ export class Agent {
     const exposure = opp && oppAmmo > 0 && me.shieldT < 1 ? { x: opp.x, y: opp.y, w: (this.tactics.wExposure ?? P.wExposureAttack) * (this.nudge ? 0.5 : 1) } : null;
     const holding = this.aim && this.aim.score >= 0.3 && !this.nudge;
     if (this.nudge) wAim *= 0.2;
-    const calm = !tracks.length && !world.mines.length && me.frozenT <= 0 && this.planner.last && this.planner.last.cost < C_COLL;
+    let ptracks = tracks;
+    if (P.phantom) {
+      if ((world.tick + this.id) % P.kbEvery === 0) this.phantoms = world.fog || me.frozenT > 0 ? [] : this.killBox(world, me, me.x, me.y, Math.max(2, P.phantomMax)).slice(0, P.phantomMax).map((q) => ({ ...q, t0: world.tick }));
+      if (this.phantoms && this.phantoms.length && P.phantomCost > 0) { ptracks = tracks.concat(this.phantoms.map((ph) => this.phantomTrack(world, ph))); this.kbN = (this.kbN || 0) + 1; }
+    }
+    const calm = !ptracks.length && !world.mines.length && me.frozenT <= 0 && this.planner.last && this.planner.last.cost < C_COLL;
     this.planner.warmOk = this.planner.lastTick === world.tick - 1;
     const fresh = this.planner.lastTick === world.tick - 1 && this.planner.last && this.planner.last.cost < C_COLL;
     const skip = fresh && me.frozenT <= 0 && !this.hold && (
       (calm && P.calmSkip && (world.tick + this.id) % 2 === 1)
-      || (P.replanEvery > 1 && (this.sinceReplan || 0) < P.replanEvery - 1 && this.pathClear(tracks)));
+      || (P.replanEvery > 1 && (this.sinceReplan || 0) < P.replanEvery - 1 && this.pathClear(ptracks)));
     this.sinceReplan = skip ? (this.sinceReplan || 0) + 1 : 0;
     const plan = skip ? this.planner.follow() : this.planner.plan({
-      me, tracks, walls: localWalls, nav: this.nav, rng: this.rng,
+      me, tracks: ptracks, walls: localWalls, nav: this.nav, rng: this.rng,
       goal, wGoal: holding ? P.wGoal * 0.3 : P.wGoal,
       aim: aimHeading, wAim, exposure,
       wMoveScale: holding ? 3 : 1,
@@ -644,6 +650,47 @@ export class Agent {
 
   // Can the target dodge a shell fired from (x, y) at angle ang? Tries constant controls and one switch,
   // against the new shell and the shells already flying near it (its own excluded).
+  // Theory of mind: think like the shooter. Could an enemy fire a shot right now (at an angle its barrel can
+  // reach quickly) that leaves the spot (x, y) with no escape at all? Deaths almost always start this way: the
+  // bot is already doomed when the killing shell leaves the barrel. Returns the first such shot, or null.
+  killBox(world, me, x, y, max = 1) {
+    const found = [];
+    const cfg = world.cfg, P = this.P, spec = weaponSpec(cfg, null);
+    const fake = { x, y, a: me.a, sp: me.sp || 0, id: me.id }, reach = (P.kbTurn || 0.35) * cfg.tankTurnRate;
+    const R2 = (P.kbRange || 320) ** 2, nA = P.kbAngles || 16;
+    for (const t of world.tanks) {
+      if (!t.alive || t.id === me.id || world.teams && world.teams[t.id] === world.teams[me.id]) continue;
+      if ((t.x - x) ** 2 + (t.y - y) ** 2 > R2 || t.weapon || world.ammo(t) <= 0 || t.frozenT > 0 || t.rcId >= 0) continue;
+      const base = Math.atan2(y - t.y, x - t.x), angs = [base, base - 0.1, base + 0.1, base - 0.22, base + 0.22];
+      for (let i = 0; i < nA; i++) angs.push(t.a - reach + (2 * reach * (i + 0.5)) / nA);
+      for (const a of angs) {
+        if (Math.abs(angleWrap(a - t.a)) > reach + 0.3) continue;
+        if (this.escapes(world, fake, t.x, t.y, a, spec, 1) === 0) { found.push({ by: t.id, x: t.x, y: t.y, ang: a }); if (found.length >= max) return max === 1 ? found[0] : found; break; }
+      }
+    }
+    return max === 1 ? null : found;
+  }
+
+  // A phantom: the enemy's trap shot as if fired kbDelay ticks after it was spotted. The planner pays a big
+  // (not fatal) price for touching it, so it moves where that shot could still be dodged, before it exists.
+  phantomTrack(world, ph) {
+    const cfg = world.cfg, dt = cfg.dt, P = this.P, K = this.planner.HL + 1;
+    const d = Math.max(1, ph.t0 + P.kbDelay - world.tick);
+    if (!ph.segs) ph.segs = traceProjectile(world.walls, ph.x, ph.y, ph.ang, cfg.bulletSpeed, cfg.bulletRadius, Math.min(cfg.bulletLife, K * dt), cfg);
+    const xs = new Float32Array(K + 1), ys = new Float32Array(K + 1), segs = ph.segs;
+    let si = 0, end = d;
+    xs.fill(ph.x, 0, d + 1); ys.fill(ph.y, 0, d + 1);
+    for (let k = d + 1; k <= K; k++) {
+      const t = (k - d) * dt;
+      while (si < segs.length - 1 && segs[si][5] < t) si++;
+      const sg = segs[si];
+      if (!sg || t > sg[5] + 1e-9) break;
+      const u = sg[5] > sg[4] ? (t - sg[4]) / (sg[5] - sg[4]) : 1;
+      xs[k] = sg[0] + (sg[2] - sg[0]) * u; ys[k] = sg[1] + (sg[3] - sg[1]) * u; end = k;
+    }
+    return { xs, ys, end, lethalFrom: d + 1, r: cfg.bulletRadius, grow: 0, owner: ph.by, kind: 'phantom', id: -1, soft: P.phantomCost };
+  }
+
   canEscape(world, opp, x, y, ang, spec) { return this.escapes(world, opp, x, y, ang, spec, 1) > 0; }
 
   // How many of the target's 81 control sequences get away (counting stops at `stopAt`).
@@ -841,6 +888,8 @@ export class Agent {
     if (Math.hypot(opp.x - me.x, opp.y - me.y) < 220 && segmentClear(me.x, me.y, opp.x, opp.y, world.walls, 2)) thr *= 0.8;
     if (P.strike) thr *= this.strikeWindow(world, me, opp) ? 0.6 : 1.25;
     if (P.revenge && opp.id === this.caughtBy && world.time - this.caughtT < P.revenge) thr *= P.revengeThr || 0.6;
+    // Strike first: this enemy has a trap shot on us right now, so deny it the shot.
+    if (P.kbStrike && this.phantoms && this.phantoms.some((ph) => ph.by === opp.id)) thr *= P.kbStrike;
     if (spec.type !== 'bullet') thr *= urgency;
     thr = Math.min(0.95, thr * (P.fireMul || 1) * (P.chaosFire ? 1 : P.fireBase ?? 1));
     return scoreShot(r) >= thr * 0.5 && r.p >= thr;
