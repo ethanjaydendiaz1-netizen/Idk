@@ -141,6 +141,8 @@ describe.skipIf(!present(threadsPkg))('pawnocchio 2.0.1 with WebAssembly threads
       }
       expect(r.proc.threadCount).toBe(4);
       await r.until('readyok', 'setoption name Threads value 1', 'isready');
+      // A finished thread's worker is closed when its last message arrives, which can be just after "readyok".
+      for (let k = 0; r.proc.threadCount > 2 && k < 50; k++) await new Promise(res => setTimeout(res, 20));
       expect(r.proc.threadCount).toBe(2);
       r.proc.send('quit');
       expect((await r.ended).code).toBe(0);

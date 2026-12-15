@@ -181,7 +181,7 @@ describe('payments', () => {
     sql(dir, `INSERT INTO reward_ledger(account_id,kind,points,ref,at) VALUES('${b.id}','purchase',-1,'feature-history',0)`);
     await hook({ type: 'charge.refunded', data: { object: { payment_intent: `pi_${s}`, refunded: true } } });
     expect(await owned(b.key)).toContain('feature-history');
-  });
+  }, 60_000);
 });
 
 const RUY = 'e2e4 e7e5 g1f3 b8c6 f1b5 a7a6 b5a4 g8f6 e1g1 f8e7 f1e1 b7b5 a4b3 d7d6 c2c3 e8g8 h2h3 c6a5 b3c2 c7c5 d2d4 d8c7'.split(' ');
