@@ -484,3 +484,15 @@ Point-blank deaths came from fire around other tanks: shells are thickest next t
   phantoms (cost 3000: 81/107 vs 110/103; bots stopped attacking).
 - On for Hard, Insane and Untouchable. Off for Rookie and Normal, and when a weak device lightens to quality
   level 2+. CPU: +12% with 8 bots.
+
+### Round 36: cheaper kill boxes, face the trapper
+
+- **Cheaper check:** a trap shot is only simulated if its shell passes within driving range of the spot. A shot
+  that never gets close can't trap the bot on its own. Check cost 0.64 → 0.32 ms; kill boxes stay predictive (61%
+  of deaths vs a 9% base rate). CPU vs no kill boxes, 8 bots: 6.41 vs 6.57 ms per tick (the +12% is gone).
+- **Face the trapper** (`kbTarget`): an enemy holding a trap shot becomes the bot's target, so its barrel is already
+  on it and strike-first fires sooner.
+- **Shorter phantom fuse** (`kbDelay` 16 → 10).
+- Measured (A/B vs no kill-box features, 5 runs × 8 matches, plain and frenzy): 144 kills / 125 deaths vs 111 /
+  157, ahead in 4 of 5. Face the trapper alone: 104 / 107 vs 95 / 109. Rejected: stronger strike-first (kbStrike
+  0.4: 42 / 52 vs 54 / 51), skipping enemies dueling someone else (22 / 28 vs 23 / 23).

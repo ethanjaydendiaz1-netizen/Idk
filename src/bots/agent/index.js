@@ -24,7 +24,7 @@ export const DEFAULT_PARAMS = Object.freeze({
   fireThr: [0.22, 0.32, 0.5], doubleThr: 0.25, shotgunThr: 0.5,
   shieldTrigger: 15, homingMaxCells: 2, wLaserDanger: 250,
   gatlingThr: 0.2, fragThr: 0.35, fragBlast: 75, deathrayThr: 0.55,
-  rcMaxCells: 6, sideTargets: 0, ramDist: 60, wRam: 400, wPB: 0, pbDist: 120, pbFacing: true, doomBoost: 6, phantom: true, kbEvery: 6, kbDelay: 16, phantomMax: 1, phantomCost: 600, kbStrike: 0.6, ruleAdapt: true, ruleDistance: false, trapFire: false, sureShot: 0, trapAim: 0, fireBase: 0.85, mineSpacing: 2, wBlastDanger: 400, blastPredict: true,
+  rcMaxCells: 6, sideTargets: 0, ramDist: 60, wRam: 400, wPB: 0, pbDist: 120, pbFacing: true, doomBoost: 6, phantom: true, kbEvery: 6, kbDelay: 10, phantomMax: 1, phantomCost: 600, kbStrike: 0.6, kbTarget: true, ruleAdapt: true, ruleDistance: false, trapFire: false, sureShot: 0, trapAim: 0, fireBase: 0.85, mineSpacing: 2, wBlastDanger: 400, blastPredict: true,
   reactTicks: 0, maxTracks: 64, calmSkip: true, squeeze: true, deepBeam: 40, deepSeg: 5, longTicks: 150, longBeam: 10, longSeg: 10,
   wSpace: 60, spaceDist: 115, zoneMargin: 30, wZone: 4,
   gapTiming: true, gapCount: 6, gapEvery: 6, wSched: 2.5, replanEvery: 2, clearTicks: 15, wBump: 40, weaponPatience: 4, maxIdle: 30, idleQuick: 15,
@@ -665,7 +665,7 @@ export class Agent {
       for (let i = 0; i < nA; i++) angs.push(t.a - reach + (2 * reach * (i + 0.5)) / nA);
       for (const a of angs) {
         if (Math.abs(angleWrap(a - t.a)) > reach + 0.3) continue;
-        if (this.escapes(world, fake, t.x, t.y, a, spec, 1) === 0) { found.push({ by: t.id, x: t.x, y: t.y, ang: a }); if (found.length >= max) return max === 1 ? found[0] : found; break; }
+        if (this.escapes(world, fake, t.x, t.y, a, spec, 1, true) === 0) { found.push({ by: t.id, x: t.x, y: t.y, ang: a }); if (found.length >= max) return max === 1 ? found[0] : found; break; }
       }
     }
     return max === 1 ? null : found;
@@ -694,7 +694,7 @@ export class Agent {
   canEscape(world, opp, x, y, ang, spec) { return this.escapes(world, opp, x, y, ang, spec, 1) > 0; }
 
   // How many of the target's 81 control sequences get away (counting stops at `stopAt`).
-  escapes(world, opp, x, y, ang, spec, stopAt = 81) {
+  escapes(world, opp, x, y, ang, spec, stopAt = 81, prefilter = false) {
     const cfg = world.cfg, dt = cfg.dt, K = this.P.escapeK || 60, R = cfg.tankRadius;
     const segs = traceProjectile(world.walls, x, y, ang, spec.speed, spec.r, Math.min(spec.life, K * dt + 0.1), cfg);
     const sx = this.escX || (this.escX = new Float32Array(121)), sy = this.escY || (this.escY = new Float32Array(121));
@@ -706,6 +706,13 @@ export class Agent {
       if (!sg || t > sg[5] + 1e-9) break;
       const u = sg[5] > sg[4] ? (t - sg[4]) / (sg[5] - sg[4]) : 1;
       sx[k] = sg[0] + (sg[2] - sg[0]) * u; sy[k] = sg[1] + (sg[3] - sg[1]) * u; last = k;
+    }
+    if (prefilter) {
+      // This shot alone can only trap a tank it can reach: skip shells that never come within driving range.
+      const v = Math.max(cfg.tankSpeed, cfg.tankReverseSpeed) * dt;
+      let near = false;
+      for (let k = 1; k <= last && !near; k++) { const lim = R + spec.r + v * k + 4; if ((sx[k] - opp.x) ** 2 + (sy[k] - opp.y) ** 2 < lim * lim) near = true; }
+      if (!near) return stopAt;
     }
     const hit2 = (R + spec.r) ** 2, box = 170;
     const others = (this.allTracks || []).filter((t) => t.owner !== opp.id && t.end > 0 && Math.abs(t.xs[Math.min(t.end, 20)] - opp.x) < box && Math.abs(t.ys[Math.min(t.end, 20)] - opp.y) < box);
@@ -750,6 +757,10 @@ export class Agent {
   }
 
   pickOpponent(world, me) {
+    if (this.P.kbTarget && this.phantoms && this.phantoms.length) {
+      const t = world.tanks[this.phantoms[0].by];
+      if (t && t.alive) return t;
+    }
     if (this.P.revenge && this.caughtBy !== undefined && world.time - this.caughtT < this.P.revenge) {
       const t = world.tanks[this.caughtBy];
       if (t && t.alive) return t;
