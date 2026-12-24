@@ -1,0 +1,24 @@
+{
+ "best": {
+  "mul": {},
+  "set": {
+   "phantomMax": 2
+  }
+ },
+ "seed": 817,
+ "tried": 41,
+ "accepted": [
+  {
+   "d": {
+    "set": {
+     "phantomMax": 2
+    }
+   },
+   "s1": 9,
+   "s2": 14,
+   "s3": 8,
+   "at": 19
+  }
+ ],
+ "rejected": 40
+}
