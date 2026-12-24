@@ -404,3 +404,15 @@ Pre-registered confirmation vs `policy_v2` on fresh tracks 700149-700212:
 
 - Faster on average everywhere, but no interval excludes zero, so the rule says KEEP `policy_v2`.
 - The networks are kept in `runs/editions/tmnf_v3/` and go back into selection in campaign round `tmnf_r4` (best of 4).
+
+## Campaign round tm2020_r4: 2 more seeds of the 300-generation recipe (sim; nothing promoted)
+| network | test tracks finished | mean lap |
+|---|---|---|
+| new seed 2 | 20/21 | 25.01 s |
+| new seed 3 | 20/21 | 24.37 s |
+| v3 seed 0 | 20/21 | 24.48 s |
+| v3 seed 1 = current default `policy_v3` | **21/21** | 24.47 s |
+
+- The current default ranked first, so the new seeds are not better.
+- Selection picked the default itself, so the "confirmation" compared it with itself (+0.00 s): that comparison is invalid.
+- `runs/campaign/round.py` now excludes the current default from selection and stops with KEEP when the default ranks first.

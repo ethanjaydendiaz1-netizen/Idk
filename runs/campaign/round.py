@@ -110,10 +110,21 @@ if __name__ == "__main__":
     with ProcessPoolExecutor(4) as ex:
         for name, _, r in ex.map(ev, [(n, th, TEST, nominal) for n, th in cands.items()]):
             m = np.array(r["medians"]); sel[name] = {"finished": int(np.isfinite(m).sum()), "mean_finished": float(np.mean(m[np.isfinite(m)]))}
-    pick = min(sel, key=lambda n: (-sel[n]["finished"], sel[n]["mean_finished"]))
-    print(f"[{A.name}] selection on the test set: {json.dumps(sel)} -> {pick}", flush=True)
     base_path = current_default()
     base = load_any_policy(base_path)
+    same = [n for n, th in cands.items() if np.array_equal(np.ravel(th), np.ravel(base["theta"]))]
+    for n in same:                                             # the default itself is not a candidate against itself
+        sel[n]["is_current_default"] = True
+    pool = [n for n in sel if n not in same]
+    pick = min(pool, key=lambda n: (-sel[n]["finished"], sel[n]["mean_finished"])) if pool else None
+    best_any = min(sel, key=lambda n: (-sel[n]["finished"], sel[n]["mean_finished"]))
+    print(f"[{A.name}] selection on the test set: {json.dumps(sel)} -> {pick}", flush=True)
+    if pick is None or best_any in same:
+        why = "no candidate other than the current default" if pick is None else f"the current default ranks first on the test set ({best_any})"
+        json.dump({"name": A.name, "selection": sel, "picked": None, "baseline": base_path, "promote": False, "reason": why,
+                   "environment": "sim", "hours": (time.time() - t0) / 3600}, open(os.path.join(OUT, "results.json"), "w", encoding="utf-8"), indent=1)
+        print(f"[{A.name}] KEEP {base_path}: {why}", flush=True)
+        sys.exit(0)
     jobs = [("candidate", cands[pick], FRESH, c) for c in CONDS] + [(base_path, np.asarray(base["theta"]), FRESH, c) for c in CONDS]
     res = {}
     with ProcessPoolExecutor(4) as ex:
