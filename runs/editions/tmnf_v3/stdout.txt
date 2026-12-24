@@ -1,2 +1,6 @@
 trained
 selection on test set: {0: {'mean_finished': 23.486828178006203, 'finished': 21}, 1: {'mean_finished': 23.504181689248682, 'finished': 21}} -> seed 0
+candidate - old nominal: -0.22 [-0.50, +0.03] n=63 DNF only cand/old 0/1
+candidate - old harsh_wall: -1.55 [-3.45, +0.21] n=62 DNF only cand/old 0/1
+candidate - old latency: -0.27 [-0.60, +0.04] n=63 DNF only cand/old 1/0
+KEEP OLD DEFAULT

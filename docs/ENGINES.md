@@ -391,3 +391,16 @@ real-game result:
 | after in-game fine-tune (6 generations x 9 laps) | 25.83 s |
 | after in-game input bruteforce (15 tries per segment) | 24.55 s |
 | logged confirmation replay | 24.55 s (exact) |
+
+## TMNF v3: 300 generations (sim; NOT promoted, recorded as a failed confirmation)
+Recipe: pop384, wide walls, 300 generations, training seeds 10 and 11. Seed 0 was picked on the test set.
+Pre-registered confirmation vs `policy_v2` on fresh tracks 700149-700212:
+
+| condition | candidate - v2 | 95% CI | DNF only cand/v2 |
+|---|---|---|---|
+| nominal | -0.22 s | [-0.50, +0.03] | 0/1 |
+| harsh walls | -1.55 s | [-3.45, +0.21] | 0/1 |
+| latency | -0.27 s | [-0.60, +0.04] | 1/0 |
+
+- Faster on average everywhere, but no interval excludes zero, so the rule says KEEP `policy_v2`.
+- The networks are kept in `runs/editions/tmnf_v3/` and go back into selection in campaign round `tmnf_r4` (best of 4).
