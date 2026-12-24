@@ -96,6 +96,28 @@ Then:
 
 TMNF pauses the game while the engine decides, so the lap times are exact.
 
+### Step 6b: make the AI's lap faster IN THE GAME (TMNF only)
+TMNF replays inputs identically and TMInterface can rewind to an exact state. So the engine can take the AI's best lap
+and improve it inside the real game, like TMInterface's own bruteforce:
+1. Pick a finished lap from step 6.4, e.g. `runs\real\<folder>_first\lap_003.csv` (`summary.json` lists the times).
+2. Run:
+   `velocity --edition tmnf real-optimise runs\real\<folder>_first\lap_003.csv --iters 60 --speed 10 --out runs\real\opt1`
+3. Watch the progress: one line per checkpoint segment, with the lap time getting lower.
+   - `--speed 10` runs the game 10x faster during the search. The game still waits for every decision.
+   - Ctrl+C stops it. The best inputs so far are kept in `inputs_partial.npy`.
+4. Watch the optimised run, logged like real-run:
+   `velocity --edition tmnf real-replay runs\real\opt1\inputs.npy --laps 1`
+5. `runs\real\opt1\tminterface_inputs.txt` holds the same inputs as a TMInterface input script, to load in TMInterface and
+   save a replay for videos. The script format is unverified: check its first lines against a script TMInterface itself
+   exports.
+
+How it works:
+- It only keeps changes that make the whole lap faster by at least one game tick (10 ms).
+- A final replay from the start must reproduce the time exactly, otherwise nothing is claimed.
+- **Glitchless guard:** any attempt with an unphysical speed gain, a teleport or a lost checkpoint is thrown away.
+  Still look at the final run yourself before calling it glitchless.
+- The result is **tool-assisted (a TAS)**: fine for videos labelled as AI/TAS, never for leaderboards.
+
 ## Step 7: Trackmania 2020 in the real game
 Install:
 1. **Trackmania** (free Starter Access) from Ubisoft Connect, Epic or Steam. Set **windowed mode** and modest graphics.

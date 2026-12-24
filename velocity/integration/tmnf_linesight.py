@@ -298,6 +298,23 @@ class TMNFGame(GameInterface):
                 st["race_time"] = 0
                 return self._telemetry(st)
 
+    # ---- exact save / rewind (TMInterface): used by the in-game bruteforce (velocity/optimise/game_bruteforce.py)
+    def save_state(self):
+        """Exact game state at the current (blocked) step plus this adapter's bookkeeping."""
+        if self.pending is None:
+            raise RuntimeError("save_state() needs the game blocked in a step (call reset() first)")
+        return {"raw": self.c.get_simulation_state(), "gates": self.gates, "target": self.target, "cp_times": list(self.cp_times),
+                "finished": self.finished, "t_finish": self.t_finish}
+
+    def load_state(self, snap) -> Telemetry:
+        """Rewind the game to a state from save_state() and continue from there (the next step() runs from it)."""
+        if self.pending is None:
+            raise RuntimeError("load_state() needs the game blocked in a step (call reset() first)")
+        self.c.rewind_to_state(snap["raw"])
+        self.gates, self.target, self.cp_times = snap["gates"], snap["target"], list(snap["cp_times"])
+        self.finished, self.t_finish = snap["finished"], snap["t_finish"]
+        return self._telemetry(self.parse(snap["raw"]))
+
     def keys_for(self, c: Controls):
         s = c.steer * self.steer_sign
         return {"left": s > 0.5, "right": s < -0.5, "accelerate": c.gas > 0.5 and c.brake <= 0.5, "brake": c.brake > 0.5}

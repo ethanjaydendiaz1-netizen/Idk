@@ -33,3 +33,10 @@ class SimGame(GameInterface):
     def step(self, c: Controls) -> Telemetry:
         self.sim.step(np.array([c.steer]), np.array([c.gas]), np.array([c.brake]))
         return self._tel()
+
+    def save_state(self):
+        return self.sim.snapshot()
+
+    def load_state(self, snap) -> Telemetry:
+        self.sim = BatchSim.from_snapshot(self.world, self.params, snap, repeat=1, dt=self.dt, t_max=self.t_max)
+        return self._tel()

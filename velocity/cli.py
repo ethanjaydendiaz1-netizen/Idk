@@ -597,6 +597,43 @@ def cmd_real_run(a):
     print(f"{len(fin)}/{len(res)} laps finished; times {fin}; logs in {lg.dir} (environment={lg.header['environment']})"); g.close()
 
 
+def cmd_real_optimise(a):
+    """TMNF only: in-game input bruteforce from a real-run lap (rewind + replay; deterministic). TOOL-ASSISTED, offline only."""
+    from .optimise.game_bruteforce import actions_from_lap_csv, game_bruteforce, save_result
+    from .integration.real_run import run_header
+    if a.game == "tm2020":
+        print("real-optimise needs a deterministic game with exact rewind: TMNF + TMInterface. TM2020 has neither."); sys.exit(2)
+    A = actions_from_lap_csv(a.lap_csv)
+    g = _game(a)
+    if g.frame is None or not g.frame.probed:
+        print("run `velocity real-probe` first (frame unknown)"); sys.exit(2)
+    if a.speed != 1.0 and not a.mock:
+        g.reset(); g.c.set_speed(a.speed)                          # TMInterface game speed, as Linesight uses it
+    print(f"optimising {len(A)} steps from {a.lap_csv}: {a.iters} tries per checkpoint segment. Keep the game window open;"
+          " do not touch it. Ctrl+C stops (the best inputs so far are in --out).")
+    os.makedirs(a.out, exist_ok=True)
+    res = game_bruteforce(g, A, dt=a.period / 1000.0, iters_per_segment=a.iters, max_len=a.max_len, seed=a.seed,
+                          checkpoint_path=os.path.join(a.out, "inputs_partial.npy"))
+    save_result(a.out, res, run_header(g, None, {"source_lap": a.lap_csv, "iters_per_segment": a.iters, "seed": a.seed}), a.period)
+    print(f"{res.start_time:.3f}s -> {res.best_time:.3f}s ({res.start_time - res.best_time:.3f}s faster, {res.evaluations} replays, "
+          f"{res.suspect_rejected} suspect runs rejected, {res.wall_s/60:.1f} min); saved {a.out} (environment={res.environment})")
+    g.close()
+
+
+def cmd_real_replay(a):
+    """Drive saved inputs (inputs.npy from real-optimise) through the game and log the laps like real-run."""
+    import numpy as _np
+    from .optimise.game_bruteforce import OpenLoopController
+    from .integration.real_run import RunLogger, run_laps, run_header
+    g = _game(a)
+    if g.frame is None or not g.frame.probed:
+        print("run `velocity real-probe` first (frame unknown)"); sys.exit(2)
+    lg = RunLogger(a.root, a.label, run_header(g, None, {"inputs": a.inputs, "category": "tool-assisted replay of fixed inputs"}))
+    res = run_laps(g, OpenLoopController(_np.load(a.inputs)), laps=a.laps, logger=lg)
+    fin = [r["time"] for r in res if r["finished"]]
+    print(f"{len(fin)}/{len(res)} replays finished; times {fin}; logs in {lg.dir} (environment={lg.header['environment']})"); g.close()
+
+
 def cmd_real_compare(a):
     from .integration.real_run import load_lap_logs, compare_to_sim
     logs = load_lap_logs(a.run_dir)
@@ -739,6 +776,14 @@ def main(argv=None):
     s.add_argument("--laps", type=int, default=5); s.add_argument("--label", default="policy"); s.add_argument("--root", default="runs/real"); s.add_argument("--map", default=None); s.set_defaults(f=cmd_real_run)
     s = _real("real-calibrate", "physics protocols on a flat open map -> fitted simulator parameters"); s.add_argument("--out", default="runs/real/calibration.json")
     s.add_argument("--speeds", default="25,45"); s.add_argument("--generations", type=int, default=40); s.set_defaults(f=cmd_real_calibrate)
+    s = _real("real-optimise", "TMNF: make a real-run lap faster IN THE GAME by rewind + input bruteforce (tool-assisted, offline only)")
+    s.add_argument("lap_csv", help="a lap_NNN.csv of a FINISHED lap from real-run"); s.add_argument("--iters", type=int, default=60, help="tries per checkpoint segment")
+    s.add_argument("--max-len", type=int, default=12); s.add_argument("--seed", type=int, default=0)
+    s.add_argument("--speed", type=float, default=1.0, help="TMInterface game speed during the search (e.g. 10; the game still waits for every decision)")
+    s.add_argument("--out", default="runs/real/optimised"); s.set_defaults(f=cmd_real_optimise)
+    s = _real("real-replay", "drive saved inputs (real-optimise's inputs.npy) through the game and log them")
+    s.add_argument("inputs"); s.add_argument("--laps", type=int, default=1); s.add_argument("--label", default="replay"); s.add_argument("--root", default="runs/real")
+    s.set_defaults(f=cmd_real_replay)
     s = sub.add_parser("real-compare", help="how well the simulator predicts a logged run (and fitted parameters)"); s.add_argument("run_dir")
     s.add_argument("--horizon", type=int, default=25); s.add_argument("--generations", type=int, default=30); s.set_defaults(f=cmd_real_compare)
     s = sub.add_parser("relay", help="TCP relay inside the Windows VM (plugin listens on 127.0.0.1 only)"); s.add_argument("--listen", default="0.0.0.0:8479"); s.add_argument("--target", default="127.0.0.1:8478"); s.set_defaults(f=cmd_relay)
@@ -748,7 +793,7 @@ def main(argv=None):
         sub.choices["learn2"].set_defaults(mode=d["mode"], sim_dt=d["sim_dt"], hold=d["hold"], delay_p=d["delay_p"],
                                            reverse=d["reverse"], recover=d["recover"], exact_rotation=d["exact_rotation"],
                                            out=f"runs/editions/{edition}/my_policy")
-        for name in ("real-probe", "real-record", "real-run", "real-calibrate"):
+        for name in ("real-probe", "real-record", "real-run", "real-calibrate", "real-optimise", "real-replay"):
             sub.choices[name].set_defaults(period=ed.period_ms, port=ed.port)
     a = p.parse_args(argv)
     a.f(a)

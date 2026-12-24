@@ -349,3 +349,29 @@ Honest caveats:
 - If laps in the real game show it slower than `policy.json` on clean runs, drive the old one instead by
   passing it to real-run: `real-run runs/editions/tm2020/policy.json ...`.
 - Status: tested-in-sim, not verified on the real game.
+
+## In-game optimisation for TMNF: `velocity real-optimise` (tested over the mock plugin protocol only)
+The segment bruteforce used to run only in the simulator. `optimise/game_bruteforce.py` runs it **in the game** through
+TMInterface's exact rewind (`TMNFGame.save_state/load_state`).
+
+How it works:
+- Start from a finished `real-run` lap.
+- For each checkpoint segment: rewind to the segment's start, mutate the inputs there, and replay the rest of the lap.
+- Keep a change only if the whole lap is at least one tick faster and the run passes the glitchless guard: no speed
+  *gain* above 60 m/s² (losses are allowed, walls stop cars hard), no teleport, no lost checkpoint.
+- A final replay from the start must reproduce the time exactly, or nothing is claimed.
+
+Outputs: `inputs.npy`, `inputs.txt`, a TMInterface script export (format unverified), and `result.json`. `velocity
+real-replay` drives saved inputs and logs them.
+
+Dry run over the mock Linesight plugin (surrogate simulator, track 700001):
+- The policy lap went from 27.09 s to 26.22 s with 15 tries per segment: 60 replays in 0.9 min.
+- `real-replay` reproduced 26.22 s exactly, twice.
+- This is NOT a game result. How much the real game gives, and how fast it runs at TMInterface speed 10, is unknown until
+  someone runs it.
+
+Tests: `tests/test_game_bruteforce.py`:
+- improves a finished lap, and the replay matches exactly;
+- save/rewind over the mock protocol is exact;
+- the guard never accepts a fake glitch;
+- every press in the script export has a matching release.

@@ -165,3 +165,12 @@ Fixes for Windows:
 Also:
 - The `learn2 --pc` time estimate now uses the actual workers and population when they are overridden.
 - Tests: `tests/test_windows_ready.py`. They ran on Linux; nothing has been run on a real Windows machine yet.
+
+## In-game optimiser for TMNF
+New:
+- `optimise/game_bruteforce.py`: rewind + replay input bruteforce in the real game, with a glitchless guard and an exact
+  final replay check.
+- `TMNFGame.save_state/load_state` and `SimGame.save_state/load_state`.
+- `velocity real-optimise` and `velocity real-replay`.
+- TMInterface input-script export (format unverified).
+- Tests: `tests/test_game_bruteforce.py`.
