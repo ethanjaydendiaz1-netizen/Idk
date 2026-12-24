@@ -118,6 +118,27 @@ How it works:
   Still look at the final run yourself before calling it glitchless.
 - The result is **tool-assisted (a TAS)**: fine for videos labelled as AI/TAS, never for leaderboards.
 
+### Step 6c: everything in one command, plus learning on your map (TMNF only)
+`real-pipeline` does it all in one go:
+1. the AI drives one lap;
+2. the AI **trains on this map inside the game** (`real-finetune`);
+3. the inputs bruteforce runs on top of the new lap (`real-optimise`);
+4. a logged confirmation replay checks the result.
+```
+velocity --edition tmnf real-pipeline runs\editions\tmnf\policy_v2.json --route runs\real\route.json --speed 10 --finetune-generations 20 --iters 60 --out runs\real\pipeline1
+```
+At the end it prints the lap time after each stage. Everything is saved in `--out`:
+- `finetuned_policy.json`: a network for THIS map only;
+- `inputs.npy`, `tminterface_inputs.txt` and `pipeline.json`.
+
+Why training in the game works on TMNF:
+- From the same start, the same network drives exactly the same lap, so every lap is an exact measurement.
+- So the AI can learn on your map with no simulator in between. Each candidate network costs one lap: 20 generations x
+  17 laps = 340 laps, which takes minutes at `--speed 10`.
+
+To start the optimiser from another lap, give `real-optimise` a TMInterface input script (`.txt`) instead of a
+`lap_NNN.csv`. For example, your own best run exported from TMInterface. Unknown lines are refused, never guessed.
+
 ## Step 7: Trackmania 2020 in the real game
 Install:
 1. **Trackmania** (free Starter Access) from Ubisoft Connect, Epic or Steam. Set **windowed mode** and modest graphics.

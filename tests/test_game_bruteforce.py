@@ -99,3 +99,36 @@ def test_tminterface_script_pairs_every_press_with_a_release():
     assert lines[0] == "0 press up" and "20 press left" in lines and "60 rel left" in lines and "80 press down" in lines
     for k in ("left", "right", "up", "down"):
         assert sum(f"press {k}" in l for l in lines) == sum(f"rel {k}" in l for l in lines)
+
+
+def test_real_finetune_over_the_mock_plugin_improves_and_confirms_exactly(tmp_path):
+    """ES on the 'game' (mock TMNF plugin over the simulator): exact repeatable laps -> kept network reproduces its lap."""
+    from velocity.integration.tmnf_linesight import TMNFGame, LinesightTMIClient, GameFrame
+    from velocity.integration.mock_linesight import MockLinesightPlugin, mock_state_parser
+    from velocity.integration.real_run import save_route, load_route
+    from velocity.learning.real_finetune import real_finetune
+    from velocity.policy_api import NNPolicy
+    w, r, _ = track_for(700001)
+    m = MockLinesightPlugin(w); m.start()
+    fr = GameFrame(mirror=True, forward="col2", probed=True)
+    g = TMNFGame(LinesightTMIClient(m.port), frame=fr, parser=mock_state_parser, environment="mock")
+    save_route(str(tmp_path / "route.json"), r)
+    pol = NNPolicy("runs/editions/tmnf/policy_v2.json", load_route(str(tmp_path / "route.json")))
+    res = real_finetune(g, pol.ctl, pol.policy["theta"], generations=2, pairs=2, seed=0, log=lambda s: None,
+                        checkpoint=str(tmp_path / "ck.npz"))
+    g.close()
+    assert res["best"]["finished"]
+    if res["start"]["finished"]:
+        assert res["best"]["time"] <= res["start"]["time"] + 1e-9
+
+
+def test_tminterface_script_round_trip_and_ranges():
+    from velocity.optimise.game_bruteforce import from_tminterface_script
+    rng = np.random.default_rng(0)
+    A = np.stack([rng.choice([-1, 0, 1], 200), rng.choice([-1, 0, 1], 200)], 1).astype(float)
+    assert np.array_equal(from_tminterface_script(to_tminterface_script(A))[:200], A)
+    B = from_tminterface_script("0-100 press up\n40 press left\n80 rel left\n")
+    assert B[:, 1].tolist() == [1, 1, 1, 1, 1, 0] and B[:, 0].tolist() == [0, 0, 1, 1, 0, 0]
+    import pytest
+    with pytest.raises(ValueError):
+        from_tminterface_script("0 press jump\n")

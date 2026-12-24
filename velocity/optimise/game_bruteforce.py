@@ -44,6 +44,16 @@ def actions_from_lap_csv(path: str) -> np.ndarray:
     return np.stack([steer, pedal], 1)
 
 
+def load_actions(path: str, period_ms: int = 20) -> np.ndarray:
+    """Starting inputs from any of: a real-run lap_NNN.csv, a TMInterface input script (.txt), or inputs.npy."""
+    if path.lower().endswith(".csv"):
+        return actions_from_lap_csv(path)
+    if path.lower().endswith(".npy"):
+        return np.load(path)
+    with open(path, encoding="utf-8") as f:
+        return from_tminterface_script(f.read(), period_ms)
+
+
 def _finish_time(tel) -> float:
     tf = tel.extra.get("t_finish")
     return float(tf) if tf is not None and np.isfinite(tf) else float(tel.t)
@@ -177,6 +187,45 @@ def to_tminterface_script(actions, period_ms: int = 20) -> str:
     end = len(actions) * period_ms
     lines += [f"{end} rel {k}" for k in keys if state[k]]
     return "\n".join(lines) + "\n"
+
+
+def from_tminterface_script(text: str, period_ms: int = 20) -> np.ndarray:
+    """A TMInterface input script ("<ms> press|rel <key>" and "<from>-<to> press <key>" lines) -> (T, 2) digital actions.
+    Keys: up/down/left/right (also "accelerate"/"brake"/"steer left"-style aliases are NOT guessed: unknown lines are an error,
+    so a misread script cannot silently become a different lap). Times are rounded down to the decision period."""
+    alias = {"up": "up", "down": "down", "left": "left", "right": "right"}
+    events = []                                      # (ms, key, pressed)
+    for n, raw in enumerate(text.splitlines(), 1):
+        line = raw.split("#", 1)[0].strip().lower()
+        if not line:
+            continue
+        parts = line.split()
+        if len(parts) != 3 or parts[1] not in ("press", "rel") or parts[2] not in alias:
+            raise ValueError(f"line {n}: cannot read {raw!r} (expected '<ms> press|rel up|down|left|right')")
+        t, act, key = parts
+        if "-" in t:
+            if act != "press":
+                raise ValueError(f"line {n}: a time range needs 'press'")
+            a_, b_ = (int(float(x)) for x in t.split("-", 1))
+            events += [(a_, alias[key], True), (b_, alias[key], False)]
+        else:
+            events.append((int(float(t)), alias[key], act == "press"))
+    if not events:
+        raise ValueError("no inputs in the script")
+    end = max(e[0] for e in events)
+    T = end // period_ms + 1
+    held = {k: np.zeros(T, bool) for k in ("up", "down", "left", "right")}
+    state = dict.fromkeys(held, False)
+    events.sort(key=lambda e: (e[0], not e[2]))
+    i = 0
+    for step in range(T):
+        while i < len(events) and events[i][0] <= step * period_ms:
+            state[events[i][1]] = events[i][2]; i += 1
+        for k in held:
+            held[k][step] = state[k]
+    steer = np.where(held["left"] & ~held["right"], 1.0, np.where(held["right"] & ~held["left"], -1.0, 0.0))
+    pedal = np.where(held["down"], -1.0, np.where(held["up"], 1.0, 0.0))
+    return np.stack([steer, pedal], 1)
 
 
 class OpenLoopController:

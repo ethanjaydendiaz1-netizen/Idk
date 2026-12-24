@@ -599,11 +599,11 @@ def cmd_real_run(a):
 
 def cmd_real_optimise(a):
     """TMNF only: in-game input bruteforce from a real-run lap (rewind + replay; deterministic). TOOL-ASSISTED, offline only."""
-    from .optimise.game_bruteforce import actions_from_lap_csv, game_bruteforce, save_result
+    from .optimise.game_bruteforce import load_actions, game_bruteforce, save_result
     from .integration.real_run import run_header
     if a.game == "tm2020":
         print("real-optimise needs a deterministic game with exact rewind: TMNF + TMInterface. TM2020 has neither."); sys.exit(2)
-    A = actions_from_lap_csv(a.lap_csv)
+    A = load_actions(a.lap_csv, a.period)
     g = _game(a)
     if g.frame is None or not g.frame.probed:
         print("run `velocity real-probe` first (frame unknown)"); sys.exit(2)
@@ -617,6 +617,93 @@ def cmd_real_optimise(a):
     save_result(a.out, res, run_header(g, None, {"source_lap": a.lap_csv, "iters_per_segment": a.iters, "seed": a.seed}), a.period)
     print(f"{res.start_time:.3f}s -> {res.best_time:.3f}s ({res.start_time - res.best_time:.3f}s faster, {res.evaluations} replays, "
           f"{res.suspect_rejected} suspect runs rejected, {res.wall_s/60:.1f} min); saved {a.out} (environment={res.environment})")
+    g.close()
+
+
+def cmd_real_finetune(a):
+    """TMNF: evolve a trained policy on ONE map in the game (exact, repeatable laps). Saves a MAP-SPECIFIC policy."""
+    from .learning.real_finetune import real_finetune
+    from .learning.nn2 import save_policy2
+    from .integration.real_run import load_route, run_header
+    from .policy_api import NNPolicy
+    if a.game == "tm2020":
+        print("real-finetune needs laps that repeat exactly from reset (TMNF + TMInterface). TM2020 runs in real time and does not."); sys.exit(2)
+    g = _game(a)
+    if g.frame is None or not g.frame.probed:
+        print("run `velocity real-probe` first (frame unknown)"); sys.exit(2)
+    pol = NNPolicy(a.policy, load_route(a.route), mu=None, hold=1)
+    if pol.policy["kind"] != "v2":
+        print("real-finetune needs a v2 policy"); sys.exit(2)
+    if a.speed != 1.0 and not a.mock:
+        g.reset(); g.c.set_speed(a.speed)
+    os.makedirs(a.out, exist_ok=True)
+    print(f"fine-tuning {a.policy} on this map: {a.generations} generations x {2 * a.pairs + 1} laps. Do not touch the game; "
+          "Ctrl+C stops, and the same command resumes.")
+    res = real_finetune(g, pol.ctl, pol.policy["theta"], generations=a.generations, pairs=a.pairs, sigma=a.sigma, lr=a.lr, seed=a.seed,
+                        checkpoint=os.path.join(a.out, "finetune_ckpt.npz"))
+    hdr = run_header(g, a.policy, {"route": a.route})
+    meta = {**pol.policy.get("meta", {}), "environment": hdr["environment"], "map_specific": True, "route": a.route,
+            "finetuned_from": a.policy, "finetune": {k: v for k, v in res.items() if k != "best_theta"},
+            "status": f"fine-tuned in {hdr['environment']} on ONE map; not a general policy; tool-assisted, offline only"}
+    save_policy2(os.path.join(a.out, "policy.json"), res["best_theta"], pol.policy["spec"], meta)
+    st, be = res["start"], res["best"]
+    fmt = lambda r: f"{r['time']:.3f}s" if r["finished"] else f"DNF ({r['gates']} checkpoints)"
+    print(f"{fmt(st)} -> {fmt(be)} after {res['laps_driven']} laps; saved {os.path.join(a.out, 'policy.json')} (map-specific, environment={hdr['environment']})")
+    g.close()
+
+
+def cmd_real_pipeline(a):
+    """TMNF, one command: AI lap -> (optional) fine-tune on this map -> in-game input bruteforce -> confirmation replay."""
+    import numpy as _np
+    from .learning.real_finetune import real_finetune
+    from .learning.nn2 import save_policy2
+    from .optimise.game_bruteforce import game_bruteforce, save_result, OpenLoopController
+    from .integration.real_run import load_route, run_header, run_laps, RunLogger
+    from .policy_api import NNPolicy
+    if a.game == "tm2020":
+        print("real-pipeline is TMNF only (needs exact rewind and repeatable laps)."); sys.exit(2)
+    g = _game(a)
+    if g.frame is None or not g.frame.probed:
+        print("run `velocity real-probe` first (frame unknown)"); sys.exit(2)
+    if a.speed != 1.0 and not a.mock:
+        g.reset(); g.c.set_speed(a.speed)
+    os.makedirs(a.out, exist_ok=True)
+    pol = NNPolicy(a.policy, load_route(a.route), mu=None, hold=1)
+    stages = []
+
+    class _Rec:                                         # records the digital actions the policy commands (the lap's inputs)
+        def __init__(s, inner): s.inner, s.A = inner, []
+        def reset(s): s.inner.reset(); s.A = []
+        def act(s, st):
+            c = s.inner.act(st)
+            s.A.append((1.0 if c.steer > 0.5 else -1.0 if c.steer < -0.5 else 0.0, -1.0 if c.brake > 0.5 else 1.0 if c.gas > 0.5 else 0.0))
+            return c
+    rec = _Rec(pol.ctl)
+    r = run_laps(g, rec, laps=1)[0]
+    stages.append(("AI policy lap", r["time"] if r["finished"] else None))
+    if a.finetune_generations > 0:
+        ft = real_finetune(g, pol.ctl, pol.policy["theta"], generations=a.finetune_generations, pairs=a.pairs, seed=a.seed,
+                           checkpoint=os.path.join(a.out, "finetune_ckpt.npz"))
+        save_policy2(os.path.join(a.out, "finetuned_policy.json"), ft["best_theta"], pol.policy["spec"],
+                     {**pol.policy.get("meta", {}), "map_specific": True, "finetuned_from": a.policy, "environment": g.environment})
+        pol.ctl.theta = ft["best_theta"][None]
+        r = run_laps(g, rec, laps=1)[0]
+        stages.append(("after in-game fine-tune", r["time"] if r["finished"] else None))
+    if not r["finished"]:
+        print("the AI does not finish this map; nothing to optimise. Stages:", stages); g.close(); sys.exit(3)
+    res = game_bruteforce(g, _np.array(rec.A), dt=a.period / 1000.0, iters_per_segment=a.iters, seed=a.seed,
+                          checkpoint_path=os.path.join(a.out, "inputs_partial.npy"))
+    save_result(a.out, res, run_header(g, a.policy, {"pipeline": True}), a.period)
+    stages.append(("after in-game input bruteforce", res.best_time))
+    lg = RunLogger(a.root, "pipeline_confirm", run_header(g, None, {"inputs": os.path.join(a.out, "inputs.npy")}))
+    rc = run_laps(g, OpenLoopController(res.actions), laps=1, logger=lg)[0]
+    stages.append(("confirmation replay (logged)", rc["time"] if rc["finished"] else None))
+    json.dump({"stages": stages, "environment": g.environment, "category": "tool-assisted (TAS): offline only, never submit"},
+              open(os.path.join(a.out, "pipeline.json"), "w", encoding="utf-8"), indent=1)
+    print(f"\n{'stage':34s} lap time   (environment={g.environment})")
+    for name, t in stages:
+        print(f"{name:34s} " + (f"{t:.3f}s" if t is not None else "DNF"))
+    print(f"saved {a.out}; confirmation log {lg.dir}")
     g.close()
 
 
@@ -777,10 +864,21 @@ def main(argv=None):
     s = _real("real-calibrate", "physics protocols on a flat open map -> fitted simulator parameters"); s.add_argument("--out", default="runs/real/calibration.json")
     s.add_argument("--speeds", default="25,45"); s.add_argument("--generations", type=int, default=40); s.set_defaults(f=cmd_real_calibrate)
     s = _real("real-optimise", "TMNF: make a real-run lap faster IN THE GAME by rewind + input bruteforce (tool-assisted, offline only)")
-    s.add_argument("lap_csv", help="a lap_NNN.csv of a FINISHED lap from real-run"); s.add_argument("--iters", type=int, default=60, help="tries per checkpoint segment")
+    s.add_argument("lap_csv", help="starting inputs of a FINISHED lap: real-run's lap_NNN.csv, a TMInterface input script (.txt), or inputs.npy"); s.add_argument("--iters", type=int, default=60, help="tries per checkpoint segment")
     s.add_argument("--max-len", type=int, default=12); s.add_argument("--seed", type=int, default=0)
     s.add_argument("--speed", type=float, default=1.0, help="TMInterface game speed during the search (e.g. 10; the game still waits for every decision)")
     s.add_argument("--out", default="runs/real/optimised"); s.set_defaults(f=cmd_real_optimise)
+    s = _real("real-finetune", "TMNF: evolve a policy on ONE map in the game (exact repeatable laps) -> map-specific policy")
+    s.add_argument("policy"); s.add_argument("--route", default="runs/real/route.json"); s.add_argument("--generations", type=int, default=30)
+    s.add_argument("--pairs", type=int, default=8, help="antithetic pairs per generation (laps per generation = 2*pairs+1)")
+    s.add_argument("--sigma", type=float, default=0.01); s.add_argument("--lr", type=float, default=0.003); s.add_argument("--seed", type=int, default=0)
+    s.add_argument("--speed", type=float, default=1.0, help="TMInterface game speed (e.g. 10)"); s.add_argument("--out", default="runs/real/finetuned")
+    s.set_defaults(f=cmd_real_finetune)
+    s = _real("real-pipeline", "TMNF in one go: AI lap -> fine-tune on this map -> in-game input bruteforce -> logged confirmation")
+    s.add_argument("policy"); s.add_argument("--route", default="runs/real/route.json"); s.add_argument("--finetune-generations", type=int, default=20)
+    s.add_argument("--pairs", type=int, default=8); s.add_argument("--iters", type=int, default=60); s.add_argument("--seed", type=int, default=0)
+    s.add_argument("--speed", type=float, default=1.0); s.add_argument("--out", default="runs/real/pipeline"); s.add_argument("--root", default="runs/real")
+    s.set_defaults(f=cmd_real_pipeline)
     s = _real("real-replay", "drive saved inputs (real-optimise's inputs.npy) through the game and log them")
     s.add_argument("inputs"); s.add_argument("--laps", type=int, default=1); s.add_argument("--label", default="replay"); s.add_argument("--root", default="runs/real")
     s.set_defaults(f=cmd_real_replay)
@@ -793,7 +891,7 @@ def main(argv=None):
         sub.choices["learn2"].set_defaults(mode=d["mode"], sim_dt=d["sim_dt"], hold=d["hold"], delay_p=d["delay_p"],
                                            reverse=d["reverse"], recover=d["recover"], exact_rotation=d["exact_rotation"],
                                            out=f"runs/editions/{edition}/my_policy")
-        for name in ("real-probe", "real-record", "real-run", "real-calibrate", "real-optimise", "real-replay"):
+        for name in ("real-probe", "real-record", "real-run", "real-calibrate", "real-optimise", "real-replay", "real-finetune", "real-pipeline"):
             sub.choices[name].set_defaults(period=ed.period_ms, port=ed.port)
     a = p.parse_args(argv)
     a.f(a)

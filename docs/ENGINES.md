@@ -375,3 +375,19 @@ Tests: `tests/test_game_bruteforce.py`:
 - save/rewind over the mock protocol is exact;
 - the guard never accepts a fake glitch;
 - every press in the script export has a matching release.
+
+## In-game learning on one map (TMNF): `real-finetune`, `real-pipeline` (mock plugin only)
+- From reset(), TMNF repeats a lap exactly, so evolution strategies can run directly on the game: one lap per candidate,
+  and every measurement is exact.
+- The policy's own network and the best network ever driven are kept. A final lap must reproduce the best time exactly.
+- The result is a **map-specific** network, labelled as such. It never replaces an edition default.
+
+Dry run over the mock Linesight plugin (surrogate simulator, track 700001, default TMNF policy). This is NOT a
+real-game result:
+
+| stage | lap |
+|---|---|
+| AI policy lap | 27.09 s |
+| after in-game fine-tune (6 generations x 9 laps) | 25.83 s |
+| after in-game input bruteforce (15 tries per segment) | 24.55 s |
+| logged confirmation replay | 24.55 s (exact) |
