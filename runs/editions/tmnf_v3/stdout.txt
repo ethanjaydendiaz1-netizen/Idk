@@ -1,0 +1,2 @@
+trained
+selection on test set: {0: {'mean_finished': 23.486828178006203, 'finished': 21}, 1: {'mean_finished': 23.504181689248682, 'finished': 21}} -> seed 0
