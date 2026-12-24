@@ -74,7 +74,7 @@ class CMAES:
 
 def _atomic_json(path, obj):
     tmp = f"{path}.tmp"
-    with open(tmp, "w") as f:
+    with open(tmp, "w", encoding="utf-8") as f:
         json.dump(obj, f)
         f.flush(); os.fsync(f.fileno())
     os.replace(tmp, path)

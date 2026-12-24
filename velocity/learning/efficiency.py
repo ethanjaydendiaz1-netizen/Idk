@@ -61,7 +61,7 @@ def run(policy_path, out, gap=None, generations=30, rounds=2, laps_per_round=8, 
         row.update(extra or {})
         fin = np.mean(row["finish"]); med = np.mean([m for m in row["medians"] if np.isfinite(m)]) if any(np.isfinite(row["medians"])) else float("inf")
         log(f"[{name}] target laps {laps}: finish {fin:.0%}, mean of track medians {med:.2f}s")
-        json.dump(row, open(os.path.join(out, f"{name}.json"), "w"), default=float)
+        json.dump(row, open(os.path.join(out, f"{name}.json"), "w", encoding="utf-8"), default=float)
         return row
 
     rows, t0 = [], time.time()
@@ -115,5 +115,5 @@ def run(policy_path, out, gap=None, generations=30, rounds=2, laps_per_round=8, 
                 continue
             r_s = next(x for x in summary["arms"] if x["arm"] == r["arm"])
             r_s["vs_zero_shot"] = paired_ci(r["medians"], base["medians"])          # negative mean_diff_s = faster than zero-shot
-    json.dump(summary, open(os.path.join(out, "summary.json"), "w"), indent=1, default=float)
+    json.dump(summary, open(os.path.join(out, "summary.json"), "w", encoding="utf-8"), indent=1, default=float)
     return summary

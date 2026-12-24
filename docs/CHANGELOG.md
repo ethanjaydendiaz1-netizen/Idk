@@ -146,3 +146,22 @@ Changed:
   CPU count capped at 8).
 
 Populations above 384 are untested until `runs/experiments/bigpop/` reports.
+
+## Windows-native support (engine and game on one Windows PC)
+New:
+- `scripts/setup_windows.bat`: venv, install, game connectors, self-test, doctor.
+- `velocity.bat`: launcher.
+- `docs/START_HERE_WINDOWS.md`.
+- `velocity doctor` (`velocity/doctor.py`): read-only check of Python, packages, CPU preset, default policies and the
+  game plugins' ports.
+- pyproject extras `tmnf` (tminterface) and `tm2020` (vgamepad).
+
+Fixes for Windows:
+- `dashboard.py` imported the Unix-only `resource` module, which crashed on Windows. It is now guarded.
+- Every text-file write now names `encoding="utf-8"`. The Windows default cp1252 cannot encode some characters used in
+  reports.
+- The CLI console is reconfigured to UTF-8 with replacement, so printing never crashes.
+
+Also:
+- The `learn2 --pc` time estimate now uses the actual workers and population when they are overridden.
+- Tests: `tests/test_windows_ready.py`. They ran on Linux; nothing has been run on a real Windows machine yet.

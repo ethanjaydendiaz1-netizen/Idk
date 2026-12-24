@@ -36,7 +36,7 @@ class ChampionRegistry:
         n = len(self._versions(track)) + 1
         rec = {"track": track, "version": n, "name": name, "z": list(map(float, z)), "times": [float(t) for t in times],
                "route": route_name, "ts": time.time(), "p_vs_previous": p, "extra": extra or {}}
-        with open(os.path.join(self.root, f"{track}__champion_v{n:03d}.json"), "x") as f:   # 'x': never overwrite
+        with open(os.path.join(self.root, f"{track}__champion_v{n:03d}.json"), "x", encoding="utf-8") as f:   # 'x': never overwrite
             json.dump(rec, f, indent=1)
         return {"promoted": True, "version": n, "reason": reason}
 

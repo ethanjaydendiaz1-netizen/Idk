@@ -87,7 +87,7 @@ class JsonlLog:
     def append(self, rec: dict):
         body = _canon(rec)
         line = json.dumps({"sha": sha(body), "rec": json.loads(body)}) + "\n"
-        with open(self.path, "a") as f:
+        with open(self.path, "a", encoding="utf-8") as f:
             f.write(line); f.flush(); os.fsync(f.fileno())
 
     def read_all(self):

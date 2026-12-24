@@ -1,7 +1,11 @@
 """Research dashboard (spec 7.5). Every figure is read from the persisted store; anything without data says 'no data'.
 No simulated activity, no placeholder numbers. Static HTML (self-contained); `serve()` regenerates it per request."""
 from __future__ import annotations
-import base64, html, os, resource, struct, sys, time, zlib
+import base64, html, os, struct, sys, time, zlib
+try:
+    import resource                      # Unix only; Windows has no `resource` module
+except ImportError:
+    resource = None
 import numpy as np
 from .research.store import ResearchStore, read_checked_json, CorruptRecord
 from .research.vault import ChampionVault
@@ -80,11 +84,15 @@ def collect(root: str, track: str) -> dict:
         active = read_checked_json(os.path.join(ld, "active.json"))
     except (CorruptRecord, OSError):
         pass
-    ru = resource.getrusage(resource.RUSAGE_SELF)
+    if resource is not None:
+        ru = resource.getrusage(resource.RUSAGE_SELF)
+        rusage = {"max_rss_mb": ru.ru_maxrss / (1024.0 * 1024.0 if sys.platform == "darwin" else 1024.0),   # bytes on macOS, KiB on Linux
+                  "cpu_user_s": ru.ru_utime}
+    else:                                # Windows
+        rusage = {"max_rss_mb": float("nan"), "cpu_user_s": time.process_time()}
     return {"store": st, "vault": vault, "experiments": exps, "bad_experiment_lines": bad_e, "rankings": rankings, "config": cfg, "champion": champ,
             "history": vault.history(track), "experimental": vault.experimental(track), "logs": logs, "active": active, "compute": st.compute_totals(),
-            "kb": st.kb, "rusage": {"max_rss_mb": ru.ru_maxrss / (1024.0 * 1024.0 if sys.platform == "darwin" else 1024.0),   # bytes on macOS, KiB on Linux
-                "cpu_user_s": ru.ru_utime}, "loadavg": os.getloadavg() if hasattr(os, "getloadavg") else None}
+            "kb": st.kb, "rusage": rusage, "loadavg": os.getloadavg() if hasattr(os, "getloadavg") else None}
 
 
 def render(root: str, track: str = "tech") -> str:

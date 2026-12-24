@@ -91,11 +91,11 @@ def export(key: str, dest: str, src_root: str | None = None) -> str:
     for f in ("pyproject.toml", "README.md", "STATUS.md", ".gitignore"):
         if os.path.exists(os.path.join(root, f)):
             shutil.copy2(os.path.join(root, f), os.path.join(dest, f))
-    open(os.path.join(dest, "velocity", "EDITION"), "w").write(key + "\n")
+    open(os.path.join(dest, "velocity", "EDITION"), "w", encoding="utf-8").write(key + "\n")
     if ed.policy and os.path.exists(os.path.join(root, ed.policy)):
         os.makedirs(os.path.dirname(os.path.join(dest, ed.policy)), exist_ok=True)
         shutil.copy2(os.path.join(root, ed.policy), os.path.join(dest, ed.policy))
-    json.dump(ed.to_dict(), open(os.path.join(dest, "EDITION.json"), "w"), indent=1)
+    json.dump(ed.to_dict(), open(os.path.join(dest, "EDITION.json"), "w", encoding="utf-8"), indent=1)
     return dest
 
 

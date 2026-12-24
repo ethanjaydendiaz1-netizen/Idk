@@ -4,6 +4,9 @@ Autonomous racing + record-research engine for Trackmania, built as independent 
 **Honest status:** everything is implemented and tested against a *surrogate simulator*. No part has been run against the real game yet.
 The surrogate is not Trackmania physics; anything found in it is stored with `environment="sim"` and can never become a real-game fact.
 
+**On a Windows PC/laptop?** Read `docs/START_HERE_WINDOWS.md`. The engine and the game run on the same machine (no VM).
+Setup is: double-click `scripts\setup_windows.bat`, then `velocity doctor` in Command Prompt.
+
 **New here / on a Mac?** Read `docs/START_HERE_MAC.md` (what this is - a Python program, not a web page -, Intel Mac + Boot Camp,
 installing Trackmania 2020 or TMNF, and the exact commands for a first real-game run).
 

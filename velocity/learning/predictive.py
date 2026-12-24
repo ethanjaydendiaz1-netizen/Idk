@@ -180,7 +180,7 @@ class ResidualModel:
         return cls(np.asarray(d["coef"], float), d.get("lam", 1e-4), d.get("n_fit", 0), tuple(d.get("r2", ())), d.get("trim", 50.0))
 
     def save(self, path):
-        json.dump(self.to_dict(), open(path, "w"))
+        json.dump(self.to_dict(), open(path, "w", encoding="utf-8"))
 
 
 class CorrectedSim(BatchSim):

@@ -178,7 +178,7 @@ class GameFrame:
 
     def save(self, path):
         os.makedirs(os.path.dirname(os.path.abspath(path)), exist_ok=True)
-        json.dump(asdict(self), open(path, "w"), indent=1)
+        json.dump(asdict(self), open(path, "w", encoding="utf-8"), indent=1)
 
     @classmethod
     def load(cls, path):

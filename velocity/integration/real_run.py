@@ -29,13 +29,13 @@ class RunLogger:
         os.makedirs(self.dir, exist_ok=False)
         self.header = header or {}
         self.laps = []
-        json.dump(self.header, open(os.path.join(self.dir, "header.json"), "w"), indent=1, default=str)
+        json.dump(self.header, open(os.path.join(self.dir, "header.json"), "w", encoding="utf-8"), indent=1, default=str)
 
     def write_lap(self, k, rows, summary):
         with open(os.path.join(self.dir, f"lap_{k:03d}.csv"), "w", newline="") as f:
             w = csv.writer(f); w.writerow(COLS); w.writerows(rows)
         self.laps.append(summary)
-        json.dump({"laps": self.laps, "header": self.header}, open(os.path.join(self.dir, "summary.json"), "w"), indent=1, default=str)
+        json.dump({"laps": self.laps, "header": self.header}, open(os.path.join(self.dir, "summary.json"), "w", encoding="utf-8"), indent=1, default=str)
 
 
 def load_lap_logs(run_dir):
@@ -121,7 +121,7 @@ def record_reference(game, halfw: float, name="reference", controller=None, max_
 def save_route(path, route: Route, meta=None):
     os.makedirs(os.path.dirname(os.path.abspath(path)), exist_ok=True)
     json.dump({"name": route.name, "pts": route.pts.tolist(), "halfw": route.halfw.tolist(), "flags": route.flags.tolist(), "ds": route.ds, "meta": meta or {}},
-              open(path, "w"))
+              open(path, "w", encoding="utf-8"))
 
 
 def load_route(path) -> Route:

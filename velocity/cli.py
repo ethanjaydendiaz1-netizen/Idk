@@ -75,9 +75,9 @@ def cmd_hunt(a):
         print(f"  {h.title}: model predicted {pred:+.2f}s | measured median {r['median_time']:.3f}s (gain {r['gain_s']:+.2f}s), finish {r['finish_rate']:.0%}, airtime {r['airtime']:.2f}s")
         print(f"    airtime policy: {r['airtime_policy']}\n    flags: {r['flags']}")
         summary["hypotheses"].append({"title": h.title, "kind": h.kind, "predicted_gain_s": pred, **{k: v for k, v in r.items() if k in ("median_time", "finish_rate", "airtime", "verdict", "gain_s", "flags", "airtime_policy")}})
-    with open(os.path.join(out, f"{a.track}_hunt.json"), "w") as fh:
+    with open(os.path.join(out, f"{a.track}_hunt.json"), "w", encoding="utf-8") as fh:
         json.dump(summary, fh, indent=1, default=str)
-    with open(os.path.join(out, f"{a.track}_KNOWLEDGE.md"), "w") as fh:
+    with open(os.path.join(out, f"{a.track}_KNOWLEDGE.md"), "w", encoding="utf-8") as fh:
         fh.write(kb.export_markdown())
     print(f"  wrote {out}/{a.track}_hunt.json and {a.track}_KNOWLEDGE.md  (environment=sim: not Trackmania findings)")
 
@@ -164,7 +164,7 @@ def cmd_dashboard(a):
     if a.serve:
         print(f"serving http://127.0.0.1:{a.port} (Ctrl-C to stop)"); serve(a.root, a.track, a.port); return
     out = os.path.join(a.root, "dashboard.html")
-    with open(out, "w") as f:
+    with open(out, "w", encoding="utf-8") as f:
         f.write(render(a.root, a.track))
     print("wrote", out)
 
@@ -326,7 +326,7 @@ def cmd_learn2(a):
                       dr=DRConfig(enabled=not a.no_dr, wall_fric=tuple(float(v) for v in a.wall_fric.split(",")), wall_e=tuple(float(v) for v in a.wall_e.split(",")),
                                   delay_p=0.5 if a.delay_p is None else a.delay_p),
                       sigma=a.sigma, lr=a.lr, contact_w=a.contact_w, schedule=a.schedule, dt=sim_dt, hold=hold)
-    logf = open(os.path.join(a.out, "train.log"), "a")
+    logf = open(os.path.join(a.out, "train.log"), "a", encoding="utf-8")
     def log(s):
         print(s, flush=True); logf.write(s + "\n"); logf.flush()
     if a.vehicle:
@@ -348,7 +348,8 @@ def cmd_learn2(a):
     cfg.chunks, cfg.guided_k = chunks, a.guided_k
     if tier:
         from .learning import hardware
-        e = hardware.estimate(tier, cfg.generations, cfg.tracks_per_gen, cfg.scenarios)
+        from dataclasses import replace as _rt
+        e = hardware.estimate(_rt(tier, popsize=popsize, workers=workers, chunks=chunks), cfg.generations, cfg.tracks_per_gen, cfg.scenarios)
         log(f"PC tier '{tier.key}': population {popsize}, {workers} workers, {chunks} chunk(s) per track ({tier.tested}); "
             f"{e['laps']:,} laps, roughly {e['hours_est']:.1f} h on {e['cores_used']} cores (estimate)")
     cfg.track_gen = a.tracks or ("v3" if a.features == "v3" else "v2")
@@ -377,7 +378,7 @@ def cmd_shortcut_lab(a):
         print(f"  combined {'+'.join(cb['uses'])}: median {cb['median']:.2f}s, finish {cb['finish_rate']:.0%}, {cb['verdict_vs_reference']}")
     os.makedirs(a.out, exist_ok=True)
     out = os.path.join(a.out, f"shortcut_lab_{rep['world']}.json")
-    json.dump(rep, open(out, "w"), indent=1, default=float)
+    json.dump(rep, open(out, "w", encoding="utf-8"), indent=1, default=float)
     print("wrote", out, "(simulator hypotheses: confirm in the game before trusting any of it)")
 
 
@@ -401,7 +402,7 @@ def cmd_route_chain(a):
         print("  *", d)
     os.makedirs(a.out, exist_ok=True)
     out = os.path.join(a.out, f"route_chain_{rep['world']}.json")
-    json.dump(rep, open(out, "w"), indent=1, default=float)
+    json.dump(rep, open(out, "w", encoding="utf-8"), indent=1, default=float)
     snap, A = rc.refined_inputs.get(tuple(rep["chosen_ids"]), (None, None))
     if A is not None:
         np.save(os.path.join(a.out, f"route_chain_{rep['world']}_inputs.npy"), A)
@@ -437,7 +438,7 @@ def cmd_bruteforce(a):
     os.makedirs(a.out, exist_ok=True)
     out = os.path.join(a.out, f"bruteforce_{w.name}.json")
     d = res.to_dict(); d.update({"policy": a.policy, "track": str(key), "policy_lap": float(r["time"][0][0])})
-    json.dump(d, open(out, "w"), indent=1, default=float)
+    json.dump(d, open(out, "w", encoding="utf-8"), indent=1, default=float)
     np.save(os.path.join(a.out, f"bruteforce_{w.name}_inputs.npy"), res.actions)
     print(f"{w.name}: {res.start_time:.3f}s -> {res.best_time:.3f}s ({res.start_time - res.best_time:+.3f}s) after {res.evaluations} replays; wrote {out}")
 
@@ -472,7 +473,7 @@ def cmd_speed_anomalies(a):
         print(" -", trial_plan(c))
     out = os.path.join(a.run_dir, "speed_anomalies.json")
     json.dump({"diagnostics": diag, "candidates": [c.to_dict() for c in cands], "vehicle": a.vehicle or "default (uncalibrated)",
-               "status": "hypotheses only; a controlled in-game trial must confirm a completion-time gain"}, open(out, "w"), indent=1)
+               "status": "hypotheses only; a controlled in-game trial must confirm a completion-time gain"}, open(out, "w", encoding="utf-8"), indent=1)
     print("wrote", out)
 
 
@@ -493,8 +494,8 @@ def cmd_nn_bench(a):
     from .sim.vehicle import VehicleParams
     res = run_bench(pols, keys, S=a.S, tune_generations=a.tune_generations, v1_policies=v1, vp=_rep(VehicleParams(), reverse_a=a.reverse))
     os.makedirs(a.out, exist_ok=True)
-    json.dump(res, open(os.path.join(a.out, "bench.json"), "w"), indent=1, default=float)
-    md = render_markdown(res); open(os.path.join(a.out, "BENCH.md"), "w").write(md); print(md)
+    json.dump(res, open(os.path.join(a.out, "bench.json"), "w", encoding="utf-8"), indent=1, default=float)
+    md = render_markdown(res); open(os.path.join(a.out, "BENCH.md"), "w", encoding="utf-8").write(md); print(md)
 
 
 # ---------------------------------------------------------------- real game (TMNF + TMInterface + Linesight Python_Link.as)
@@ -604,7 +605,7 @@ def cmd_real_compare(a):
     r = compare_to_sim(logs, dt=dt, H=a.horizon, fit_generations=a.generations)
     r.pop("_calibration")
     r["environment"] = hdr.get("environment")
-    json.dump(r, open(os.path.join(a.run_dir, "sim_compare.json"), "w"), indent=1, default=float)
+    json.dump(r, open(os.path.join(a.run_dir, "sim_compare.json"), "w", encoding="utf-8"), indent=1, default=float)
     print(json.dumps(r, indent=1, default=float))
 
 
@@ -630,11 +631,21 @@ def cmd_real_calibrate(a):
            "loss_before": cal.loss_before, "loss_after": cal.loss_after, "sensitivity": cal.sensitivity, "poorly_identified": cal.poorly_identified,
            "protocols": [lg["name"] for lg in logs], "note": "fit of the SURROGATE's parameters to this backend; the surrogate's structure is not Trackmania's"}
     os.makedirs(os.path.dirname(os.path.abspath(a.out)), exist_ok=True)
-    json.dump(out, open(a.out, "w"), indent=1)
+    json.dump(out, open(a.out, "w", encoding="utf-8"), indent=1)
     print(json.dumps(out, indent=1)); g.close()
 
 
+def _utf8_console():
+    """Windows consoles default to cp1252: printing "->", Greek letters etc. would crash. Replace what cannot be shown."""
+    for stream in (sys.stdout, sys.stderr):
+        try:
+            stream.reconfigure(encoding="utf-8", errors="replace")
+        except (AttributeError, ValueError):
+            pass
+
+
 def main(argv=None):
+    _utf8_console()
     from .editions import default_edition, EDITIONS
     pre = argparse.ArgumentParser(add_help=False); pre.add_argument("--edition", choices=sorted(EDITIONS), default=None)
     known, _ = pre.parse_known_args(argv)
@@ -660,6 +671,8 @@ def main(argv=None):
     s = sub.add_parser("learn"); s.add_argument("--train", default="random:100-105"); s.add_argument("--val", default="random:200-202"); s.add_argument("--out", default="runs/nn_policy")
     s.add_argument("--generations", type=int, default=120); s.add_argument("--popsize", type=int, default=48); s.add_argument("--seed", type=int, default=1); s.set_defaults(f=cmd_learn)
     s = sub.add_parser("learn-eval"); s.add_argument("policy"); s.add_argument("--test", default="random:300-304,tech"); s.add_argument("--tune-generations", type=int, default=12); s.set_defaults(f=cmd_learn_eval)
+    s = sub.add_parser("doctor", help="check this machine before training / the first real-game run (read-only)"); s.add_argument("--no-ports", action="store_true")
+    s.set_defaults(f=lambda a: print(__import__("velocity.doctor", fromlist=["report"]).report(__import__("velocity.doctor", fromlist=["checks"]).checks(probe_ports=not a.no_ports))))
     s = sub.add_parser("hardware", help="training presets by PC strength (bigger populations for stronger PCs)"); s.add_argument("--generations", type=int, default=300)
     s.set_defaults(f=lambda a: print(__import__("velocity.learning.hardware", fromlist=["table"]).table(a.generations)))
     s = sub.add_parser("deploy-check"); s.add_argument("policy"); s.add_argument("--test", default="random:300-301,tech"); s.set_defaults(f=cmd_deploy_check)
