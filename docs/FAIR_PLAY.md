@@ -4,7 +4,7 @@ The scoring in `src/shared/fairplay.ts` asks, for every move, how likely a perso
 
 **In short**
 
-- Honest accounts: 2 of 628 with six games were opened as a case, and none of 88 with twenty games. All were scored by figures fitted without them.
+- Accounts in good standing: 2 of 628 with six games were opened as a case, and none of 88 with twenty games. The coefficients were fitted without the accounts they were tried on; two design choices were not (see "Honest accounts").
 - An engine used on every move is found within six games; on half of the moves, two times in three within six games and nine in ten within twenty.
 - An engine asked only at the critical moments, about one move in sixteen, is found half the time after twenty games.
 - An engine asked now and then, on one move in ten at random, is mostly **not** found.
@@ -83,6 +83,8 @@ The accounts were split in two at random. Each half was scored with figures fitt
 | Closed by Lichess (final figures) | 351 | | | 2.9 | 5.2 | 12 |
 
 The scale is built so that 1 honest account in 700 is above 3. Two in 628 fits that, and is also compatible with a rate up to about 1 in 90 (95% confidence). **On a site with 5,000 rated players, expect between a handful and a few dozen honest accounts in the queue.** That is why a person decides.
+
+**What was not independent.** Counting the engine test double, and testing the critical moves alone, were decided after looking at results on these same accounts, the 88 below included. The weight changed little (1 opened case of 628 before, 2 after). Still, expect a new set of players to do slightly worse than these tables.
 
 **Long histories.** A score that grows with the number of games would sooner or later accuse every regular. So the final figures were also tried on 88 other accounts in good standing with about 20 games each, none of them in the first sample:
 
