@@ -45,10 +45,12 @@ export function Analyse({ admin }: { admin: boolean }) {
 }
 
 function Analyser({ builds }: { builds: BuildItem[] }) {
-  const [buildId, setBuildId] = useState(builds[0]!.id);
+  // The Engines page links here with the build to use (#/analyse?build=ID).
+  const [asked] = useState(() => { const id = new URLSearchParams(location.hash.split('?')[1] ?? '').get('build'); return builds.find(b => b.id === id) ?? builds[0]!; });
+  const [buildId, setBuildId] = useState(asked.id);
   const [input, setInput] = useState(START);
   const [type, setType] = useState<SearchLimit['type']>('nodes');
-  const [value, setValue] = useState(String(matchPackage(builds[0]!.runtime!.files)!.limits.default.nodes));
+  const [value, setValue] = useState(String(matchPackage(asked.runtime!.files)!.limits.default.nodes));
   const [multipv, setMultipv] = useState('3');
   const [only, setOnly] = useState('');
   const [run, setRun] = useState<Run | null>(null);

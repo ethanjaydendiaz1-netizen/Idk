@@ -35,6 +35,7 @@ Endpoints for milestones 1 to 8 are built and tested; only those marked 10 are d
 | GET, DELETE /admin/session | public | none | 1 | Session state; sign out |
 | POST /admin/session | admin secret | 5 failures | 1 | HttpOnly, SameSite=Strict cookie, Secure except on localhost |
 | GET /engines, /engines/:id, /engines/:id/versions | public | 120 | 1 | |
+| GET /engines/:id/matches | public | 120 | 1 | The engine’s ten newest matches with games: won, drawn and lost from its side, each different game once. Matches are never added up |
 | POST /engines | admin | 30 | 1 | `Idempotency-Key` |
 | POST /engines/:id/versions | admin | 30 | 1 | Version, builds and file hashes |
 | POST /builds/:id/revoke | admin | 30 | 1 | Audited |

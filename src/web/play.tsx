@@ -19,7 +19,7 @@ import { Board3DView } from './play/board3d.tsx';
 /** The 3D board when it is switched on (not in Crazyhouse, whose pockets need the flat board), else the flat one. */
 const AnyBoard = ({ three, ...p }: PlayBoardProps & { three: boolean }) => (three ? <Board3DView {...p} /> : <PlayBoard {...p} />);
 import { availableOpponents, checkedMove, plays, startOpponent, type Mover, type OpponentSpec } from './play/opponents.ts';
-import { addMyEngine, MAX_ENGINE_BYTES, removeMyEngine } from './play/my-engines.ts';
+import { MyEngines } from './play/my-engines-panel.tsx';
 
 type Color = 'white' | 'black';
 const other = (c: Color): Color => (c === 'white' ? 'black' : 'white');
@@ -245,57 +245,40 @@ function useOpponents() {
   return [list, () => setVersion(v => v + 1)] as const;
 }
 
-/** Engines the visitor adds from their own computer: checked here, kept in this browser, never uploaded. */
-function MyEngines({ list, onChange }: { list: OpponentSpec[]; onChange: () => void }) {
-  const [step, setStep] = useState('');
-  const [error, setError] = useState('');
-  const [added, setAdded] = useState('');
-  const mine = list.filter(o => o.own);
-  return (
-    <details className="my-engines" open={mine.length > 0 || !!error || !!step}>
-      <summary>Your engines{mine.length ? ` (${mine.length})` : ''}</summary>
-      <p className="muted">Play an engine of your own. It is checked and run in this browser and saved here, so it is still here next time. It is never uploaded: nobody else can see or play it. The file must be a UCI engine built as WebAssembly for WASI (wasm32-wasi, with or without wasi-threads), as a <code>.wasm</code> or gzipped <code>.wasm.gz</code> file of at most {MAX_ENGINE_BYTES / 1024 / 1024} MB. An engine built with threads searches with several of them here. It can only read the moves it is sent and print its answer: it gets no network, files or access to this page.</p>
-      {mine.length > 0 && <ul className="my-engine-list">{mine.map(o => <li key={o.id}>
-        <EngineIcon name={o.name} size={26} /><span><b>{o.name}</b> <small className="muted">{o.own!.fileName}, {(o.own!.sizeBytes / 1024 / 1024).toFixed(1)} MB{o.own!.chess960 ? ', plays Chess960' : ''}</small></span>
-        <button type="button" onClick={async () => { if (!confirm(`Remove ${o.name} from this browser?`)) return; await removeMyEngine(o.own!.id); onChange(); }}>Remove</button>
-      </li>)}</ul>}
-      <label className="button file-button">
-        <input type="file" accept=".wasm,.gz,application/wasm" aria-label="Add your engine" disabled={!!step} onChange={async e => {
-          const file = e.target.files?.[0];
-          e.target.value = '';
-          if (!file) return;
-          setError(''); setAdded('');
-          try { const m = await addMyEngine(file, setStep); setAdded(`${m.name} passed the checks and is saved in this browser.`); onChange(); }
-          catch (x) { setError((x as Error).message); }
-          setStep('');
-        }} />
-        {step ? 'Checking…' : 'Add your engine'}
-      </label>
-      {step && <span role="status" className="muted"> {step}…</span>}
-      {added && <p className="notice good" role="status">{added}</p>}
-      {error && <p className="notice bad" role="alert">That file was not added. {error}</p>}
-    </details>
-  );
-}
+const askedOpponent = () => new URLSearchParams(location.hash.split('?')[1] ?? '').get('vs');
 
 function VsComputer({ onStart }: { onStart: (s: LocalSetup) => void }) {
   const [list, reload] = useOpponents();
   const [variant, setVariant] = useState<VariantId>('standard');
-  const [pick, setPick] = useState(0);
+  // The Engines page links here with the engine to play (#/play?vs=ID).
+  const [wanted] = useState(askedOpponent);
+  const [chosen, setPick] = useState<number | null>(null);
+  const [all, setAll] = useState(!wanted);
+  const [switched, setSwitched] = useState('');
   const [level, setLevel] = useState(1);
   const [color, setColor] = useState<'white' | 'black' | 'random'>('white');
   const [pos, setPos] = useState('');
   if (!list) return <p className="muted" role="status">Finding opponents…</p>;
+  const pick = chosen ?? Math.max(0, list.findIndex(x => x.id === wanted));
   const o = list[pick]!;
   const lv = Math.min(level, o.levels.length - 1);
+  const choose = (i: number) => { setPick(i); setLevel(Math.min(1, list[i]!.levels.length - 1)); };
+  const shown = all ? list : [o];
   return (
     <>
       <h2>Opponent</h2>
-      <OpponentPicker list={list} value={pick} onChange={i => { setPick(i); setLevel(Math.min(1, list[i]!.levels.length - 1)); if (!plays(list[i]!, variant)) setVariant('standard'); }} label="Opponent" />
+      <OpponentPicker list={shown} value={all ? pick : 0} onChange={i => { if (!all) return; setSwitched(''); choose(i); if (!plays(list[i]!, variant)) setVariant('standard'); }} label="Opponent" />
+      {!all && <p><button type="button" onClick={() => setAll(true)}>Choose another opponent</button></p>}
       <MyEngines list={list} onChange={() => { setPick(0); reload(); }} />
       {!list.some(x => x.kind === 'stockfish') && <p className="muted">Stockfish appears here once the site owner has approved a browser build of it (Engines page). Leela appears when its network file is installed.</p>}
       <h2>Game mode</h2>
-      <VariantPicker value={variant} onChange={setVariant} allowed={v => plays(o, v)} />
+      <VariantPicker value={variant} onChange={v => {
+        setVariant(v); setSwitched('');
+        if (plays(o, v)) return;
+        const i = list.findIndex(x => plays(x, v));
+        choose(i); setSwitched(`${o.name} does not play ${variantOf(v)!.name}, so your opponent is now ${list[i]!.name}.`);
+      }} />
+      {switched && <p className="notice" role="status">{switched}</p>}
       <div className="form">
         <LevelPicker o={o} value={lv} onChange={setLevel} label="Strength" />
         <Field label="You play"><select value={color} onChange={e => setColor(e.target.value as typeof color)}><option value="white">White</option><option value="black">Black</option><option value="random">Random</option></select></Field>
@@ -651,7 +634,7 @@ function EnginesOffNotice() {
   return locked ? <p className="notice" role="status">You are playing a <a href={`#/play/${locked}`}>rated game</a> in this browser, so the site’s engines are off until it ends.</p> : null;
 }
 export function Play({ id }: { id?: string }) {
-  const [tab, setTab] = useState<Tab>(() => (sessionStorage.getItem('ucrn-play-tab') as Tab) ?? 'computer');
+  const [tab, setTab] = useState<Tab>(() => (askedOpponent() ? 'computer' : sessionStorage.getItem('ucrn-play-tab') as Tab | null) ?? 'computer');
   const [game, setGame] = useState<LocalSetup | null>(null);
   const [n, setN] = useState(0);
   const choose = (t: Tab) => { sessionStorage.setItem('ucrn-play-tab', t); setTab(t); };

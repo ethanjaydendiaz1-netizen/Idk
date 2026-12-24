@@ -6,6 +6,7 @@ import { pieceSetOf } from '../shared/piece-sets.ts';
 import { DEFAULT_EQUIPPED, itemById, NEVER_PAID, priceAt, SHOP, unlockText, type Equipped, type ItemKind, type ShopItem } from '../shared/rewards.ts';
 import { boardClass, finishOf, rewardKey } from './cosmetics.ts';
 import { api, Board, pieceContent } from './lib.tsx';
+import { filterItems, KIND_TITLE, KINDS, type Filters, type Show, type Sort } from './listing.ts';
 import { Board3DView } from './play/board3d.tsx';
 import type { Me } from './rewards.tsx';
 
@@ -25,17 +26,7 @@ export const rewards = <T,>(path: string, body: object = {}) =>
 const PREVIEW = 'r1bq1rk1/ppp2ppp/2np1n2/2b1p3/2B1P3/2NP1N2/PPP2PPP/R1BQ1RK1 w - - 0 7';
 const EMPTY = '8/8/8/8/8/8/8/8 w - - 0 1';
 
-const KINDS: { id: ItemKind; title: string; note: string }[] = [
-  { id: 'board', title: 'Boards', note: 'Character boards carry a figure inlaid across all 64 squares, kept light enough on one colour and dark enough on the other that the squares and pieces stay easy to read.' },
-  { id: 'pieces', title: 'Piece sets', note: 'Drawn sets by other artists, and the site’s own glyphs.' },
-  { id: 'finish', title: 'Piece finishes', note: 'A finish recolours whichever piece set you use, strongest on drawn sets. Wear one on both sides, or a different one for White and for Black: in online games your opponent sees the style of the side you play.' },
-  { id: 'mod', title: 'Board mods', note: 'Frames, coordinates, shadows and the 3D table.' },
-  { id: 'title', title: 'Titles', note: 'Worn next to your name in online games and on the rating list. One at a time. Some are earned by your rating or your contributions, never sold.' },
-  { id: 'feature', title: 'Features', note: 'Things the site does for you once you own them.' },
-  { id: 'badge', title: 'Badges', note: 'Shown with your proposals.' },
-];
 const KIND_ONE: Record<ItemKind, string> = { board: 'Board', pieces: 'Pieces', finish: 'Finish', mod: 'Mod', title: 'Title', feature: 'Feature', badge: 'Badge' };
-const KIND_TITLE = Object.fromEntries(KINDS.map(k => [k.id, k.title])) as Record<ItemKind, string>;
 
 /** Whole looks put together by the site. Each is only a list of items: nothing here is sold that is not in the shop. */
 const LOOKS: { name: string; note: string; board: string; pieces: string; finish?: string; mods?: string[] }[] = [
@@ -179,24 +170,8 @@ function TryOn({ me, guest, trying, reset, onDone }: { me: Me; guest: boolean; t
   );
 }
 
-type View = 'featured' | ItemKind;
-type Show = 'all' | 'afford' | 'new' | 'owned' | 'earned';
-type Sort = 'default' | 'low' | 'high' | 'name';
-interface Filters { view: View; cat: string; q: string; show: Show; sort: Sort }
 const NO_FILTERS: Filters = { view: 'featured', cat: '', q: '', show: 'all', sort: 'default' };
 const saved = (): Filters => { try { return { ...NO_FILTERS, ...JSON.parse(sessionStorage.getItem('ucrn-shop') ?? '{}') }; } catch { return NO_FILTERS; } };
-
-/** The items a set of filters leaves, in order. Searching looks through every kind. */
-export function filterItems(f: Pick<Filters, 'cat' | 'q' | 'show' | 'sort'> & { view: View | 'any' }, me: Pick<Me, 'owned' | 'balance' | 'lifetime'>): ShopItem[] {
-  const words = f.q.toLowerCase().split(/\s+/).filter(Boolean);
-  const out = SHOP.filter(i => (words.length > 0 || f.view === 'any' || i.kind === f.view) && (words.length > 0 || !f.cat || i.category === f.cat)
-    && words.every(w => `${i.name} ${i.category} ${KIND_TITLE[i.kind]} ${i.description}`.toLowerCase().includes(w))
-    && (f.show === 'all' || (f.show === 'owned' ? me.owned.includes(i.id) : f.show === 'earned' ? !!i.unlock : !me.owned.includes(i.id) && !i.unlock && (f.show === 'new' || priceAt(i, me.lifetime) <= me.balance))));
-  if (f.sort === 'name') return out.sort((a, b) => a.name.localeCompare(b.name));
-  if (f.sort === 'low' || f.sort === 'high') return out.sort((a, b) => (f.sort === 'low' ? 1 : -1) * (a.price - b.price));
-  // As listed, with the character boards first among the boards.
-  return out.sort((a, b) => Number(!!characterOf(b.id)) - Number(!!characterOf(a.id)));
-}
 
 export function Shop({ me, guest, onDone, pay, mine = false }: { me: Me; guest: boolean; onDone: (m: Me) => void; pay: PayConfig | null; mine?: boolean }) {
   const [f, setF] = useState<Filters>(() => mine ? { ...NO_FILTERS, show: 'owned', view: 'board' } : saved());

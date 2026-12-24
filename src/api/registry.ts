@@ -97,6 +97,27 @@ export async function getVersions(env: Env, id: string) {
   return json({ items: await versionsOf(env, id) });
 }
 
+/** An engine's match experiments with games, newest first, each scored from this engine's side. Repeated games count once. */
+export async function engineMatches(env: Env, id: string) {
+  await findEngine(env, id);
+  const rows = (await env.DB.prepare(`SELECT x.id, x.name, x.status, x.created_at, me.slot, me.search_limit my_limit, mv.version my_version, mb.build_label my_label,
+      ot.search_limit their_limit, oe.id opp_id, oe.name opp_name, ov.version opp_version, ob.build_label opp_label
+    FROM experiments x
+      JOIN experiment_engines me ON me.experiment_id=x.id JOIN engine_builds mb ON mb.id=me.build_id JOIN engine_versions mv ON mv.id=mb.version_id
+      JOIN experiment_engines ot ON ot.experiment_id=x.id AND ot.slot<>me.slot JOIN engine_builds ob ON ob.id=ot.build_id JOIN engine_versions ov ON ov.id=ob.version_id JOIN engines oe ON oe.id=ov.engine_id
+    WHERE x.kind='match' AND mv.engine_id=?1 AND (ov.engine_id<>?1 OR me.slot=0) AND EXISTS (SELECT 1 FROM games g WHERE g.experiment_id=x.id)
+    ORDER BY x.created_at DESC, x.id DESC LIMIT 10`).bind(id).all<Row>()).results;
+  if (!rows.length) return json({ items: [] });
+  const tallies = (await env.DB.prepare(`SELECT experiment_id, COUNT(*) n, SUM(result='1/2-1/2') draws, SUM(result=CASE white_slot WHEN 0 THEN '1-0' ELSE '0-1' END) first
+    FROM (SELECT DISTINCT experiment_id, white_slot, moves_hash, result FROM games WHERE experiment_id IN (${rows.map(() => '?').join(',')})) GROUP BY experiment_id`).bind(...rows.map(r => r.id)).all<{ experiment_id: string; n: number; draws: number; first: number }>()).results;
+  return json({ items: rows.map(r => {
+    const t = tallies.find(x => x.experiment_id === r.id)!, lost = t.n - t.draws - t.first;
+    return { id: r.id, name: r.name, status: r.status, createdAt: r.created_at, version: `${r.my_version}, ${r.my_label}`, limit: JSON.parse(r.my_limit as string),
+      opponent: { id: r.opp_id, name: r.opp_name, version: `${r.opp_version}, ${r.opp_label}`, limit: JSON.parse(r.their_limit as string) },
+      games: t.n, wins: r.slot === 0 ? t.first : lost, draws: t.draws, losses: r.slot === 0 ? lost : t.first };
+  }) });
+}
+
 export async function createEngine(req: Request, env: Env) {
   const input = await readBody(req, engineInput);
   return createOnce(req, env, 'POST /engines', input, async () => {

@@ -189,6 +189,28 @@ describe('submitting games', () => {
   });
 });
 
+describe('an engine’s match results', () => {
+  it('are counted from that engine’s side, once for each different game, and only for matches with games', async () => {
+    const mineId = (await a.call('/engines?limit=100')).body.items[0].id;
+    const rivalId = (await a.call('/engines', { name: 'Rival', category: 'alpha_beta', license: 'MIT' })).body.id;
+    expect((await a.call(`/engines/${rivalId}/matches`)).body).toEqual({ items: [] });
+    const made = await a.call(`/engines/${rivalId}/versions`, { version: '1', build: { label: 'b', environment: 'browser_wasm', platforms: 'web', provenance: 'test', status: 'registered', files: [{ path: 'rival.wasm', role: 'binary', sizeBytes: 9, sha256: 'ab'.repeat(32) }] } });
+    const rival = made.body.buildId;
+    // The hashes do not belong to a shipped package, so the approval is written straight to the database.
+    sql(dir, `UPDATE engine_builds SET status='approved' WHERE id='${rival}'`);
+    // White mates at once from here, so each engine wins the game it plays as White. The second pair repeats the first.
+    const id = await match({ builds: [build, rival], positions: ['6k1/5ppp/8/8/8/8/8/R5K1 w - - 0 1'], games: 4, nodes: [1000, 3000] });
+    expect((await a.call(`/engines/${rivalId}/matches`)).body).toEqual({ items: [] });
+    const w = await player([build, rival]);
+    for (let k = 0; k < 3; k++) expect((await w.submit(await w.claim(), output('a1a8'))).body.status).toBe('accepted');
+    const mine = (await a.call(`/engines/${mineId}/matches`)).body.items.find((x: any) => x.id === id);
+    const [theirs] = (await a.call(`/engines/${rivalId}/matches`)).body.items;
+    expect(mine).toMatchObject({ games: 2, wins: 1, draws: 0, losses: 1, limit: { value: 1000 }, opponent: { id: rivalId, name: 'Rival', version: '1, b', limit: { value: 3000 } } });
+    expect(theirs).toMatchObject({ id, games: 2, wins: 1, draws: 0, losses: 1, limit: { value: 3000 }, opponent: { id: mineId, limit: { value: 1000 } } });
+    expect((await a.call('/engines/eng_00/matches')).status).toBe(404);
+  });
+});
+
 function cli(...args: string[]) {
   const child = spawn(process.execPath, ['dist/reference-worker.mjs', '--server', srv.url, ...args]);
   let out = '';

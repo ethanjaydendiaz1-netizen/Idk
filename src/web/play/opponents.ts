@@ -47,7 +47,7 @@ export async function availableOpponents(grandmaster = false): Promise<OpponentS
       if (b.status !== 'approved' || !b.runtime) continue;
       const pkg = matchPackage(b.runtime.files);
       if (!pkg) continue;
-      if (pkg.family === 'stockfish-js') out.push({ id: b.id, name: `Stockfish ${b.version}`, tagline: 'Alpha-beta search with an NNUE network: millions of positions, pruned to a handful of lines.', kind: 'stockfish', variants: ['standard', 'chess960'], levels: grandmaster ? [...STOCKFISH_LEVELS, GM_STOCKFISH] : STOCKFISH_LEVELS, build: b });
+      if (pkg.family === 'stockfish-js') out.push({ id: b.id, name: `Stockfish ${b.version}${pkg.threaded ? ' (multi-threaded)' : ''}`, tagline: `Alpha-beta search with an NNUE network: millions of positions, pruned to a handful of lines.${pkg.threaded ? ` Searches with ${playThreads()} thread${playThreads() === 1 ? '' : 's'} on this computer.` : ''}`, kind: 'stockfish', variants: ['standard', 'chess960'], levels: grandmaster ? [...STOCKFISH_LEVELS, GM_STOCKFISH] : STOCKFISH_LEVELS, build: b });
       if (pkg.family === 'wasi-uci') out.push({ id: b.id, name: `pawnocchio ${b.version}${pkg.threaded ? '' : ' (one thread)'}`, kind: 'pawnocchio', variants: ['standard', 'chess960'], levels: grandmaster ? [...STOCKFISH_LEVELS, GM_STOCKFISH] : STOCKFISH_LEVELS, build: b,
         tagline: `An NNUE engine written in Zig, its network trained from zero on its own games.${pkg.threaded ? ` Searches with ${playThreads()} thread${playThreads() === 1 ? '' : 's'} on this computer.` : ''} A 41 MB download the first time.` });
       if (pkg.family === 'zerofish') out.push({ id: b.id, name: 'Leela (Maia 1500 network)', tagline: 'A neural network trained on human games, guiding a tree search.', kind: 'lc0', variants: ['standard'], levels: [{ name: 'One node', detail: 'the network’s first instinct' }], build: b });
@@ -98,7 +98,7 @@ async function startMover(o: OpponentSpec, level: number): Promise<Mover> {
   }
   const engine: UciEngine = o.own ? await startMyEngine(o.own.id) : await loadEngine(o.build!.runtime!);
   const pkg = o.build?.runtime ? matchPackage(o.build.runtime.files) : undefined;
-  if ((o.own?.threads || (pkg?.family === 'wasi-uci' && pkg.threaded)) && engine.options.some(x => x.name === 'Threads')) engine.setOption('Threads', playThreads());
+  if ((o.own?.threads || pkg?.threaded) && engine.options.some(x => x.name === 'Threads')) engine.setOption('Threads', playThreads());
   const lv: { ms?: number; nodes?: number } | undefined = (o.own ? OWN_LEVELS : STOCKFISH_LEVELS)[level];
   let chess960 = false;
   return {

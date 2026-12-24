@@ -39,6 +39,14 @@ try {
   await a.getByText('Game review covers ordinary chess and Chess960.').waitFor();
   await a.getByRole('button', { name: 'New game' }).click();
 
+  // A mode the chosen engine cannot play picks an opponent that can, and says so.
+  const picker = a.getByRole('group', { name: 'Opponent' });
+  await picker.getByRole('button', { name: /^UCRN Student/ }).click();
+  await a.getByRole('button', { name: /^Atomic/ }).click();
+  await a.getByText('UCRN Student does not play Atomic, so your opponent is now Variant bot.').waitFor();
+  assert.equal(await picker.getByRole('button', { name: /^Variant bot/ }).getAttribute('aria-pressed'), 'true');
+  step('choosing a mode the opponent does not play switches to one that does');
+
   // Computer vs computer.
   await a.getByRole('tab', { name: 'Computer vs computer' }).click();
   await a.getByRole('group', { name: 'White engine' }).getByRole('button', { name: /^UCRN Student/ }).click();

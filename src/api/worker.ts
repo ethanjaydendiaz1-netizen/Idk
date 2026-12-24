@@ -44,6 +44,7 @@ const routes: [method: string, path: RegExp, admin: boolean, handler: Handler][]
   ['POST', /^\/engines$/, true, (r, env) => reg.createEngine(r, env)],
   ['GET', new RegExp(`^/engines/${ID}$`), false, (_r, env, _u, id) => reg.getEngine(env, id)],
   ['GET', new RegExp(`^/engines/${ID}/versions$`), false, (_r, env, _u, id) => reg.getVersions(env, id)],
+  ['GET', new RegExp(`^/engines/${ID}/matches$`), false, (_r, env, _u, id) => reg.engineMatches(env, id)],
   ['POST', new RegExp(`^/engines/${ID}/versions$`), true, (r, env, _u, id) => reg.createVersion(r, env, id)],
   ['GET', /^\/builds$/, false, (_r, env) => reg.listBuilds(env)],
   ['GET', /^\/release\/engines$/, false, async () => reg.releasePackages()],

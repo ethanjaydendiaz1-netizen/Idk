@@ -1,11 +1,17 @@
+// The Engines pages: every engine the site knows (registered ones, the two built in, and the visitor's own), what each can do
+// here, its match results, and the exact files behind it.
+import { useEffect, useRef, useState } from 'react';
 import { EngineIcon } from './engine-icon.tsx';
-import { useState } from 'react';
+import { MyEngines } from './play/my-engines-panel.tsx';
+import { availableOpponents, type OpponentSpec } from './play/opponents.ts';
+import { ENGINE_FILTERS, matchCards, type EngineFilter, type Where } from './listing.ts';
+import type { SearchLimit } from '../engine/limits.ts';
 import { CATEGORIES, ENVIRONMENTS } from '../shared/labels.ts';
 import { matchPackage, type ReleasePackage } from '../shared/release.ts';
 import { loadEngine } from '../engine/load.ts';
 import { selfTest } from '../engine/selftest.ts';
 import type { BuildItem } from './analyse.tsx';
-import { api, CreateForm, Field, Loaded, Status, useLoad, when } from './lib.tsx';
+import { api, CreateForm, Field, Loaded, Status, useLoad } from './lib.tsx';
 
 interface Engine { id: string; name: string; description: string; developer: string | null; category: keyof typeof CATEGORIES; license: string; repositoryUrl: string | null; createdAt: number }
 interface FileInfo { path: string; role: string; sizeBytes: number; sha256: string }
@@ -62,16 +68,66 @@ function Approve({ build, onDone }: { build: BuildItem; onDone: () => void }) {
   );
 }
 
+const BUILT_IN = {
+  student: { name: 'UCRN Student', by: 'This site', licence: 'AGPL-3.0-or-later', category: 'Alpha-beta', summary: 'The engine this site trains. A small alpha-beta search over a learned evaluation.' },
+  bot: { name: 'Variant bot', by: 'This site', licence: 'AGPL-3.0-or-later', category: 'Alpha-beta', summary: 'A small search that knows every game mode here, fog of war included.' },
+} as const;
+type BuiltInId = keyof typeof BUILT_IN;
+
+const WHERE: Record<Where, string> = { plays: 'Plays in your browser', worker: 'Runs in the desktop worker', waiting: 'Waiting for approval', none: 'No build yet' };
+const ORDER: Where[] = ['plays', 'worker', 'waiting', 'none'];
+interface EngineCard { key: string; name: string; note: string; summary: string; facts: string[]; where: Where; group: 'site' | 'yours'; href?: string; play?: string; analyse?: string }
+
+function cardsOf(engines: Engine[], builds: BuildItem[], opponents: OpponentSpec[]): EngineCard[] {
+  const cards: EngineCard[] = engines.map(e => {
+    const own = builds.filter(b => b.engine === e.name), approved = own.filter(b => b.status === 'approved');
+    const opponent = opponents.find(o => o.build && own.some(b => b.id === o.build!.id));
+    const newest = approved[0] ?? own[0];
+    return { key: e.id, name: e.name, note: newest ? `${newest.version}, ${newest.label}${own.length > 1 ? ` and ${own.length - 1} more` : ''}` : 'Registered', summary: e.description,
+      facts: [CATEGORIES[e.category], e.license, ...(e.developer ? [e.developer] : [])], group: 'site', href: `#/engines/${e.id}`,
+      where: opponent || approved.some(b => b.runtime) ? 'plays' : approved.length ? 'worker' : own.length ? 'waiting' : 'none',
+      play: opponent?.id, analyse: approved.find(b => b.runtime)?.id };
+  });
+  for (const [id, b] of Object.entries(BUILT_IN)) cards.push({ key: id, name: b.name, note: 'Built in', summary: b.summary, facts: [b.category, b.licence, b.by], where: 'plays', group: 'site', href: `#/engines/${id}`, play: id });
+  // What a visitor can play comes first.
+  cards.sort((a, b) => ORDER.indexOf(a.where) - ORDER.indexOf(b.where));
+  for (const o of opponents) if (o.own) cards.push({ key: o.id, name: o.name, note: o.own.fileName, summary: 'Saved in this browser only. Nobody else can see or play it.', facts: [`${(o.own.sizeBytes / 1024 / 1024).toFixed(1)} MB`, o.own.threads ? 'Multi-threaded' : 'One thread', o.own.chess960 ? 'Chess960' : 'Ordinary chess'], where: 'plays', group: 'yours', play: o.id });
+  return cards;
+}
+
+function Card({ c }: { c: EngineCard }) {
+  return (
+    <li className="engine-card">
+      <div className="engine-card-head"><EngineIcon name={c.name} size={44} /><div><h3>{c.href ? <a href={c.href}>{c.name}</a> : c.name}</h3><small>{c.note}</small></div></div>
+      <p className={`where ${c.where}`}>{WHERE[c.where]}</p>
+      {c.summary && <p className="summary">{c.summary}</p>}
+      <p className="card-facts">{c.facts.join(' · ')}</p>
+      <div className="actions">{c.play && <a className="button primary" href={`#/play?vs=${encodeURIComponent(c.play)}`} aria-label={`Play ${c.name}`}>Play</a>}
+        {c.analyse && <a className="button" href={`#/analyse?build=${c.analyse}`} aria-label={`Analyse with ${c.name}`}>Analyse</a>}
+        {c.href && <a className="button" href={c.href} aria-label={`Details of ${c.name}`}>Details</a>}</div>
+    </li>
+  );
+}
+
 export function Engines({ admin }: { admin: boolean }) {
-  const [cursor, setCursor] = useState('');
-  const q = useLoad<{ items: Engine[]; nextCursor: string | null }>(`/engines${cursor && `?cursor=${cursor}`}`);
+  const q = useLoad<{ items: Engine[]; nextCursor: string | null }>('/engines?limit=100');
+  const builds = useLoad<{ items: BuildItem[] }>('/builds');
+  const [opponents, setOpponents] = useState<OpponentSpec[]>([]);
+  const [more, setMore] = useState<{ items: Engine[]; next: string | null } | null>(null);
   const [adding, setAdding] = useState(false);
+  const [filter, setFilter] = useState<EngineFilter>('all');
+  const [search, setSearch] = useState('');
+  const [ownOpen, setOwnOpen] = useState(false);
+  const panel = useRef<HTMLDivElement>(null);
+  const [error, setError] = useState('');
   const [f, set] = useState({ name: '', developer: '', category: 'alpha_beta', license: '', repositoryUrl: '', description: '' });
   const bind = (k: keyof typeof f) => ({ value: f[k], onChange: (e: { target: { value: string } }) => set({ ...f, [k]: e.target.value }) });
+  const findOpponents = () => { availableOpponents().then(setOpponents); };
+  useEffect(findOpponents, []);
   return (
     <>
-      <header className="page"><h1>Engines</h1>{admin && <div className="actions"><ShippedEngines onDone={q.reload} /><button onClick={() => setAdding(!adding)}>{adding ? 'Close form' : 'Register engine'}</button></div>}</header>
-      {!admin && <p className="muted">Anyone can read the registry. <a href="#/settings">Sign in</a> to register engines.</p>}
+      <header className="page"><div><h1>Engines</h1><p className="muted">Play them, analyse with them, or see how they did against each other.</p></div>
+        {admin && <div className="actions"><ShippedEngines onDone={q.reload} /><button onClick={() => setAdding(!adding)}>{adding ? 'Close form' : 'Register engine'}</button></div>}</header>
       {adding && (
         <CreateForm path="/engines" body={() => f} submit="Register engine" onDone={r => { location.hash = `#/engines/${r.id}`; }}>
           <Field label="Name"><input required maxLength={80} {...bind('name')} /></Field>
@@ -82,19 +138,52 @@ export function Engines({ admin }: { admin: boolean }) {
           <Field label="Description" wide><textarea rows={3} maxLength={1000} {...bind('description')} /></Field>
         </CreateForm>
       )}
-      <Loaded q={q}>{({ items, nextCursor }) => items.length === 0 ? (
-        <div className="empty"><h2>No engines registered</h2><p>The registry records each engine, its versions and the exact files of every build, so a result can be traced to the program that produced it. {admin ? 'Choose “Register engine” to add the first one.' : 'An administrator adds the first one.'}</p></div>
-      ) : (
-        <>
-          <div className="scroll"><table>
-            <thead><tr><th>Name</th><th>Architecture</th><th>Developer</th><th>Licence</th><th>Added</th></tr></thead>
-            <tbody>{items.map(e => <tr key={e.id}><td><a className="engine-name" href={`#/engines/${e.id}`}><EngineIcon name={e.name} size={26} />{e.name}</a></td><td>{CATEGORIES[e.category]}</td><td>{e.developer ?? '—'}</td><td>{e.license}</td><td>{when(e.createdAt)}</td></tr>)}</tbody>
-          </table></div>
-          <div className="pager">{cursor && <button onClick={() => setCursor('')}>Newest</button>}{nextCursor && <button onClick={() => setCursor(nextCursor)}>Older</button>}</div>
-        </>
-      )}</Loaded>
+      <Loaded q={q}>{({ items, nextCursor }) => {
+        const engines = [...items, ...(more?.items ?? [])], next = more ? more.next : nextCursor;
+        const cards = cardsOf(engines, builds.data?.items ?? [], opponents), shown = matchCards(cards, filter, search);
+        return (
+          <>
+            <div className="engine-tools">
+              <div className="kinds" role="group" aria-label="Show engines">{ENGINE_FILTERS.map(([id, label]) => { const n = matchCards(cards, id, '').length;
+                return n || id === 'all' || id === 'yours' ? <button key={id} type="button" aria-pressed={filter === id} onClick={() => setFilter(id)}>{label} <small>{n}</small></button> : null; })}</div>
+              <input type="search" aria-label="Search engines" placeholder="Search by name, licence or developer" value={search} onChange={e => setSearch(e.target.value)} />
+            </div>
+            {shown.length || filter === 'yours' && !search ? <ul className="engine-cards">{shown.map(c => <Card key={c.key} c={c} />)}
+                {!search && (filter === 'all' || filter === 'yours') && <li><button type="button" className="engine-card add" onClick={() => { setOwnOpen(true); setTimeout(() => panel.current?.scrollIntoView({ block: 'center' })); }}><b>Add your own engine</b><span>It is checked, saved in this browser and never uploaded.</span></button></li>}</ul>
+              : <p className="empty">No engine matches. <button className="link" onClick={() => { setSearch(''); setFilter('all'); }}>Show all</button></p>}
+            {items.length === 0 && <p className="notice">No other engine has been added to this site yet. {admin ? <>Use “Add shipped…” above for the ones that come with this release, then “Test and approve” on their page.</> : 'The site owner adds them.'}</p>}
+            {next && <p className="pager"><button onClick={() => api<{ items: Engine[]; nextCursor: string | null }>(`/engines?limit=100&cursor=${next}`).then(r => setMore({ items: [...(more?.items ?? []), ...r.items], next: r.nextCursor }), e => setError((e as Error).message))}>Show more engines</button></p>}
+            {error && <p className="notice bad" role="alert">{error}</p>}
+          </>
+        );
+      }}</Loaded>
+      <div ref={panel}><MyEngines list={opponents} onChange={findOpponents} open={ownOpen} /></div>
       <p className="muted credits">Engine logos belong to their projects and are shown only to name each engine. Stockfish icon by Klein Maetschke. pawnocchio logo by the pawnocchio project, <a href="https://creativecommons.org/licenses/by-nd/4.0/" rel="noopener noreferrer" target="_blank">CC BY-ND 4.0</a>.</p>
     </>
+  );
+}
+
+interface MatchItem { id: string; name: string; status: string; createdAt: number; version: string; limit: SearchLimit; opponent: { id: string; name: string; version: string; limit: SearchLimit }; games: number; wins: number; draws: number; losses: number }
+const limitText = (l: SearchLimit) => (l.type === 'movetime' ? `${l.value / 1000} s a move` : l.type === 'depth' ? `depth ${l.value}` : `${l.value.toLocaleString('en')} nodes a move`);
+
+/** How the engine did, one row for each match. Matches differ in limits and openings, so they are never added up. */
+function Matches({ id, name }: { id: string; name: string }) {
+  const q = useLoad<{ items: MatchItem[] }>(`/engines/${id}/matches`);
+  return (
+    <section aria-label="Match results">
+      <h2>Match results</h2>
+      <Loaded q={q}>{({ items }) => items.length === 0 ? <p className="empty">No match has been played with this engine yet. <a href="#/experiments">Set one up</a> on the Experiments page.</p> : <>
+        <ul className="match-rows">{items.map(m => {
+          const pct = (n: number) => `${(100 * n) / m.games}%`, score = (m.wins + m.draws / 2) / m.games;
+          return <li key={m.id}>
+            <div className="match-names"><b>against {m.opponent.name}</b><small className="muted">{m.opponent.version} · {limitText(m.limit)}{JSON.stringify(m.limit) !== JSON.stringify(m.opponent.limit) ? ` against ${limitText(m.opponent.limit)}` : ''}</small></div>
+            <div className="wdl" role="img" aria-label={`${name} won ${m.wins}, drew ${m.draws} and lost ${m.losses} of ${m.games} games`}>{m.wins > 0 && <i className="w" style={{ width: pct(m.wins) }}>{m.wins}</i>}{m.draws > 0 && <i className="d" style={{ width: pct(m.draws) }}>{m.draws}</i>}{m.losses > 0 && <i className="l" style={{ width: pct(m.losses) }}>{m.losses}</i>}</div>
+            <b className="match-score">{Math.round(score * 100)}%</b>
+            <a href={`#/experiments/${m.id}`} aria-label={`Open the match ${m.name}`}>Details</a>
+          </li>; })}</ul>
+        <p className="muted">Won, drawn and lost, seen from {name}. Each match has its own limits and openings, so results of different matches cannot be added up or compared. The match page has the statistics and its margin of error.</p>
+      </>}</Loaded>
+    </section>
   );
 }
 
@@ -137,16 +226,41 @@ function BuildForm({ engineId, onDone }: { engineId: string; onDone: () => void 
   );
 }
 
-export function EngineDetail({ id, admin }: { id: string; admin: boolean }) {
+/** The two engines that are part of the site's own code. */
+function BuiltInDetail({ id }: { id: BuiltInId }) {
+  const e = BUILT_IN[id];
+  return (
+    <>
+      <p><a href="#/engines">← Engines</a></p>
+      <header className="page engine-page"><div className="engine-title"><EngineIcon name={e.name} size={56} /><div><h1>{e.name}</h1><p className="muted">Built into this site</p></div></div>
+        <div className="actions"><a className="button primary" href={`#/play?vs=${id}`} aria-label={`Play ${e.name}`}>Play</a></div></header>
+      {id === 'student' ? <>
+        <p>A small chess engine written for this site, so that its training pipeline has something to train. It searches with alpha-beta: iterative deepening, a transposition table, null-move pruning, and a capture search at the end of every line. What it thinks of a position comes from a separate evaluation model, which is the part training replaces.</p>
+        <p className="muted">How it is trained and tested: <code>docs/TRAINING.md</code> in the source.</p>
+      </> : <p>A small search that follows the rules of every mode on the Play page: Chess960, King of the Hill, Three-check, Atomic, Antichess, Horde, Racing Kings, Crazyhouse and Fog of War. In fog it only ever sees what a player on its side would see.</p>}
+      <dl className="facts"><dt>Architecture</dt><dd>{e.category}</dd><dt>Licence</dt><dd>{e.licence}</dd><dt>Runs</dt><dd>In your browser, with no download</dd></dl>
+    </>
+  );
+}
+
+export function EngineDetail(props: { id: string; admin: boolean }) {
+  return props.id in BUILT_IN ? <BuiltInDetail id={props.id as BuiltInId} /> : <RegisteredEngine {...props} />;
+}
+
+function RegisteredEngine({ id, admin }: { id: string; admin: boolean }) {
   const q = useLoad<Engine & { versions: Version[] }>(`/engines/${id}`);
   const builds = useLoad<{ items: BuildItem[] }>('/builds');
   const [adding, setAdding] = useState(false);
   const [error, setError] = useState('');
   const refresh = () => { q.reload(); builds.reload(); };
+  const playable = q.data && builds.data?.items.find(b => b.engine === q.data!.name && b.status === 'approved' && b.runtime)?.id;
   return (
     <Loaded q={q}>{e => (
       <>
-        <header className="page"><h1>{e.name}</h1>{admin && <button onClick={() => setAdding(!adding)}>{adding ? 'Close form' : 'Add build'}</button>}</header>
+        <p><a href="#/engines">← Engines</a></p>
+        <header className="page engine-page"><div className="engine-title"><EngineIcon name={e.name} size={56} /><div><h1>{e.name}</h1><p className="muted">{CATEGORIES[e.category]}{e.developer ? ` · ${e.developer}` : ''}</p></div></div>
+          <div className="actions">{playable && <><a className="button primary" href={`#/play?vs=${playable}`} aria-label={`Play ${e.name}`}>Play</a><a className="button" href={`#/analyse?build=${playable}`} aria-label={`Analyse with ${e.name}`}>Analyse</a></>}
+            {admin && <button onClick={() => setAdding(!adding)}>{adding ? 'Close form' : 'Add build'}</button>}</div></header>
         {e.description && <p>{e.description}</p>}
         <dl className="facts">
           <dt>Architecture</dt><dd>{CATEGORIES[e.category]}</dd><dt>Developer</dt><dd>{e.developer ?? 'Not recorded'}</dd>
@@ -154,6 +268,7 @@ export function EngineDetail({ id, admin }: { id: string; admin: boolean }) {
         </dl>
         {adding && <BuildForm engineId={id} onDone={() => { setAdding(false); refresh(); }} />}
         {error && <p className="notice bad" role="alert">{error}</p>}
+        <Matches id={id} name={e.name} />
         <h2>Builds</h2>
         {e.versions.length === 0 && <p className="empty">No builds yet. A build ties a version number to exact files and their hashes.</p>}
         {e.versions.map(({ version, build: b }) => (
@@ -166,7 +281,7 @@ export function EngineDetail({ id, admin }: { id: string; admin: boolean }) {
             {b.status === 'registered' && b.environment !== 'native' && builds.data && !builds.data.items.find(x => x.id === b.id)?.runtime && <p className="muted">These files do not match anything shipped with this release, so this build cannot run here.</p>}
             <p>Source of files: {b.provenance}</p>
             {b.requirements && <p>Requirements: {b.requirements}</p>}
-            <ul className="hashes">{b.files.map(f => <li key={f.path}>{f.path} ({f.role}, {f.sizeBytes.toLocaleString()} bytes)<code>{f.sha256}</code></li>)}</ul>
+            <details><summary>Files and hashes ({b.files.length})</summary><ul className="hashes">{b.files.map(f => <li key={f.path}>{f.path} ({f.role}, {f.sizeBytes.toLocaleString()} bytes)<code>{f.sha256}</code></li>)}</ul></details>
             {admin && b.status === 'registered' && builds.data?.items.filter(x => x.id === b.id && x.runtime).map(x => <Approve key={x.id} build={x} onDone={refresh} />)}{' '}
             {admin && b.status !== 'revoked' && <button onClick={async () => {
               if (!confirm(`Revoke build “${version}, ${b.label}”? It cannot be selected in new experiments, and this cannot be undone.`)) return;

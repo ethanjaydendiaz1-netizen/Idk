@@ -29,7 +29,8 @@ try {
   await page.getByText('None yet.').waitFor();
   await shot('1-overview-empty');
   await page.getByRole('navigation').getByRole('link', { name: 'Engines' }).click();
-  await page.getByText('No engines registered').waitFor();
+  await page.getByText('No other engine has been added to this site yet').waitFor();
+  await page.getByRole('heading', { name: 'UCRN Student' }).waitFor(); // the built-in engines are always there
   assert.equal(await page.getByRole('button', { name: 'Register engine' }).count(), 0, 'visitors must not see admin actions');
 
   await page.getByRole('link', { name: 'Settings' }).click();
@@ -56,6 +57,7 @@ try {
   for (const h of hashes) await page.getByText(h).waitFor();
   await page.getByRole('button', { name: 'Add build' }).last().click();
   await page.getByRole('heading', { name: /19, Registered by hand/ }).waitFor();
+  await page.getByText('Files and hashes (').click();
   for (const h of hashes) await page.getByText(h).waitFor();
   await shot('2-engine');
 
@@ -92,6 +94,24 @@ try {
   await approve.click();
   await page.getByText('Self-test: Stockfish 19 Lite WASM').waitFor({ timeout: 60_000 });
   await shot('8-approved');
+
+  // The Engines page: what runs here, and links that open Play and Analyse with the engine chosen.
+  await page.getByText('No match has been played with this engine yet.').waitFor();
+  await page.getByRole('link', { name: 'Play Stockfish' }).click();
+  const opponents = page.getByRole('group', { name: 'Opponent' }).getByRole('button');
+  await opponents.first().waitFor();
+  assert.deepEqual([await opponents.count(), await opponents.first().getAttribute('aria-pressed')], [1, 'true'], 'the engine asked for is chosen');
+  await page.getByRole('button', { name: 'Choose another opponent' }).click();
+  assert.equal(await opponents.count(), 3);
+  await page.getByRole('navigation').getByRole('link', { name: 'Engines' }).click();
+  await page.getByRole('link', { name: 'Analyse with Stockfish' }).waitFor();
+  assert.equal(await page.locator('.engine-card h3').count(), 3, 'one registered engine and the two built in');
+  await page.getByLabel('Search engines').fill('gpl-3.0 nnue');
+  assert.deepEqual(await page.locator('.engine-card h3').allTextContents(), ['Stockfish']);
+  await page.getByLabel('Search engines').fill('');
+  await page.getByRole('button', { name: 'Add your own engine' }).click();
+  await page.getByText('It is never uploaded: nobody else can see or play it.').waitFor();
+  await shot('8b-engines');
 
   await page.getByRole('link', { name: 'Analyse', exact: true }).click();
   const FEN = 'r1bqkbnr/pppp1ppp/2n5/4p3/2B1P3/5N2/PPPP1PPP/RNBQK2R b KQkq - 3 3';
@@ -219,6 +239,6 @@ try {
   await page.getByRole('button', { name: 'Try again' }).waitFor();
   await page.unroute('**/api/**');
   await page.getByRole('button', { name: 'Try again' }).click();
-  await page.getByRole('link', { name: 'Stockfish' }).waitFor();
+  await page.getByRole('link', { name: 'Stockfish', exact: true }).waitFor();
   console.log('end-to-end: passed');
 } finally { await browser.close(); srv.stop(); remove(dir); }

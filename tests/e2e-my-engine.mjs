@@ -74,7 +74,16 @@ try {
   assert.equal(await b.getByRole('button', { name: /Your engine, from/ }).count(), 0);
   step('another browser profile (another visitor) does not see it');
 
-  await a.getByRole('button', { name: 'New game' }).click();
+  // Its owner sees it among the engines; the other visitor does not.
+  for (const [who, n] of [[a, 1], [b, 0]]) {
+    await who.goto(`${srv.url}/#/engines`);
+    await who.getByRole('heading', { name: 'Variant bot' }).waitFor();
+    if (n) await who.getByRole('link', { name: 'Play pawnocchio 2.0.1' }).waitFor();
+    await who.getByRole('button', { name: `Yours ${n}` }).click();
+    assert.equal(await who.locator('.engine-card h3').count(), n);
+  }
+  step('the Engines page lists it under Yours for its owner only');
+  await a.goto(`${srv.url}/#/play`);
   await openPanel(a);
   a.once('dialog', d => d.accept());
   await a.locator('.my-engine-list').getByRole('button', { name: 'Remove' }).click();
