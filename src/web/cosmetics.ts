@@ -1,4 +1,5 @@
 import type { CSSProperties } from 'react';
+import { characterOf, figureFile, materialFile } from '../shared/characters.ts';
 import { textureFile, textureOf } from '../shared/textures.ts';
 // The reward key and the looks it has equipped, kept in this browser. The key is the only proof of a reward account: it is
 // stored in localStorage (so it survives closing the tab) and sent only to this site, as a bearer token.
@@ -37,10 +38,12 @@ const PLAIN_LUX = new Set(['board-lux-blueprint', 'board-lux-neon', 'board-lux-s
 /** The finish of each colour: its own if set, else the one for both. Classes look-fw-<name> (White) and look-fb-<name> (Black). */
 export const finishOf = (e: Equipped, c: 'white' | 'black') => (c === 'white' ? e.finishWhite : e.finishBlack) ?? e.finish ?? null;
 const finishClasses = (e: Equipped) => [['fw', finishOf(e, 'white')], ['fb', finishOf(e, 'black')]].filter(([, f]) => f).map(([k, f]) => `look-${k}-${f!.replace('mod-finish-', '')}`);
-export const boardClass = (e: Equipped) => [`look-${e.board}`, ...(e.board.startsWith('board-lux-') && !PLAIN_LUX.has(e.board) ? ['look-mat'] : []), ...(textureOf(e.board) ? ['look-tex'] : []), `look-${e.pieces}`, ...finishClasses(e), ...e.mods.map(m => `look-${m}`), ...(e.colors ? ['look-custom'] : [])].join(' ');
-/** Inline style for a texture board: the texture's address as a CSS variable, so one rule draws every texture board. */
+export const boardClass = (e: Equipped) => [`look-${e.board}`, ...(e.board.startsWith('board-lux-') && !PLAIN_LUX.has(e.board) ? ['look-mat'] : []), ...(textureOf(e.board) ? ['look-tex'] : []), ...(characterOf(e.board) ? ['look-char'] : []), `look-${e.pieces}`, ...finishClasses(e), ...e.mods.map(m => `look-${m}`), ...(e.colors ? ['look-custom'] : [])].join(' ');
+/** Inline style for a texture or character board: its files and colours as CSS variables, so one set of rules draws them all. */
 export const boardStyle = (e: Equipped): CSSProperties | undefined => {
-  const t = textureOf(e.board);
-  const style = { ...(t ? { '--tex': `url(${textureFile(t.id)})` } : {}), ...(e.colors ? { '--c-light': e.colors.light, '--c-dark': e.colors.dark } : {}) };
+  const t = textureOf(e.board), c = characterOf(e.board);
+  const style = { ...(t ? { '--tex': `url(${textureFile(t.id)})` } : {}),
+    ...(c ? { '--fig-l': `url(${figureFile(c, 'light')})`, '--fig-d': `url(${figureFile(c, 'dark')})`, '--mat-l': `url(${materialFile(c.light)})`, '--mat-d': `url(${materialFile(c.dark)})`,
+      '--base-l': c.colors[0], '--base-d': c.colors[1], '--frame': c.frame[0], '--edge': c.frame[1] } : {}), ...(e.colors ? { '--c-light': e.colors.light, '--c-dark': e.colors.dark } : {}) };
   return Object.keys(style).length ? style as CSSProperties : undefined;
 };

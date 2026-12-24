@@ -1,0 +1,875 @@
+[
+ {
+  "id": "dragon",
+  "name": "Dragon of the Red Hall",
+  "description": "A horned dragon cut into red and white marble.",
+  "price": 1800,
+  "light": "bianco",
+  "dark": "rosso",
+  "ink": "#f4918e",
+  "glow": "#e96255",
+  "frame": [
+   "#3a0d10",
+   "#d8a63f"
+  ],
+  "size": 0.86,
+  "art": {
+   "file": "spiked-dragon-head.svg",
+   "sha256": "e493423d6cf8f9af0ee9b2e4cfa5e7b4598120a66083fc51da2b76dcd182f460",
+   "title": "spiked-dragon-head",
+   "author": "Delapouite",
+   "authorUrl": "https://delapouite.com",
+   "source": "https://game-icons.net/1x1/delapouite/spiked-dragon-head.html",
+   "license": "CC-BY-3.0"
+  },
+  "colors": [
+   "#f6f5f2",
+   "#8a2a2a"
+  ],
+  "strength": [
+   0.66,
+   0.66
+  ]
+ },
+ {
+  "id": "wyvern",
+  "name": "Storm Wyvern",
+  "description": "A wyvern with its wings spread, frozen into ice and slate.",
+  "price": 1700,
+  "light": "ice",
+  "dark": "slate",
+  "ink": "#67a5d0",
+  "glow": "#5385a2",
+  "frame": [
+   "#141a21",
+   "#7fb6da"
+  ],
+  "size": 0.9,
+  "art": {
+   "file": "wyvern.svg",
+   "sha256": "c672293cb324417b91205fec2bbc6974bdc02fbcf58ab873621efba750ca7dd8",
+   "title": "wyvern",
+   "author": "Lorc",
+   "authorUrl": "https://lorcblog.blogspot.com",
+   "source": "https://game-icons.net/1x1/lorc/wyvern.html",
+   "license": "CC-BY-3.0"
+  },
+  "colors": [
+   "#cfe9f6",
+   "#3c434b"
+  ],
+  "strength": [
+   0.66,
+   0.66
+  ]
+ },
+ {
+  "id": "serpent",
+  "name": "Tide Serpent",
+  "description": "A sea serpent coiled through deep blue sapphire and white onyx.",
+  "price": 1500,
+  "light": "onyx-white",
+  "dark": "sapphire",
+  "ink": "#52b0bb",
+  "glow": "#1291a9",
+  "frame": [
+   "#0f3b40",
+   "#8fd9d2"
+  ],
+  "size": 0.88,
+  "art": {
+   "file": "sea-dragon.svg",
+   "sha256": "7269dfe27721d5bc0f5f8e2662feb957bf6a25e752af5a79c1f00a9ed98a3971",
+   "title": "sea-dragon",
+   "author": "Lorc",
+   "authorUrl": "https://lorcblog.blogspot.com",
+   "source": "https://game-icons.net/1x1/lorc/sea-dragon.html",
+   "license": "CC-BY-3.0"
+  },
+  "colors": [
+   "#efe9de",
+   "#163c9c"
+  ],
+  "strength": [
+   0.66,
+   0.66
+  ]
+ },
+ {
+  "id": "samurai",
+  "name": "Samurai",
+  "description": "A crested helmet in vermilion lacquer, on handmade paper and ebony.",
+  "price": 1800,
+  "light": "washi",
+  "dark": "ebony",
+  "ink": "#e25a56",
+  "glow": "#ca453e",
+  "frame": [
+   "#160d0b",
+   "#a3222b"
+  ],
+  "size": 0.86,
+  "art": {
+   "file": "samurai-helmet.svg",
+   "sha256": "47d810adf791d74afb271fd071b60271ff8fe5e4ba0cbafd0fb2e35aeba99ef5",
+   "title": "samurai-helmet",
+   "author": "Delapouite",
+   "authorUrl": "https://delapouite.com",
+   "source": "https://game-icons.net/1x1/delapouite/samurai-helmet.html",
+   "license": "CC-BY-3.0"
+  },
+  "colors": [
+   "#f3ecdf",
+   "#231912"
+  ],
+  "strength": [
+   0.66,
+   0.66
+  ]
+ },
+ {
+  "id": "oni",
+  "name": "Oni Mask",
+  "description": "A horned festival mask pressed into oxblood leather and pale boxwood.",
+  "price": 1600,
+  "light": "boxwood",
+  "dark": "oxblood",
+  "ink": "#d06a64",
+  "glow": "#b94f44",
+  "frame": [
+   "#2a0b0b",
+   "#c23b30"
+  ],
+  "size": 0.86,
+  "art": {
+   "file": "oni.svg",
+   "sha256": "83b6bc4c28fa42a44eb5fc8ba97947da469a779d1c7938f99673a50ab4c0e50c",
+   "title": "oni",
+   "author": "Delapouite",
+   "authorUrl": "https://delapouite.com",
+   "source": "https://game-icons.net/1x1/delapouite/oni.html",
+   "license": "CC-BY-3.0"
+  },
+  "colors": [
+   "#ecd9a0",
+   "#511519"
+  ],
+  "strength": [
+   0.66,
+   0.66
+  ]
+ },
+ {
+  "id": "spartan",
+  "name": "Hoplite",
+  "description": "A crested helmet on lapis and Roman travertine.",
+  "price": 1500,
+  "light": "travertine",
+  "dark": "lapis",
+  "ink": "#819cce",
+  "glow": "#447abd",
+  "frame": [
+   "#14203f",
+   "#d6b05c"
+  ],
+  "size": 0.84,
+  "art": {
+   "file": "spartan-helmet.svg",
+   "sha256": "ceb1974f710af474344dd001792c36f5e6212cc211118aae088ea270909509b8",
+   "title": "spartan-helmet",
+   "author": "Delapouite",
+   "authorUrl": "https://delapouite.com",
+   "source": "https://game-icons.net/1x1/delapouite/spartan-helmet.html",
+   "license": "CC-BY-3.0"
+  },
+  "colors": [
+   "#e6d8bd",
+   "#1b3a92"
+  ],
+  "strength": [
+   0.66,
+   0.66
+  ]
+ },
+ {
+  "id": "knight",
+  "name": "Tournament Knight",
+  "description": "A knight at full tilt, tooled into navy leather and parchment.",
+  "price": 1700,
+  "light": "parchment",
+  "dark": "navyleather",
+  "ink": "#708bbc",
+  "glow": "#5a79a7",
+  "frame": [
+   "#0e1730",
+   "#c8a85a"
+  ],
+  "size": 0.92,
+  "art": {
+   "file": "mounted-knight.svg",
+   "sha256": "4dbbda528d22a7c41423fa432a228202661b831a4e8b2d100143a7f384722adb",
+   "title": "mounted-knight",
+   "author": "Skoll",
+   "authorUrl": "https://game-icons.net",
+   "source": "https://game-icons.net/1x1/skoll/mounted-knight.html",
+   "license": "CC-BY-3.0"
+  },
+  "colors": [
+   "#efe3c4",
+   "#1d2c4b"
+  ],
+  "strength": [
+   0.66,
+   0.66
+  ]
+ },
+ {
+  "id": "wolf",
+  "name": "Winter Wolf",
+  "description": "A snarling wolf carved in slate and white marble.",
+  "price": 1600,
+  "light": "bianco",
+  "dark": "slate",
+  "ink": "#85a5c6",
+  "glow": "#738ca7",
+  "frame": [
+   "#20262d",
+   "#aebccb"
+  ],
+  "size": 0.88,
+  "art": {
+   "file": "wolf-head.svg",
+   "sha256": "09d4e9cee756d8c344e1e733bbd07a360b33eb14985442519bc648bbadedb05b",
+   "title": "wolf-head",
+   "author": "Lorc",
+   "authorUrl": "https://lorcblog.blogspot.com",
+   "source": "https://game-icons.net/1x1/lorc/wolf-head.html",
+   "license": "CC-BY-3.0"
+  },
+  "colors": [
+   "#f6f5f2",
+   "#3c434b"
+  ],
+  "strength": [
+   0.66,
+   0.66
+  ]
+ },
+ {
+  "id": "fox",
+  "name": "Autumn Fox",
+  "description": "A fox curled in its own tail, burned into birch and cherry wood.",
+  "price": 1300,
+  "light": "birch",
+  "dark": "cherry",
+  "ink": "#eeab8d",
+  "glow": "#c77548",
+  "frame": [
+   "#3f170a",
+   "#e08a4c"
+  ],
+  "size": 0.86,
+  "art": {
+   "file": "fox.svg",
+   "sha256": "aca6dd7557bc8fcc915449c0ac71bd2b2593cffa7aa53c9fafcb33b2978a4fb2",
+   "title": "fox",
+   "author": "Caro Asercion",
+   "authorUrl": "https://game-icons.net",
+   "source": "https://game-icons.net/1x1/caro-asercion/fox.html",
+   "license": "CC-BY-3.0"
+  },
+  "colors": [
+   "#f2e6cf",
+   "#9a4a2c"
+  ],
+  "strength": [
+   0.66,
+   0.66
+  ]
+ },
+ {
+  "id": "tiger",
+  "name": "Jade Tiger",
+  "description": "A tiger’s face in emerald and boxwood.",
+  "price": 1900,
+  "light": "boxwood",
+  "dark": "emerald",
+  "ink": "#88c293",
+  "glow": "#3f9055",
+  "frame": [
+   "#062b1c",
+   "#cfae5a"
+  ],
+  "size": 0.88,
+  "art": {
+   "file": "tiger-head.svg",
+   "sha256": "af9b49d57ca532b963d8a56a8586512a3e2839f294482d40ff94548675bd98ae",
+   "title": "tiger-head",
+   "author": "Delapouite",
+   "authorUrl": "https://delapouite.com",
+   "source": "https://game-icons.net/1x1/delapouite/tiger-head.html",
+   "license": "CC-BY-3.0"
+  },
+  "colors": [
+   "#ecd9a0",
+   "#0f6b45"
+  ],
+  "strength": [
+   0.66,
+   0.66
+  ]
+ },
+ {
+  "id": "lion",
+  "name": "Lion Rampant",
+  "description": "A roaring lion branded on rosewood and parchment.",
+  "price": 1600,
+  "light": "parchment",
+  "dark": "rosewood",
+  "ink": "#d8937b",
+  "glow": "#c3683c",
+  "frame": [
+   "#2d0f08",
+   "#d59c3e"
+  ],
+  "size": 0.86,
+  "art": {
+   "file": "lion.svg",
+   "sha256": "c8579bd9cedf0ab44baf71500b33acfe3920f221f6b77bdc2b30ed4bd75503cc",
+   "title": "lion",
+   "author": "Lorc",
+   "authorUrl": "https://lorcblog.blogspot.com",
+   "source": "https://game-icons.net/1x1/lorc/lion.html",
+   "license": "CC-BY-3.0"
+  },
+  "colors": [
+   "#efe3c4",
+   "#7d2f1d"
+  ],
+  "strength": [
+   0.66,
+   0.66
+  ]
+ },
+ {
+  "id": "raven",
+  "name": "Raven",
+  "description": "A raven on its perch, violet on obsidian and marble.",
+  "price": 1500,
+  "light": "carrara",
+  "dark": "obsidian",
+  "ink": "#9275db",
+  "glow": "#7051b4",
+  "frame": [
+   "#0b0a10",
+   "#6d5bb0"
+  ],
+  "size": 0.86,
+  "art": {
+   "file": "raven.svg",
+   "sha256": "7d186ce198ecfa9534cee554d071163a01ee7575c1d4c08a5d0dce8bc8784ef5",
+   "title": "raven",
+   "author": "Lorc",
+   "authorUrl": "https://lorcblog.blogspot.com",
+   "source": "https://game-icons.net/1x1/lorc/raven.html",
+   "license": "CC-BY-3.0"
+  },
+  "colors": [
+   "#f4f2ee",
+   "#0e0d12"
+  ],
+  "strength": [
+   0.66,
+   0.66
+  ]
+ },
+ {
+  "id": "owl",
+  "name": "Night Owl",
+  "description": "A wide-eyed owl stitched into denim and birch.",
+  "price": 1200,
+  "light": "birch",
+  "dark": "denim",
+  "ink": "#8cacd5",
+  "glow": "#5e88b2",
+  "frame": [
+   "#14223a",
+   "#8fb0dc"
+  ],
+  "size": 0.88,
+  "art": {
+   "file": "owl.svg",
+   "sha256": "54ccb585d67f81280315e6defc718088008f5710ab1400a43743bb86dadac4b0",
+   "title": "owl",
+   "author": "Lorc",
+   "authorUrl": "https://lorcblog.blogspot.com",
+   "source": "https://game-icons.net/1x1/lorc/owl.html",
+   "license": "CC-BY-3.0"
+  },
+  "colors": [
+   "#f2e6cf",
+   "#2f4f7a"
+  ],
+  "strength": [
+   0.66,
+   0.66
+  ]
+ },
+ {
+  "id": "wizard",
+  "name": "Wizard",
+  "description": "A wizard under his hat, etched in amethyst and pearl.",
+  "price": 1700,
+  "light": "pearl",
+  "dark": "amethyst",
+  "ink": "#af97db",
+  "glow": "#a56dde",
+  "frame": [
+   "#241038",
+   "#b48ae6"
+  ],
+  "size": 0.86,
+  "art": {
+   "file": "wizard-face.svg",
+   "sha256": "10a3e47d75779a0d7c93719a0e0407d8f78d5bb2e188a379a78af0e9ffce52be",
+   "title": "wizard-face",
+   "author": "Delapouite",
+   "authorUrl": "https://delapouite.com",
+   "source": "https://game-icons.net/1x1/delapouite/wizard-face.html",
+   "license": "CC-BY-3.0"
+  },
+  "colors": [
+   "#f4efe7",
+   "#5b2d86"
+  ],
+  "strength": [
+   0.66,
+   0.66
+  ]
+ },
+ {
+  "id": "medusa",
+  "name": "Medusa",
+  "description": "Medusa’s snakes winding across malachite and white onyx.",
+  "price": 1900,
+  "light": "onyx-white",
+  "dark": "verde",
+  "ink": "#80b99f",
+  "glow": "#5e9276",
+  "frame": [
+   "#0f2a1e",
+   "#8fc9a5"
+  ],
+  "size": 0.9,
+  "art": {
+   "file": "medusa-head.svg",
+   "sha256": "16f1f4769f6851290811a06944ec6bd48ea9ff544010a6476198281b5e0fe388",
+   "title": "medusa-head",
+   "author": "Cathelineau",
+   "authorUrl": "https://game-icons.net",
+   "source": "https://game-icons.net/1x1/cathelineau/medusa-head.html",
+   "license": "CC-BY-3.0"
+  },
+  "colors": [
+   "#efe9de",
+   "#2d5a43"
+  ],
+  "strength": [
+   0.66,
+   0.66
+  ]
+ },
+ {
+  "id": "anubis",
+  "name": "Anubis",
+  "description": "The jackal of the old kingdom, in old gold on black marble and sandstone.",
+  "price": 2000,
+  "light": "sandstone",
+  "dark": "noir",
+  "ink": "#8b652a",
+  "glow": "#6f5204",
+  "frame": [
+   "#0d0d10",
+   "#d4a843"
+  ],
+  "size": 0.88,
+  "art": {
+   "file": "anubis.svg",
+   "sha256": "d0a49df2ed4ddf67ffcb80cdf9dbe43f95dd08868ecb45aae8fde20440ba1b31",
+   "title": "anubis",
+   "author": "Delapouite",
+   "authorUrl": "https://delapouite.com",
+   "source": "https://game-icons.net/1x1/delapouite/anubis.html",
+   "license": "CC-BY-3.0"
+  },
+  "colors": [
+   "#d9b77f",
+   "#16161a"
+  ],
+  "strength": [
+   0.66,
+   0.66
+  ]
+ },
+ {
+  "id": "pegasus",
+  "name": "Pegasus",
+  "description": "A winged horse rising over sapphire and pearl.",
+  "price": 1800,
+  "light": "pearl",
+  "dark": "sapphire",
+  "ink": "#87a3d5",
+  "glow": "#5489d6",
+  "frame": [
+   "#0b1a47",
+   "#9fb8f5"
+  ],
+  "size": 0.88,
+  "art": {
+   "file": "pegasus.svg",
+   "sha256": "83bd92a52783c08276d35807030f191792e859c624b679a52cf77701b4877db3",
+   "title": "pegasus",
+   "author": "Skoll",
+   "authorUrl": "https://game-icons.net",
+   "source": "https://game-icons.net/1x1/skoll/pegasus.html",
+   "license": "CC-BY-3.0"
+  },
+  "colors": [
+   "#f4efe7",
+   "#163c9c"
+  ],
+  "strength": [
+   0.66,
+   0.66
+  ]
+ },
+ {
+  "id": "griffin",
+  "name": "Griffin Crest",
+  "description": "A heraldic griffin tooled into walnut and cream hide.",
+  "price": 1600,
+  "light": "creamleather",
+  "dark": "walnut",
+  "ink": "#c68f62",
+  "glow": "#996e38",
+  "frame": [
+   "#24120a",
+   "#c89b5a"
+  ],
+  "size": 0.9,
+  "art": {
+   "file": "griffin-symbol.svg",
+   "sha256": "10712c454caebd0773a6caf09705ef1b051fab309472e6eb28f517c7ea025ff1",
+   "title": "griffin-symbol",
+   "author": "Delapouite",
+   "authorUrl": "https://delapouite.com",
+   "source": "https://game-icons.net/1x1/delapouite/griffin-symbol.html",
+   "license": "CC-BY-3.0"
+  },
+  "colors": [
+   "#e7d6b3",
+   "#5b3a22"
+  ],
+  "strength": [
+   0.66,
+   0.66
+  ]
+ },
+ {
+  "id": "kraken",
+  "name": "Kraken",
+  "description": "Eight arms reaching for every corner, on navy hide and handmade paper.",
+  "price": 1500,
+  "light": "washi",
+  "dark": "navyleather",
+  "ink": "#4299b2",
+  "glow": "#2a899d",
+  "frame": [
+   "#0f2f43",
+   "#7fc4e6"
+  ],
+  "size": 0.9,
+  "art": {
+   "file": "octopus.svg",
+   "sha256": "2dc30c09a957549aedef78e917edd97c3342783da18b96fae257f2804c5ce07f",
+   "title": "octopus",
+   "author": "Lorc",
+   "authorUrl": "https://lorcblog.blogspot.com",
+   "source": "https://game-icons.net/1x1/lorc/octopus.html",
+   "license": "CC-BY-3.0"
+  },
+  "colors": [
+   "#f3ecdf",
+   "#1d2c4b"
+  ],
+  "strength": [
+   0.66,
+   0.66
+  ]
+ },
+ {
+  "id": "minotaur",
+  "name": "Minotaur",
+  "description": "The keeper of the labyrinth, carved in walnut and travertine.",
+  "price": 1300,
+  "light": "travertine",
+  "dark": "walnut",
+  "ink": "#cb8d6b",
+  "glow": "#9e6d3c",
+  "frame": [
+   "#2d1607",
+   "#c08a45"
+  ],
+  "size": 0.88,
+  "art": {
+   "file": "minotaur.svg",
+   "sha256": "17ba0a78914afcd985d7af42433a31bbe23df4a36db84442e2ce8d20a8411b74",
+   "title": "minotaur",
+   "author": "Lorc",
+   "authorUrl": "https://lorcblog.blogspot.com",
+   "source": "https://game-icons.net/1x1/lorc/minotaur.html",
+   "license": "CC-BY-3.0"
+  },
+  "colors": [
+   "#e6d8bd",
+   "#5b3a22"
+  ],
+  "strength": [
+   0.66,
+   0.66
+  ]
+ },
+ {
+  "id": "golem",
+  "name": "Iron Golem",
+  "description": "A riveted giant with a furnace glow, set in slate and terrazzo.",
+  "price": 1400,
+  "light": "terrazzo",
+  "dark": "slate",
+  "ink": "#8ca1b7",
+  "glow": "#bc7037",
+  "frame": [
+   "#15191e",
+   "#e8923a"
+  ],
+  "size": 0.88,
+  "art": {
+   "file": "robot-golem.svg",
+   "sha256": "d4a2c7ced9b155a8339d302bb3ed1f0096ce80dc23cfb8a0f5a1a35390ae22bc",
+   "title": "robot-golem",
+   "author": "Lorc",
+   "authorUrl": "https://lorcblog.blogspot.com",
+   "source": "https://game-icons.net/1x1/lorc/robot-golem.html",
+   "license": "CC-BY-3.0"
+  },
+  "colors": [
+   "#ece6dc",
+   "#3c434b"
+  ],
+  "strength": [
+   0.66,
+   0.66
+  ]
+ },
+ {
+  "id": "captain",
+  "name": "Pirate Captain",
+  "description": "A one-eyed captain on a sea chart and dark timber.",
+  "price": 1500,
+  "light": "parchment",
+  "dark": "ebony",
+  "ink": "#a46e35",
+  "glow": "#916a30",
+  "frame": [
+   "#160e08",
+   "#b98d4a"
+  ],
+  "size": 0.9,
+  "art": {
+   "file": "pirate-captain.svg",
+   "sha256": "35f17886dca5d303d6f4f1a6828d485e3e9cec61e09da6a9f7c594b265e5eb93",
+   "title": "pirate-captain",
+   "author": "Delapouite",
+   "authorUrl": "https://delapouite.com",
+   "source": "https://game-icons.net/1x1/delapouite/pirate-captain.html",
+   "license": "CC-BY-3.0"
+  },
+  "colors": [
+   "#efe3c4",
+   "#231912"
+  ],
+  "strength": [
+   0.66,
+   0.66
+  ]
+ },
+ {
+  "id": "count",
+  "name": "The Count",
+  "description": "A pale count in a high collar, on oxblood leather and white onyx.",
+  "price": 1500,
+  "light": "onyx-white",
+  "dark": "oxblood",
+  "ink": "#cf7074",
+  "glow": "#ca545a",
+  "frame": [
+   "#1d0508",
+   "#9d2434"
+  ],
+  "size": 0.86,
+  "art": {
+   "file": "vampire-dracula.svg",
+   "sha256": "1f224e3e6a91ee1c5b0164e5b3d7b4c4b63850f07992eaec182b7b1f5f904ca4",
+   "title": "vampire-dracula",
+   "author": "Delapouite",
+   "authorUrl": "https://delapouite.com",
+   "source": "https://game-icons.net/1x1/delapouite/vampire-dracula.html",
+   "license": "CC-BY-3.0"
+  },
+  "colors": [
+   "#efe9de",
+   "#511519"
+  ],
+  "strength": [
+   0.66,
+   0.66
+  ]
+ },
+ {
+  "id": "queen",
+  "name": "Queen of the Nile",
+  "description": "A crowned queen on lapis and boxwood.",
+  "price": 1900,
+  "light": "boxwood",
+  "dark": "lapis",
+  "ink": "#7e9dd5",
+  "glow": "#447abe",
+  "frame": [
+   "#0e2148",
+   "#e0b64f"
+  ],
+  "size": 0.86,
+  "art": {
+   "file": "cleopatra.svg",
+   "sha256": "b8ebcff72bca3c56c89328f35ebf666809f29bbd3bae40f4ded6db7839dbffa4",
+   "title": "cleopatra",
+   "author": "Delapouite",
+   "authorUrl": "https://delapouite.com",
+   "source": "https://game-icons.net/1x1/delapouite/cleopatra.html",
+   "license": "CC-BY-3.0"
+  },
+  "colors": [
+   "#ecd9a0",
+   "#1b3a92"
+  ],
+  "strength": [
+   0.66,
+   0.66
+  ]
+ },
+ {
+  "id": "blackdragon",
+  "name": "Black Dragon",
+  "description": "A dragon in gold leaf on black marble, and in bronze on gold leaf.",
+  "price": 3000,
+  "unlock": {
+   "rank": "platinum"
+  },
+  "light": "gold",
+  "dark": "noir",
+  "ink": "#955c28",
+  "glow": "#714401",
+  "frame": [
+   "#0a0906",
+   "#e0b64f"
+  ],
+  "size": 0.88,
+  "art": {
+   "file": "dragon-head.svg",
+   "sha256": "bc375d30903fdc6d002dfc7f089c5c88f0728f3274828379db2dccf0cd24a025",
+   "title": "dragon-head",
+   "author": "Lorc",
+   "authorUrl": "https://lorcblog.blogspot.com",
+   "source": "https://game-icons.net/1x1/lorc/dragon-head.html",
+   "license": "CC-BY-3.0"
+  },
+  "colors": [
+   "#d4a843",
+   "#16161a"
+  ],
+  "strength": [
+   0.66,
+   0.66
+  ]
+ },
+ {
+  "id": "stag",
+  "name": "Forest King",
+  "description": "A crowned stag over malachite and birch.",
+  "price": 2500,
+  "unlock": {
+   "rank": "gold"
+  },
+  "light": "birch",
+  "dark": "malachite",
+  "ink": "#85c69b",
+  "glow": "#4f986b",
+  "frame": [
+   "#0c2b1c",
+   "#b89b56"
+  ],
+  "size": 0.9,
+  "art": {
+   "file": "stag-head.svg",
+   "sha256": "55b050f95cb5447898e109bb127febc935e8b88ceb0c447038e73871abb1ce8e",
+   "title": "stag-head",
+   "author": "Lorc",
+   "authorUrl": "https://lorcblog.blogspot.com",
+   "source": "https://game-icons.net/1x1/lorc/stag-head.html",
+   "license": "CC-BY-3.0"
+  },
+  "colors": [
+   "#f2e6cf",
+   "#0f6b45"
+  ],
+  "strength": [
+   0.66,
+   0.66
+  ]
+ },
+ {
+  "id": "hydra",
+  "name": "Hydra",
+  "description": "Two heads, and more to come, in ruby and pearl.",
+  "price": 3000,
+  "unlock": {
+   "peakRating": 1800
+  },
+  "light": "pearl",
+  "dark": "ruby",
+  "ink": "#ee939a",
+  "glow": "#e85f62",
+  "frame": [
+   "#2c050d",
+   "#e07a6a"
+  ],
+  "size": 0.9,
+  "art": {
+   "file": "hydra.svg",
+   "sha256": "807343fccd1dac9ebd2c2f3e2a2157979150daa048df7e504c7a9c4621bc7996",
+   "title": "hydra",
+   "author": "Lorc",
+   "authorUrl": "https://lorcblog.blogspot.com",
+   "source": "https://game-icons.net/1x1/lorc/hydra.html",
+   "license": "CC-BY-3.0"
+  },
+  "colors": [
+   "#f4efe7",
+   "#9b1028"
+  ],
+  "strength": [
+   0.66,
+   0.66
+  ]
+ }
+]

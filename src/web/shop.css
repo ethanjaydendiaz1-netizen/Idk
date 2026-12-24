@@ -1,0 +1,69 @@
+/* The shop and the rewards tabs around it. */
+.subnav { position:static; height:auto; overflow-x:auto; border:0; background:none; padding:0; flex-direction:row; gap:4px; margin:16px 0 18px; border-bottom:1px solid var(--line); scrollbar-width:none; }
+.subnav a { flex:none; padding:9px 14px; color:var(--muted); text-decoration:none; font-weight:550; font-size:14.5px; border-bottom:2px solid transparent; margin-bottom:-1px; }
+.subnav a:hover { color:var(--text); } .subnav a[aria-current=page] { color:var(--text); border-color:var(--brass); }
+
+.wallet { display:flex; align-items:center; gap:14px 30px; flex-wrap:wrap; padding:14px 18px; border:1px solid var(--line); border-radius:var(--radius); background:radial-gradient(130% 220% at 0% 0%, var(--brass-soft), transparent 52%), var(--panel); }
+.wallet h2 { margin:0; font-size:25px; letter-spacing:-.02em; font-variant-numeric:tabular-nums; } .wallet p { margin:0; }
+.wallet-rank { flex:1 1 220px; display:grid; gap:5px; } .wallet-rank progress { max-width:none; height:7px; }
+.wallet-rating { display:grid; justify-items:center; padding:6px 16px; border-left:1px solid var(--line); text-decoration:none; color:var(--text); } .wallet-rating b { font-size:21px; line-height:1.2; font-variant-numeric:tabular-nums; } .wallet-rating:hover b { color:var(--brass); }
+.notice.guest { display:flex; gap:12px 20px; align-items:center; justify-content:space-between; flex-wrap:wrap; } .notice.guest p { margin:0; flex:1 1 320px; }
+
+.shop-tools { display:grid; gap:12px; }
+.kinds { display:flex; gap:6px; flex-wrap:wrap; }
+.kinds button { border-color:var(--line); background:var(--panel); color:var(--muted); } .kinds button small { opacity:.75; }
+.kinds button[aria-pressed=true] { background:var(--brass); border-color:var(--brass); color:var(--brass-ink); font-weight:650; } .kinds button[aria-pressed=true] small { color:inherit; }
+.shop-filters { display:grid; grid-template-columns:minmax(0,1fr) 170px 180px; gap:8px; }
+.shop-layout { display:grid; grid-template-columns:minmax(0,1fr) 292px; gap:26px; align-items:start; margin-top:6px; }
+.shop-section { margin:16px 0 30px; } .shop-section > h3 { font-size:18px; letter-spacing:-.01em; } .shop-section > h3 small { font-weight:400; } .shop-section > .muted { margin-top:2px; }
+
+.shop { display:grid; grid-template-columns:repeat(auto-fill,minmax(172px,1fr)); gap:12px; margin:12px 0 14px; }
+.shop .card { position:relative; display:flex; flex-direction:column; gap:5px; padding:9px 9px 11px; min-width:0; border:1px solid var(--line); border-radius:var(--radius); background:var(--panel); content-visibility:auto; contain-intrinsic-size:auto 300px; transition:border-color .15s, background .15s; }
+.shop .card:hover { border-color:var(--line-strong); background:#1d2228; } .shop .card.tried { border-color:var(--brass); box-shadow:0 0 0 1px var(--brass); }
+.card-preview { display:block; width:100%; padding:7px; margin-bottom:3px; border:0; border-radius:var(--radius-sm); background:#12151a; text-align:initial; overflow:hidden; }
+button.card-preview:hover { background:#0f1216 !important; } button.card-preview::after { content:"Try on"; position:absolute; top:15px; right:15px; padding:2px 9px; border-radius:99px; background:rgba(12,14,17,.86); color:#fff; font-size:11.5px; font-weight:600; opacity:0; transition:opacity .15s; }
+button.card-preview:is(:hover, :focus-visible)::after { opacity:1; } button.card-preview[aria-pressed=true]::after { content:"On the board"; opacity:1; background:var(--brass); color:var(--brass-ink); }
+.shop .board { width:100%; } .card-preview .board { pointer-events:none; } .card-preview .board.look-mod-frame { margin:14px; width:calc(100% - 28px); }
+.board.swatch { grid-template:repeat(2,1fr) / repeat(4,1fr); aspect-ratio:2; border-radius:4px; overflow:hidden; } .board.swatch span { font-size:19cqw; }
+.board.swatch.look-pieces-letters span { font-size:15cqw; }
+.feature-icon.three { font:800 2rem/1 var(--sans); letter-spacing:-.04em; color:#cfd9ee; }
+.card-head { display:flex; align-items:baseline; gap:8px; justify-content:space-between; } .shop h4 { margin:0; font-size:14.5px; line-height:1.3; }
+.state { flex:none; font-size:11.5px; } .state.on { color:var(--good); font-weight:600; }
+.shop .card > p { margin:0; font-size:12.5px; line-height:1.42; } .shop .card > p.muted { display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; }
+.shop .card .actions { margin-top:auto; padding-top:5px; gap:6px; } .shop .card .actions > :is(button, a.button) { flex:1 1 auto; justify-content:center; text-align:center; padding:6px 10px; font-size:13.5px; } .shop .card .actions p { margin:0; font-size:12.5px; }
+.shop .card.earned { border-color:rgba(226,178,87,.38); } .shop .card.lock .board { filter:saturate(.45) brightness(.72); }
+.shop .buy { border-color:rgba(226,178,87,.5); color:var(--brass); background:var(--brass-soft); font-weight:650; } .shop .buy:hover:not(:disabled) { background:var(--brass) !important; color:var(--brass-ink); } .shop .buy:disabled { border-color:var(--line-strong); color:var(--muted); background:none; }
+.locked { font-size:12.5px; color:var(--brass); margin:0; } .shop button s { color:inherit; opacity:.6; font-weight:400; }
+
+.looks { display:grid; grid-template-columns:repeat(auto-fill,minmax(172px,1fr)); gap:12px; margin:12px 0; }
+.look { display:flex; flex-direction:column; gap:2px; padding:12px; text-align:left; background:var(--panel); border-color:var(--line); border-radius:var(--radius); content-visibility:auto; contain-intrinsic-size:auto 270px; } .look .board { width:100%; margin-bottom:9px; } .look b { font-size:14.5px; }
+.look small { line-height:1.35; } .look .cost { color:var(--brass); font-weight:600; margin-top:auto; padding-top:4px; } .look[aria-pressed=true] { border-color:var(--brass); box-shadow:0 0 0 1px var(--brass); }
+
+.tryon { position:sticky; top:18px; padding:14px 16px 16px; border:1px solid var(--line); border-radius:14px; background:var(--panel); box-shadow:var(--shadow); } .tryon.active { border-color:rgba(226,178,87,.6); }
+.tryon-head { display:flex; align-items:center; justify-content:space-between; gap:8px; margin-bottom:10px; } .tryon-head h3 { margin:0; } button.ghost { padding:3px 10px; font-size:12.5px; background:none; }
+.tryon-board { padding:9px; } .tryon-board .board { width:100%; } .tryon-board .board.look-mod-frame { margin:5px; width:calc(100% - 10px); } .tryon-board .board3d-wrap { width:100%; }
+.tryon-parts { list-style:none; margin:12px 0; padding:0; font-size:13.5px; } .tryon-parts li { display:flex; justify-content:space-between; gap:12px; padding:5px 0; border-top:1px solid var(--line); } .tryon-parts li:first-child { border-top:0; }
+.tryon-parts small { display:block; line-height:1.2; } .tryon-parts .have { color:var(--good); } .tryon-parts .cost { color:var(--brass); font-weight:600; font-variant-numeric:tabular-nums; } .tryon .actions > .primary { flex:1; justify-content:center; }
+
+.ways { list-style:none; padding:0; margin:14px 0; display:grid; grid-template-columns:repeat(auto-fit,minmax(245px,1fr)); gap:12px; } .ways li { display:flex; flex-direction:column; gap:3px; padding:16px 18px; background:var(--panel); border:1px solid var(--line); border-radius:var(--radius); } .ways b { font-size:16px; } .ways p { margin:4px 0 8px; font-size:13.5px; color:var(--muted); } .ways a { margin-top:auto; font-weight:600; }
+.ways-points { color:var(--brass); font-weight:600; font-size:13.5px; }
+.milestones { list-style:none; padding:0; margin:12px 0; display:grid; grid-template-columns:repeat(auto-fill,minmax(205px,1fr)); gap:10px; } .milestones li { display:grid; gap:3px; align-content:start; padding:12px 14px; background:var(--panel); border:1px solid var(--line); border-radius:var(--radius); } .milestones span { color:var(--brass); font-size:13px; font-weight:600; } .milestones .done { border-color:rgba(109,203,149,.45); } .milestones .done b { color:var(--good); } .milestones progress { height:6px; margin-top:4px; }
+
+@media (max-width:1080px) { .shop-layout { grid-template-columns:minmax(0,1fr) 248px; gap:18px; } .shop, .looks { grid-template-columns:repeat(auto-fill,minmax(150px,1fr)); } }
+@media (max-width:900px) {
+  .shop-layout { display:block; } .tryon { position:static; margin-top:20px; }
+  /* On a phone the board being tried rides along the bottom edge. */
+  .tryon.active { position:fixed; left:0; right:0; bottom:0; top:auto; z-index:20; margin:0; border-radius:16px 16px 0 0; border-width:1px 0 0; padding:10px 14px calc(12px + env(safe-area-inset-bottom)); display:grid; grid-template-columns:132px minmax(0,1fr); gap:0 14px; box-shadow:0 -14px 40px rgba(0,0,0,.55); }
+  .tryon.active .tryon-head { grid-column:2; margin:0; } .tryon.active .tryon-board { grid-row:1 / span 5; grid-column:1; padding:5px; } .tryon.active > :not(.tryon-board) { grid-column:2; } .tryon.active .tryon-parts { margin:4px 0 8px; max-height:88px; overflow:auto; font-size:12.5px; } .tryon.active .tryon-parts li { padding:2px 0; } .tryon.active .tryon-parts small { display:none; }
+  .shop-page:has(.tryon.active) { padding-bottom:210px; }
+}
+@media (max-width:600px) { .shop, .looks { grid-template-columns:repeat(2,minmax(0,1fr)); gap:9px; } .shop-filters { grid-template-columns:1fr 1fr; } .shop-filters input { grid-column:1/-1; } .kinds { flex-wrap:nowrap; overflow-x:auto; scrollbar-width:none; } .kinds button { flex:none; } .wallet-rating { border-left:0; padding:0; } }
+
+/* Ratings: one card for each pool, with the interval the rating probably lies in. */
+.pools { list-style:none; margin:14px 0; padding:0; display:grid; grid-template-columns:repeat(auto-fill,minmax(200px,1fr)); gap:10px; }
+.pools li { display:grid; grid-template-columns:1fr auto; align-items:baseline; gap:4px 10px; padding:12px 14px; border:1px solid var(--line); border-radius:var(--radius); background:var(--panel-2, #14181d); }
+.pool-name { font-weight:600; } .pool-value { font-size:23px; letter-spacing:-.02em; font-variant-numeric:tabular-nums; } .pools small, .pool-range { grid-column:1 / -1; }
+.pool-range { position:relative; height:6px; margin:5px 0 3px; border-radius:99px; background:rgba(255,255,255,.08); } .pool-range i { position:absolute; inset-block:0; border-radius:99px; background:var(--brass); opacity:.45; } .pool-range b { position:absolute; top:-3px; width:3px; height:12px; margin-left:-1px; border-radius:2px; background:var(--brass); }
+abbr.provisional { text-decoration:none; color:var(--muted); cursor:help; margin-left:1px; }
+.how { margin:12px 0 18px; } .how summary { cursor:pointer; font-weight:600; } .how p { max-width:68ch; }
+.rating-list .chips { margin:8px 0 12px; }

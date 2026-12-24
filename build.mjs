@@ -55,6 +55,27 @@ for (const t of JSON.parse(readFileSync('assets/textures/manifest.json', 'utf8')
   writeFileSync(`public/textures/${t.id}.jpg`, bytes);
 }
 
+// Character boards (src/shared/characters.ts): each figure is checked against its pinned hash, then drawn twice, once for the
+// light squares and once for the dark ones, with a lit and a shaded edge so it reads as cut into the material.
+mkdirSync('public/figures/materials', { recursive: true });
+const figures = JSON.parse(readFileSync('assets/figures/manifest.json', 'utf8')), HEX = /^#[0-9a-f]{6}$/;
+for (const c of figures) {
+  if (!/^[a-z0-9-]+$/.test(c.id) || !/^[a-z0-9-]+\.svg$/.test(c.art.file) || ![c.ink, c.glow, ...c.frame].every(x => HEX.test(x)) || !c.strength.every(x => x > 0 && x <= 1)) throw new Error(`assets/figures/manifest.json: bad entry ${c.id}`);
+  const bytes = readFileSync(`assets/figures/${c.art.file}`);
+  if (createHash('sha256').update(bytes).digest('hex') !== c.art.sha256) throw new Error(`assets/figures/${c.art.file} does not match assets/figures/manifest.json`);
+  const shape = [...bytes.toString('utf8').matchAll(/<path (?:fill-rule="evenodd" )?d="([^"<>&]+)"\/>/g)].map(m => `<path d="${m[1]}"/>`).join('');
+  if (!shape) throw new Error(`assets/figures/${c.art.file} has no outline`);
+  const scale = (800 * c.size) / 512, at = (800 - 512 * scale) / 2;
+  const layer = (dx, dy, fill, opacity) => `<g transform="translate(${at + dx} ${at + dy}) scale(${scale})" fill="${fill}" fill-opacity="${opacity}">${shape}</g>`;
+  // The lit and shaded edges show only outside the figure, so inside it the colour is exactly the one chosen in the manifest.
+  const draw = (fill, opacity, shade, light) => `<svg xmlns="http://www.w3.org/2000/svg" width="800" height="800" viewBox="0 0 800 800"><!-- ${c.art.title} by ${c.art.author}, ${c.art.source}, CC BY 3.0; recoloured and engraved -->`
+    + `<mask id="m"><rect width="800" height="800" fill="#fff"/>${layer(0, 0, '#000', 1)}</mask><g mask="url(#m)">${layer(-2.2, -2.2, '#000', shade)}${layer(2.2, 2.2, '#fff', light)}</g>${layer(0, 0, fill, opacity)}</svg>`;
+  writeFileSync(`public/figures/${c.id}-light.svg`, draw(c.ink, c.strength[0], 0.42, 0.7));
+  writeFileSync(`public/figures/${c.id}-dark.svg`, draw(c.glow, c.strength[1], 0.6, 0.34));
+  for (const m of [c.light, c.dark]) writeFileSync(`public/figures/materials/${m}.svg`, readFileSync(`src/web/looks/${m}.svg`));
+}
+writeFileSync('public/figures/LICENSE.md', readFileSync('assets/figures/LICENSE.md'));
+
 // The 3D board: three.js and the board, a separate file loaded only when someone turns the 3D board on.
 await build({ ...common, write: true, entryPoints: ['src/web/play/board3d-entry.ts'], outfile: 'public/board3d.js' });
 // The student engine's search thread, for game review, the evaluation bar and the coach.

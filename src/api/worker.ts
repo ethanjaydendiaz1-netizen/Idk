@@ -14,7 +14,7 @@ import * as pay from './pay.ts';
 // Replaced at build time with the bundled interface, so deployment is a single file.
 import { APP_CSS, APP_HTML, APP_JS } from 'virtual:assets';
 
-const SCHEMA_VERSION = 16;
+const SCHEMA_VERSION = 17;
 const ID = '([a-z]+_[a-f0-9]+)';
 type Handler = (req: Request, env: Env, url: URL, id: string) => Promise<Response>;
 const routes: [method: string, path: RegExp, admin: boolean, handler: Handler][] = [
@@ -22,7 +22,7 @@ const routes: [method: string, path: RegExp, admin: boolean, handler: Handler][]
   ['GET', /^\/play\/games$/, false, (_r, env) => pl.lobby(env)],
   ['POST', /^\/play\/games$/, false, (r, env) => pl.createGame(r, env)],
   ['POST', /^\/play\/quick$/, false, (r, env) => pl.quickMatch(r, env)],
-  ['GET', /^\/play\/ratings$/, false, (r, env) => pl.ratings(r, env)],
+  ['GET', /^\/play\/ratings$/, false, (r, env, u) => pl.ratings(r, env, u)],
   ['POST', /^\/play\/history$/, false, (r, env) => pl.history(r, env)],
   ['POST', /^\/play\/accuracy$/, false, (r, env) => fp.accuracy(r, env)],
   ['POST', /^\/play\/openings$/, false, (r, env) => pl.openings(r, env)],

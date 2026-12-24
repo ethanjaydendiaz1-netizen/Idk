@@ -8,7 +8,7 @@ UCRN is a chess site and research platform in one codebase:
 
 | Area | What a user gets | Where |
 |---|---|---|
-| Play | Games against the computer, engine against engine, and rated online games with Elo, matchmaking and variants | `src/web/play.tsx`, `src/api/play.ts` |
+| Play | Games against the computer, engine against engine, and rated online games with Glicko-2 ratings, matchmaking and variants | `src/web/play.tsx`, `src/api/play.ts` |
 | Game review | Move classes, an opening book, explanations, an eval graph, a choice of engine (Stockfish lite in the browser, or UCRN's own student engine in a Web Worker); any game can be pasted as PGN | `src/web/review.tsx`, `src/shared/review.ts` |
 | Fair play | Server-side move times, engine-match and ACPL statistics, a combined score, reports and an administrator review queue; point clawback on account closure | `src/api/fairplay.ts`, `src/shared/fairplay.ts` |
 | Rewards | Points for playing real games and for contributing compute or engine improvements; cosmetics and perks; optional card payments through Stripe Checkout | `src/api/rewards.ts`, `src/api/pay.ts` |
@@ -56,6 +56,7 @@ A buyer should treat these as open until checked on their side:
 | Stockfish 19 lite (browser review and play), `stockfish` npm package | GPL-3.0 | Shipped as separate WebAssembly files under `public/engines/`. Distributing them requires offering their source. |
 | Native Stockfish releases (catalogue only) | GPL-3.0-or-later | Not shipped. Listed by SHA-256 in `engines/catalog.json`; an operator downloads them. |
 | @lichess-org/zerofish (Leela in the browser) | AGPL-3.0-or-later | Optional; no Leela network is shipped because no licence for the networks was found (R2). |
+| 27 board figures from game-icons.net (`assets/figures/`) | CC BY 3.0 | Redrawn at build into the character boards. Commercial use is allowed; the authors' credit must stay visible. It is shown with each board in the shop and on the Documentation page, and recorded with file hashes in `assets/figures/manifest.json`. |
 | React, three.js, zod | MIT | No restriction beyond keeping the notices. |
 | pawnocchio 2.0.1 WebAssembly build (`engines/pawnocchio-wasm/`, served from `public/engines/pawnocchio-2.0.1-wasm/`) | Engine GPL-3.0; network CC BY-SA 4.0 | Built here from the official source with a published patch. Distributing it requires the licence texts and the corresponding source to go with it; the site serves both licence files and a SOURCE.txt naming the tag and patch. CC BY-SA requires credit to the pawnocchio project and that changes to the network be shared alike (the network is not changed). |
 | pawnocchio 2.0.1 WebAssembly build with threads (`public/engines/pawnocchio-2.0.1-wasm-threads/`) | As above; plus Zig's standard library, MIT, patched by `zig-std-threads.patch` | Same obligations as the single-thread build; the site serves both patches with it. Zig's standard library is compiled into both builds under its MIT licence, as with any Zig program. |

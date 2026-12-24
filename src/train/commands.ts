@@ -1,11 +1,13 @@
 // Subcommands of dist/ucrn-train.mjs other than "match" (which lives in src/cli/train.ts).
+import { compareSystems, elo, glicko, printed, readRatedGames } from './ratings.ts';
 import { appendFileSync, existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 import type { SearchLimit } from '../engine/limits.ts';
 import { searchLimitValid } from '../engine/limits.ts';
-import { materialModel } from '../mini/model.ts';
+import { materialModel, MODEL_KINDS, type ModelKind } from '../mini/model.ts';
 import { buildDataset, DEFAULT_BUILD, DEFAULT_EXTRACT, extractPositions, fileInfo, readJsonl, type LabelledSample } from './data.ts';
+import { DEFAULT_IMPORT, importEvals } from './packed.ts';
 import { ModelRegistry } from './registry.ts';
 import { DEFAULT_TRAIN, type TrainConfig } from './trainer.ts';
 import { hardware, readGames } from './match.ts';
@@ -69,17 +71,45 @@ export const commands: Record<string, Command> = {
       console.log(JSON.stringify({ version: m.version, counts: m.counts, dropped: m.dropped }, null, 1));
     },
   },
-  train: {
-    help: '--data DIR --registry DIR [--model linear|mlp] [--hidden 32] [--lambda 0.75] [--epochs 30] [--batch 512] [--lr-cp 2] [--lr-act 0.002] [--seed S] [--init MODEL_ID] [--l2 DECAY] [--anchor DECAY] [--select blended|result] [--patience N] [--note TEXT]',
+  'import-evals': {
+    help: '--file a.jsonl.zst[,b.jsonl] --out DIR [--min-depth 20] [--max-cp 2000] [--max N] [--seed S] [--val 0.02] [--test 0.02] [--note TEXT]   evaluated positions in the Lichess open database format (CC0) as a training dataset; part of a download works',
     async run(args) {
-      const { values: v } = parseArgs({ args, options: { data: { type: 'string' }, registry: { type: 'string' }, model: { type: 'string' }, hidden: { type: 'string' }, lambda: { type: 'string' }, epochs: { type: 'string' }, batch: { type: 'string' }, 'lr-cp': { type: 'string' }, 'lr-act': { type: 'string' }, seed: { type: 'string' }, init: { type: 'string' }, note: { type: 'string', default: '' }, 'no-warm-start': { type: 'boolean' }, l2: { type: 'string' }, anchor: { type: 'string' }, select: { type: 'string' }, patience: { type: 'string' } } });
+      const { values: v } = parseArgs({ args, options: { file: { type: 'string' }, out: { type: 'string' }, 'min-depth': { type: 'string' }, 'max-cp': { type: 'string' }, max: { type: 'string' }, seed: { type: 'string' }, val: { type: 'string' }, test: { type: 'string' }, note: { type: 'string', default: '' } } });
+      if (!v.file || !v.out) throw new Error('import-evals needs --file and --out.');
+      const d = DEFAULT_IMPORT, num = (x: string | undefined, y: number) => { const n = x === undefined ? y : Number(x); if (!Number.isFinite(n) || n < 0) throw new Error(`"${x}" is not a number of zero or more.`); return n; };
+      const m = await importEvals(v.file.split(','), v.out, { minDepth: num(v['min-depth'], d.minDepth), maxAbsCp: Math.min(30_000, num(v['max-cp'], d.maxAbsCp)), max: v.max === undefined ? null : num(v.max, 0), seed: num(v.seed, d.seed), valFraction: num(v.val, d.valFraction), testFraction: num(v.test, d.testFraction) }, v.note, s => console.error(s));
+      console.log(JSON.stringify({ version: m.version, counts: m.counts, dropped: m.dropped, source: m.source }, null, 1));
+    },
+  },
+  'rating-check': {
+    help: '--pgn games.pgn[.zst] [--max N] [--warm 0.5] [--seed S]   how well the site’s rating rule predicts rated games of ordinary chess (Lichess open database format), against Elo and separate ratings by speed',
+    async run(args) {
+      const { values: v } = parseArgs({ args, options: { pgn: { type: 'string' }, max: { type: 'string' }, warm: { type: 'string' }, seed: { type: 'string' } } });
+      if (!v.pgn) throw new Error('rating-check needs --pgn.');
+      const warm = Number(v.warm ?? 0.5);
+      if (!(warm >= 0 && warm < 1)) throw new Error('--warm is a share of the games, from 0 up to 1.');
+      const { games, skipped, sha256 } = await readRatedGames(v.pgn, v.max ? Number(v.max) : Infinity);
+      if (games.length < 100) throw new Error(`Only ${games.length} rated games of ordinary chess were found; at least 100 are needed.`);
+      const scores = compareSystems(games, [elo('Elo, one rating'), elo('Elo by speed', true), glicko('Glicko-2, one rating (the site)'), glicko('Glicko-2 by speed', true),
+        printed('ratings printed in the file'), { name: 'coin toss', expect: () => 0.5, learn() {} }], warm, Number(v.seed ?? 1));
+      const players = new Set(games.flatMap(g => [g.white, g.black])).size;
+      console.error(`${games.length} games of ${players} players; scored on the last ${scores[0]!.games}. Log loss in bits: lower is better.`);
+      for (const s of scores) console.error(`${s.name.padEnd(34)} ${s.logLoss.toFixed(4)}  Brier ${s.brier.toFixed(4)}${s.versusFirst ? `  against the first: ${s.versusFirst.map(x => (x > 0 ? '+' : '') + x.toFixed(4)).join(' to ')}` : ''}`);
+      console.log(JSON.stringify({ file: sha256, games: games.length, skipped, players, scored: scores[0]!.games, scores }));
+    },
+  },
+  train: {
+    help: '--data DIR --registry DIR [--model linear|tapered|mlp|nnue] [--hidden 32] [--buckets 4] [--lambda 0.75] [--epochs 30] [--batch 512] [--lr-cp 2] [--lr-act 0.002] [--seed S] [--init MODEL_ID] [--l2 DECAY] [--anchor DECAY] [--select blended|result] [--patience N] [--lr-end SHARE] [--note TEXT]',
+    async run(args) {
+      const { values: v } = parseArgs({ args, options: { buckets: { type: 'string' }, 'lr-end': { type: 'string' }, data: { type: 'string' }, registry: { type: 'string' }, model: { type: 'string' }, hidden: { type: 'string' }, lambda: { type: 'string' }, epochs: { type: 'string' }, batch: { type: 'string' }, 'lr-cp': { type: 'string' }, 'lr-act': { type: 'string' }, seed: { type: 'string' }, init: { type: 'string' }, note: { type: 'string', default: '' }, 'no-warm-start': { type: 'boolean' }, l2: { type: 'string' }, anchor: { type: 'string' }, select: { type: 'string' }, patience: { type: 'string' } } });
       if (!v.data || !v.registry) throw new Error('train needs --data and --registry.');
-      if (v.model && v.model !== 'linear' && v.model !== 'mlp') throw new Error('--model is linear or mlp.');
+      if (v.model && !MODEL_KINDS.includes(v.model as ModelKind)) throw new Error(`--model is one of ${MODEL_KINDS.join(', ')}.`);
       if (v.select && v.select !== 'blended' && v.select !== 'result') throw new Error('--select is blended or result.');
-      const cfg: TrainConfig = { ...DEFAULT_TRAIN, model: (v.model ?? 'linear') as 'linear' | 'mlp', hidden: Number(v.hidden ?? DEFAULT_TRAIN.hidden), lambda: Number(v.lambda ?? DEFAULT_TRAIN.lambda),
+      const cfg: TrainConfig = { ...DEFAULT_TRAIN, model: (v.model ?? DEFAULT_TRAIN.model) as ModelKind, hidden: Number(v.hidden ?? DEFAULT_TRAIN.hidden), lambda: Number(v.lambda ?? DEFAULT_TRAIN.lambda),
         epochs: Number(v.epochs ?? DEFAULT_TRAIN.epochs), batch: Number(v.batch ?? DEFAULT_TRAIN.batch), lrCp: Number(v['lr-cp'] ?? DEFAULT_TRAIN.lrCp), lrAct: Number(v['lr-act'] ?? DEFAULT_TRAIN.lrAct),
         seed: Number(v.seed ?? DEFAULT_TRAIN.seed), warmStart: !v['no-warm-start'], l2: Number(v.l2 ?? 0), patience: Number(v.patience ?? DEFAULT_TRAIN.patience),
-        ...(v.anchor ? { anchor: Number(v.anchor) } : {}), ...(v.select ? { select: v.select as 'blended' | 'result' } : {}) };
+        ...(v.anchor ? { anchor: Number(v.anchor) } : {}), ...(v.select ? { select: v.select as 'blended' | 'result' } : {}),
+        ...(v.buckets ? { buckets: Number(v.buckets) } : {}), ...(v['lr-end'] ? { lrEnd: Number(v['lr-end']) } : {}) };
       const r = await trainModel({ data: v.data, registry: v.registry, cfg, init: v.init ?? null, note: v.note ?? '' });
       console.log(JSON.stringify(r));
     },
@@ -239,7 +269,7 @@ export const commands: Record<string, Command> = {
   },
   cycle: {
     help: '--dir DIR [--cycles 1] [--self-play nodes:3000] [--pairs 150] [--teacher champion|SPEC] [--deep nodes:20000] [--shallow nodes:2000]\n'
-      + '            [--window 3] [--hold-out 0.1] [--quiet-best] [--model linear|mlp] [--lambda 0.75] [--anchor 0] [--select blended|result]\n'
+      + '            [--window 3] [--hold-out 0.1] [--quiet-best] [--model linear|tapered|mlp|nnue] [--lambda 0.75] [--anchor 0] [--select blended|result]\n'
       + '            [--gate-limit nodes:5000] [--gate-pairs 300] [--sprt 0,20] [--confirm-factor 2] [--slots N] [--seed 1]\n'
       + '            the whole loop, resumable: self-play, positions, labels, dataset (last --window cycles), train, gate',
     async run(args) {
@@ -252,14 +282,14 @@ export const commands: Record<string, Command> = {
       } });
       if (!v.dir) throw new Error('cycle needs --dir.');
       const d = DEFAULT_CYCLE, num = (x: string | undefined, def: number) => (x === undefined ? def : Number(x));
-      if (v.model && v.model !== 'linear' && v.model !== 'mlp') throw new Error('--model is linear or mlp.');
+      if (v.model && !MODEL_KINDS.includes(v.model as ModelKind)) throw new Error(`--model is one of ${MODEL_KINDS.join(', ')}.`);
       if (v.select && v.select !== 'blended' && v.select !== 'result') throw new Error('--select is blended or result.');
       const cycles = await runCycles({
         dir: v.dir, cycles: num(v.cycles, 1), seed: num(v.seed, d.seed), ...(v.slots ? { slots: Number(v.slots) } : {}),
         selfPlay: v['self-play'] ? limit(v['self-play']) : d.selfPlay, pairs: num(v.pairs, d.pairs), randomPlies: num(v['random-plies'], d.randomPlies),
         teacher: v.teacher ?? d.teacher, deep: v.deep ? limit(v.deep) : d.deep, shallow: v.shallow ? limit(v.shallow) : d.shallow,
         window: num(v.window, d.window), holdOut: num(v['hold-out'], d.holdOut), quietBest: !!v['quiet-best'],
-        train: { ...d.train, model: (v.model ?? d.train.model) as 'linear' | 'mlp', hidden: num(v.hidden, d.train.hidden), lambda: num(v.lambda, d.train.lambda),
+        train: { ...d.train, model: (v.model ?? d.train.model) as ModelKind, hidden: num(v.hidden, d.train.hidden), lambda: num(v.lambda, d.train.lambda),
           anchor: num(v.anchor, d.train.anchor ?? 0), select: (v.select ?? d.train.select) as 'blended' | 'result', epochs: num(v.epochs, d.train.epochs) },
         gate: { limit: v['gate-limit'] ? limit(v['gate-limit']) : d.gate.limit, pairs: num(v['gate-pairs'], d.gate.pairs), sprt: v.sprt ?? d.gate.sprt,
           randomPlies: num(v['gate-random-plies'], d.gate.randomPlies), confirmFactor: num(v['confirm-factor'], d.gate.confirmFactor) },

@@ -34,7 +34,7 @@ const Icon = ({ name }: { name: string }) =>
 
 const NAV_GROUPS = [
   ['Chess', [['', 'Overview'], ['play', 'Play'], ['review', 'Review'], ['analyse', 'Analyse']]],
-  ['Community', [['rewards', 'Rewards'], ['contribute', 'Contribute']]],
+  ['Community', [['rewards', 'Shop & rewards'], ['contribute', 'Contribute']]],
   ['Research', [['engines', 'Engines'], ['experiments', 'Experiments'], ['datasets', 'Datasets'], ['library', 'Library']]],
   ['Help', [['docs', 'Documentation'], ['settings', 'Settings']]],
 ] as const;
@@ -163,7 +163,7 @@ function App() {
     : section === 'experiments' ? (id ? <ExperimentDetail key={id} id={id} admin={session.admin} /> : <Experiments admin={session.admin} />)
     : section === 'datasets' ? (id ? <DatasetDetail key={id} id={id} admin={session.admin} /> : <Datasets admin={session.admin} />)
     : section === 'library' ? (id ? <LibraryDetail key={id} id={id} admin={session.admin} /> : <Library admin={session.admin} />)
-    : section === 'rewards' ? <Rewards />
+    : section === 'rewards' ? <Rewards tab={id ?? ''} />
     : section === 'docs' ? <Docs /> : section === 'settings' ? <Settings session={session} refresh={refresh} />
     : <p className="empty">That page does not exist. <a href="#/">Go to the overview</a>.</p>;
 

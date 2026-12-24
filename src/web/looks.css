@@ -30,6 +30,18 @@
 .board.look-board-lux-leather { box-shadow:0 0 0 3px #3b1b10, 0 0 0 4px #c89b5a, 0 0 0 7px #3b1b10, 0 8px 24px rgba(0,0,0,.4); }
 .board.look-board-lux-gold { box-shadow:0 0 0 2px #2a1d05, 0 0 0 5px #d4a843, 0 0 0 6px #2a1d05, 0 8px 24px rgba(0,0,0,.45); }
 
+/* Character boards: one figure across the whole board. Each square shows its own eighth of the drawing over its material; the
+   variables come from boardStyle (cosmetics.ts). Column and row are read from the square's place, so a turned board keeps it upright. */
+.board.look-char { box-shadow:0 0 0 1px var(--frame), 0 0 0 5px var(--frame), 0 0 0 6px var(--edge), 0 0 0 8px var(--frame), 0 10px 28px rgba(0,0,0,.45); }
+.board.look-char > :is(.light, .dark) { background-repeat:no-repeat, repeat; background-size:800% 800%, 340% 340%; background-position:calc(var(--col) * 100% / 7) calc(var(--row) * 100% / 7), var(--mx, 0) var(--my, 0); }
+.board.look-char > .light { background-color:var(--base-l); background-image:var(--fig-l), var(--mat-l); } .board.look-char > .dark { background-color:var(--base-d); background-image:var(--fig-d), var(--mat-d); }
+.board.look-char > :nth-child(8n+1) { --col:0; } .board.look-char > :nth-child(8n+2) { --col:1; } .board.look-char > :nth-child(8n+3) { --col:2; } .board.look-char > :nth-child(8n+4) { --col:3; } .board.look-char > :nth-child(8n+5) { --col:4; } .board.look-char > :nth-child(8n+6) { --col:5; } .board.look-char > :nth-child(8n+7) { --col:6; } .board.look-char > :nth-child(8n+8) { --col:7; }
+.board.look-char > :nth-child(n+1):nth-child(-n+8) { --row:0; } .board.look-char > :nth-child(n+9):nth-child(-n+16) { --row:1; } .board.look-char > :nth-child(n+17):nth-child(-n+24) { --row:2; } .board.look-char > :nth-child(n+25):nth-child(-n+32) { --row:3; } .board.look-char > :nth-child(n+33):nth-child(-n+40) { --row:4; } .board.look-char > :nth-child(n+41):nth-child(-n+48) { --row:5; } .board.look-char > :nth-child(n+49):nth-child(-n+56) { --row:6; } .board.look-char > :nth-child(n+57):nth-child(-n+64) { --row:7; }
+.board.look-char > :nth-child(3n+2) { --mx:37%; --my:61%; } .board.look-char > :nth-child(3n) { --mx:71%; --my:23%; } .board.look-char > :nth-child(5n) { --mx:19%; --my:83%; } .board.look-char > :nth-child(7n) { --mx:88%; --my:47%; }
+.board.look-char i.cf, .board.look-char i.cr { color:#fff; text-shadow:0 0 2px #000; opacity:.85; }
+.board.look-char .white { text-shadow:0 0 2px #000, 0 1px 1px #000; } .board.look-char .black { text-shadow:0 0 2px rgba(255,248,230,.9); }
+.board.look-char .black img { filter:var(--sculpt, none) drop-shadow(0 0 .3cqw rgba(255,244,222,.75)); } .board.look-char .white img { filter:var(--sculpt, none) drop-shadow(0 0 .3cqw rgba(10,8,6,.6)); }
+
 /* Piece finishes: colour treatments over drawn piece sets (and the plain glyphs). One finish at a time. */
 .board.look-fw-gilded .white img { filter:brightness(.7) sepia(1) saturate(2.4) hue-rotate(-14deg) brightness(1.08) contrast(1.1) url(#ucrn-polish) drop-shadow(0 0 .3cqw rgba(90,60,0,.55)); }
 .board.look-fb-gilded .black img { filter:sepia(1) saturate(4.5) hue-rotate(-12deg) brightness(.92) url(#ucrn-polish) drop-shadow(0 0 .35cqw rgba(240,200,90,.55)); }
@@ -63,10 +75,8 @@
 .board.look-board-lux-grandmaster .light { background:url(looks/carrara.svg); } .board.look-board-lux-grandmaster .dark { background:url(looks/nero.svg); }
 
 /* Rewards page: rank card and earned items. */
-.rank { border:1px solid var(--line); border-radius:8px; padding:10px 14px; margin:10px 0; max-width:640px; }
-.rank p { margin:4px 0; } .rank-name { font-weight:700; color:var(--brass); }
+.rank-name { font-weight:700; color:var(--brass); }
 .rank-gold .rank-name { color:#e5bf62; } .rank-platinum .rank-name { color:#cfe3f5; } .rank-grandmaster .rank-name { background:linear-gradient(90deg,#e5bf62,#fff3c4,#b48526); -webkit-background-clip:text; background-clip:text; color:transparent; }
-.rank table { font-size:13px; margin-top:6px; }
 .shop article.earned { border-color:var(--brass); } .shop article.lock .board { filter:saturate(.35) brightness(.7); }
 .shop .locked { font-size:12.5px; color:var(--brass); margin:0; }
 .board.look-mat .light i.cf, .board.look-mat .light i.cr { color:#1d1a16; text-shadow:0 0 2px rgba(255,255,255,.6); }
@@ -179,9 +189,9 @@
 /* Titles, features and ratings. */
 .player-title { display: inline-block; padding: .05em .5em; margin-right: .3em; border-radius: 999px; font-size: .8em; font-weight: 700; letter-spacing: .02em;
   color: #2a1d05; background: linear-gradient(180deg, #f6dc8b, #c9962e); box-shadow: inset 0 1px 0 rgba(255,255,255,.5), 0 1px 2px rgba(0,0,0,.35); vertical-align: .08em; }
-.title-preview, .shop .title-preview { display: flex; align-items: center; justify-content: center; gap: .2em; min-height: 8rem; margin: 0; font-size: 1.15rem;
+.title-preview, .shop .title-preview { display: flex; align-items: center; justify-content: center; gap: .2em; min-height: 7rem; margin: 0; font-size: 1.05rem;
   background: radial-gradient(circle at 50% 40%, rgba(214,170,74,.18), transparent 70%); border-radius: 6px; }
-.feature-icon, .shop .feature-icon { display: flex; align-items: center; justify-content: center; min-height: 8rem; margin: 0; font-size: 3.5rem;
+.feature-icon, .shop .feature-icon { display: flex; align-items: center; justify-content: center; min-height: 7rem; margin: 0; font-size: 3rem;
   background: radial-gradient(circle at 50% 40%, rgba(120,160,255,.18), transparent 70%); border-radius: 6px; }
 .designer-row { display: grid; grid-template-columns: minmax(10rem, 16rem) 1fr; gap: 1rem; align-items: start; }
 .designer input[type=color] { width: 4rem; height: 2.2rem; padding: 0; border: 1px solid var(--line, #444); background: none; }

@@ -5,8 +5,8 @@
 // submit path changes. Other points, and purchases, are rows in reward_ledger, one per account, kind and reference.
 import { buyInput, equipInput } from '../shared/schemas.ts';
 import { ACTIVITY, EARNED_BADGES, MILESTONES, milestonesReached, GAME_POINTS, GAME_POINTS_PER_DAY, isFinish, isUnlocked, normalizeEquipped, itemById, wornOnly, nextRank, PATCH_PASSED_POINTS, priceAt, RANKS, rankOf, SHOP, UPSTREAM_ACCEPTED_POINTS, type Equipped } from '../shared/rewards.ts';
-import { PROVISIONAL_GAMES } from '../shared/rating.ts';
 import { ApiError, json, newId, rateLimit, readBody, sha256, type Env } from './http.ts';
+import { poolsOf, ratingView } from './ratings.ts';
 
 type Row = Record<string, any>;
 const KEY = /^Bearer (ucrn_rk_[A-Za-z0-9_-]{43})$/;
@@ -85,10 +85,10 @@ export async function state(env: Env, id: string) {
       ${resultCount} results,
       (SELECT COALESCE(SUM(points),0) FROM reward_ledger WHERE account_id=?1 AND kind IN ('game_stake','game_payout','game_refund','fair_play_clawback','fair_play_refund') AND NOT ${PLAY_CLAWBACK}) games_net`).bind(id, Date.now() - (Date.now() % 86_400_000)),
     env.DB.prepare('SELECT item_id FROM reward_items WHERE account_id=?').bind(id),
-    env.DB.prepare('SELECT equipped, rating, rated_games, peak_rating, fair_play FROM reward_accounts WHERE id=?').bind(id),
+    env.DB.prepare('SELECT equipped, rated_games, peak_rating, fair_play FROM reward_accounts WHERE id=?').bind(id),
     env.DB.prepare('SELECT id, title, status, updated_at FROM proposals WHERE account_id=? ORDER BY created_at DESC LIMIT 50').bind(id),
   ]);
-  const p = pts!.results[0]!;
+  const p = pts!.results[0]!, pools = await poolsOf(env, id);
   const earned = (await badges(env, [id])).get(id)!.filter(b => b !== 'supporter' && b !== 'royal');
   // Every point ever earned; spending does not lower it. It sets the rank, the discount and the earned items.
   const lifetime = p.games + p.earned + p.activity, rank = rankOf(lifetime), next = nextRank(lifetime);
@@ -103,7 +103,7 @@ export async function state(env: Env, id: string) {
     earnedFromResults: p.games, earnedFromChanges: p.earned, earnedFromPlaying: p.activity, fromRatedGames: p.games_net,
     activity: { qualifyingGames: p.qualifying, today: p.today, perDay: ACTIVITY.perDay, results: p.results, milestones: JSON.parse(p.milestones) as string[] },
     owned, equipped: wornOnly(normalizeEquipped(JSON.parse(a.equipped)), owned),
-    rating: { value: Math.round(a.rating), games: a.rated_games, peak: Math.round(a.peak_rating), provisional: a.rated_games < PROVISIONAL_GAMES },
+    rating: ratingView(pools, a.rated_games, a.peak_rating),
     fairPlay: a.fair_play as 'ok' | 'closed',
     badges: [...(p.games > 0 ? ['contributor'] : []), ...earned, ...(owned.includes('badge-supporter') ? ['supporter'] : []), ...(owned.includes('badge-royal') ? ['royal'] : [])],
     proposals: props!.results.map(r => ({ id: r.id, title: r.title, status: r.status, updatedAt: r.updated_at })),

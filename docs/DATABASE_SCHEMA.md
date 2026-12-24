@@ -486,6 +486,10 @@ New table `fairplay_flags(game_id, seat CHECK IN ('white','black'), reporter_acc
 
 `payments` gains `url TEXT` (the Stripe Checkout address) and `expires_at INTEGER` (milliseconds; 30 minutes after the checkout was made). Checkout reuses an open, unexpired row with a url for the same account and item. Older rows have neither and are never reused. Schema version 16.
 
+## Migration 0017: Glicko-2 ratings (built; see `migrations/0017_glicko.sql`)
+
+New table `player_ratings(account_id, pool, rating, deviation, volatility, peak, games, last_at)`, primary key `(account_id, pool)`, index `(pool, rating)`: `pool` is `chess` or a variant, and `peak` is NULL until the rating has been established. It is filled from `rating_history`: an account's old rating becomes its rating in every pool it has played, with a deviation set by the number of games there. `play_games` gains `white_deviation`, `black_deviation` (at the start) and `settled_by` (the run that settled the game: every other write of a settlement checks it). `rating_history` gains `pool` and `deviation` (after the game). `reward_accounts.rating`, `peak_rating` and `rated_games` stay as the most-played pool's rating, the best established rating in any pool, and the games in all pools. Schema version 17.
+
 ## Retention (proposed)
 
 Expired or stopped workers with no results: delete after 7 days. Rejected raw output: 30 days. Accepted results, games and analyses: kept. Review when the database passes 300 MB of the 500 MB free limit.

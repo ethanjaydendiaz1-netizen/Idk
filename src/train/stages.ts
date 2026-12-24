@@ -7,6 +7,7 @@ import { materialModel, type EvalModel } from '../mini/model.ts';
 import { labelPositions, loadSplit, readJsonl, type LabelledSample, type PositionSample } from './data.ts';
 import { EngineFactory } from './engines.ts';
 import { dropTornLine, runMatch } from './match.ts';
+import { isPacked, loadPacked } from './packed.ts';
 import { ModelRegistry } from './registry.ts';
 import { deriveSeed, rng, shuffle } from './rng.ts';
 import { encode, evaluateLoss, train, type LossReport, type TrainConfig } from './trainer.ts';
@@ -57,9 +58,15 @@ export interface TrainOutcome { id: string; kind: string; val: LossReport; test:
 export async function trainModel(o: TrainOptions): Promise<TrainOutcome> {
   const { cfg } = o;
   const reg = new ModelRegistry(o.registry);
-  const tr = loadSplit(o.data, 'train'), va = loadSplit(o.data, 'val'), te = loadSplit(o.data, 'test');
-  const [dTrain, dVal, dTest] = [tr.samples, va.samples, te.samples].map(s => encode(s, cfg.lambda)) as [ReturnType<typeof encode>, ReturnType<typeof encode>, ReturnType<typeof encode>];
-  say(`dataset ${tr.manifest.version.slice(0, 12)}: train ${dTrain.n}, val ${dVal.n}, test ${dTest.n}`);
+  const packed = isPacked(o.data);
+  const load = (split: 'train' | 'val' | 'test') => {
+    if (packed) { const r = loadPacked(o.data, split); return { version: r.manifest.version, d: r.data }; }
+    const r = loadSplit(o.data, split);
+    return { version: r.manifest.version, d: encode(r.samples, cfg.lambda) };
+  };
+  const { version, d: dTrain } = load('train'), dVal = load('val').d, dTest = load('test').d;
+  if (packed && cfg.select === 'result') throw new Error('These positions have no game results, so --select result cannot be used.');
+  say(`dataset ${version.slice(0, 12)}: train ${dTrain.n}, val ${dVal.n}, test ${dTest.n}`);
   // Without held-out data there is no honest measure of fit; with very little, a "best epoch" is noise.
   if (dVal.n < 200 || dTest.n < 200) throw new Error(`Validation (${dVal.n}) and test (${dTest.n}) need at least 200 samples each; build the dataset from more games or more opening groups.`);
   const init = o.init ? JSON.parse(readFileSync(reg.pathOf(o.init), 'utf8')) as EvalModel : undefined;
@@ -72,7 +79,7 @@ export async function trainModel(o: TrainOptions): Promise<TrainOutcome> {
       constantHalfTest: { blended: mean(dTest.target, x => (0.5 - x) ** 2) } },
     epochs: result.epochs, bestEpoch: result.bestEpoch, stoppedEarly: result.stoppedEarly, seconds: (Date.now() - t0) / 1000,
   };
-  const entry = reg.add(result.model, { parent: o.init, dataset: { dir: resolve(o.data), version: tr.manifest.version }, train: cfg, metrics, note: o.note });
+  const entry = reg.add(result.model, { parent: o.init, dataset: { dir: resolve(o.data), version }, train: cfg, metrics, note: o.note });
   return { id: entry.id, kind: entry.kind, val: metrics.val, test: metrics.test, materialTest: metrics.reference.materialTest, parentTest: metrics.reference.parentTest, bestEpoch: result.bestEpoch, seconds: metrics.seconds };
 }
 

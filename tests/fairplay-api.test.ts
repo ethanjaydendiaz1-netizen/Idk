@@ -76,8 +76,8 @@ describe('fair play', () => {
     const white = (await call(`/admin/fairplay/accounts/${ada.acct}`, undefined, undefined, cookie)).body;
     expect(white.reports[0].flags).toMatchObject({ noClient: 15, automation: 0 });
 
-    // Before: Cat won Ada's 25 and 20 rating points.
-    expect((await me(ada.key))).toMatchObject({ balance: 75, rating: { value: 1480 } });
+    // Before: Cat won Ada's 25 points, and the rating of a new player fell by 162.
+    expect((await me(ada.key))).toMatchObject({ balance: 75, rating: { value: 1338 } });
     expect((await call(`/admin/fairplay/accounts/${cat.acct}/decision`, { decision: 'close' })).status).toBe(401); // the administrator only
     const closed = await call(`/admin/fairplay/accounts/${cat.acct}/decision`, { decision: 'close', note: 'automation on every move' }, undefined, cookie);
     expect(closed.body).toMatchObject({ status: 'closed', returned: { points: 25, ratings: 1 } });

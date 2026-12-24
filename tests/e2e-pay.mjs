@@ -24,26 +24,38 @@ try {
   page.on('console', m => m.type() === 'error' && !/status of (4\d\d|502)/.test(m.text()) && problems.push(m.text()));
 
   // Payments off (the default): the page explains how to earn and what is free, and offers no money.
+  const features = () => page.getByRole('group', { name: 'Kinds of item' }).getByRole('button', { name: /^Features/ }).click();
   await page.goto(`${off.url}/#/rewards`);
+  // Without a key the shop can still be looked at, but nothing can be bought.
+  await features();
+  await page.getByRole('article', { name: 'Deep review' }).getByRole('link', { name: '25,000 points' }).waitFor();
+  assert.equal(await page.getByRole('button', { name: /^Buy for/ }).count(), 0);
   await page.getByRole('button', { name: 'Create a reward key' }).click();
+  await page.getByRole('region', { name: 'Your points' }).waitFor();
+  await page.goto(`${off.url}/#/rewards/earn`);
   await page.getByRole('heading', { name: 'Ways to earn points' }).waitFor();
   await page.getByText(/20 points for each finished rated online game of at least 20 plies/).waitFor();
   await page.getByText(/One-off points for reaching first rated game \(100\)/).waitFor();
   await page.getByText('What is free, and what is a perk').click();
   await page.getByText(/Free for everyone, always/).waitFor();
-  await page.getByRole('article', { name: 'Deep review' }).waitFor();
-  assert.equal(await page.getByRole('button', { name: /^Pay / }).count(), 0, 'no money buttons when payments are off');
   await page.getByText(/Milestones \(0 of 7\)/).waitFor();
+  await page.goto(`${off.url}/#/rewards`);
+  await page.getByRole('article', { name: 'Deep review' }).getByRole('button', { name: /^Buy for 25000/ }).waitFor();
+  assert.equal(await page.getByRole('button', { name: /^Pay / }).count(), 0, 'no money buttons when payments are off');
   step('payments off: ways to earn, free vs perks, milestones; no money buttons');
 
   // Payments on.
   await page.goto(`${srv.url}/#/rewards`);
   await page.getByRole('button', { name: 'Create a reward key' }).click();
+  await features();
   const deep = page.getByRole('article', { name: 'Deep review' });
   await deep.getByRole('button', { name: 'Pay $4.99' }).waitFor();
   assert.equal(await page.getByRole('article', { name: 'Premoves' }).getByRole('button', { name: /^Pay / }).count(), 0, 'premoves are never sold for money');
+  await page.goto(`${srv.url}/#/rewards/earn`);
   await page.getByText('What is free, and what is a perk').click();
   await page.getByText(/premoves cannot/).waitFor();
+  await page.goto(`${srv.url}/#/rewards`);
+  await deep.waitFor();
   await page.screenshot({ path: 'tests/shots/rewards-pay.png', fullPage: false });
 
   let session;

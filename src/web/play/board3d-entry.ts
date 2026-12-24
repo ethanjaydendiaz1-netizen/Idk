@@ -6,21 +6,21 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
+import { BOARD_COLORS } from '../../shared/board-colors.ts';
 import type { ModelSet, PieceCode } from '../../shared/models3d.ts';
 
 export interface Board3DProps {
   fen: string; orientation: 'white' | 'black'; legal: string[]; lastMove?: string | null; visible?: string[] | null;
   selected?: string | null; onSquare?: (sq: string) => void;
   board: string; pieces: string; modelSet: ModelSet | null; texture: string | null;
+  /** Square colours chosen in the board designer; they replace the board's own. */
+  colors?: { light: string; dark: string } | null;
+  /** A character board: its materials, border and the figure drawn for each kind of square. */
+  character?: { light: string; dark: string; lightMaterial: string; darkMaterial: string; lightFigure: string; darkFigure: string; frame: string } | null;
 }
 export interface Board3D { update(p: Board3DProps): void; dispose(): void }
 
 const FILES = 'abcdefgh';
-const BOARDS: Record<string, [string, string]> = {
-  'board-classic': ['#b9c3d0', '#6b7a90'], 'board-tournament': ['#eeeed2', '#769656'], 'board-walnut': ['#e3c79f', '#7a4e2d'],
-  'board-marble': ['#e8e6e1', '#8d8b87'], 'board-ocean': ['#cfe8ef', '#2f6f8f'], 'board-midnight': ['#4a5260', '#232831'],
-  'board-ivory': ['#f7efe0', '#221d1a'], 'board-royal': ['#e8c870', '#4e2580'], 'board-throne': ['#e2bb5e', '#7a1222'], 'board-glass': ['#d6e6f7', '#6a8db5'],
-};
 const PIECE_LOOKS: Record<string, [THREE.MeshStandardMaterialParameters, THREE.MeshStandardMaterialParameters]> = {
   default: [{ color: '#efe4cc', roughness: 0.38, metalness: 0.02 }, { color: '#26201c', roughness: 0.32, metalness: 0.05 }],
   'pieces-royal': [{ color: '#e9c25a', roughness: 0.22, metalness: 0.9 }, { color: '#5b2a99', roughness: 0.3, metalness: 0.35 }],
@@ -193,8 +193,40 @@ export function mountBoard3D(container: HTMLElement, first: Board3DProps): Board
   }
   function rebuildPieces() { pieceGroup.clear(); shown = new Map(); placePieces(false); }
 
+  // A character board is painted once onto a canvas, materials and figure together, and laid over the tiles as one sheet.
+  const sheet = new THREE.Mesh(new THREE.PlaneGeometry(8, 8).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ roughness: 0.5, transparent: true }));
+  sheet.position.y = 0.002; sheet.receiveShadow = true; sheet.visible = false; scene.add(sheet);
+  let sheetKey = '';
+  function paintSheet() {
+    const c = props.colors || props.visible ? null : props.character;
+    (frame.material as THREE.MeshStandardMaterial).color.set(props.character?.frame ?? '#4a2c17');
+    sheet.visible = !!c && sheetKey === c.lightFigure;
+    sheet.rotation.y = props.orientation === 'white' ? 0 : Math.PI;
+    if (!c || sheetKey === c.lightFigure) return;
+    const key = sheetKey = c.lightFigure, S = 1024, sq = S / 8;
+    const image = (src: string) => new Promise<HTMLImageElement>((ok, no) => { const i = new Image(); i.onload = () => ok(i); i.onerror = () => no(new Error(src)); i.src = src; });
+    Promise.all([c.lightMaterial, c.darkMaterial, c.lightFigure, c.darkFigure].map(image)).then(([lm, dm, lf, df]) => {
+      if (sheetKey !== key) return;
+      const layer = (material: HTMLImageElement, figure: HTMLImageElement) => {
+        const cv = document.createElement('canvas'); cv.width = cv.height = S;
+        const g = cv.getContext('2d')!;
+        g.drawImage(material, 0, 0, S, S); g.drawImage(figure, 0, 0, S, S);
+        return cv;
+      };
+      const light = layer(lm!, lf!), dark = layer(dm!, df!), out = document.createElement('canvas');
+      out.width = out.height = S;
+      const g = out.getContext('2d')!;
+      for (let y = 0; y < 8; y++) for (let x = 0; x < 8; x++) g.drawImage((x + y) % 2 ? dark : light, x * sq, y * sq, sq, sq, x * sq, y * sq, sq, sq);
+      const tex = new THREE.CanvasTexture(out); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 4;
+      const mat = sheet.material as THREE.MeshStandardMaterial;
+      mat.map?.dispose(); mat.map = tex; mat.needsUpdate = true; sheet.visible = true;
+      render();
+    }).catch(() => { if (sheetKey === key) sheetKey = ''; }); // the plain square colours stay
+  }
+
   function paint() {
-    const [light, dark] = BOARDS[props.board] ?? BOARDS['board-classic']!;
+    paintSheet();
+    const [light, dark] = props.colors ? [props.colors.light, props.colors.dark] : props.character ? [props.character.light, props.character.dark] : BOARD_COLORS[props.board] ?? BOARD_COLORS['board-classic']!;
     const fog = props.visible ? new Set(props.visible) : null;
     let tex: THREE.Texture | null = null;
     if (props.texture) { tex = new THREE.TextureLoader().load(props.texture, () => render()); tex.colorSpace = THREE.SRGBColorSpace; }

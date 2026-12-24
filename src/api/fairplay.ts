@@ -5,9 +5,10 @@
 // put up for review. Only the administrator closes an account. Closing it ends its rated play, takes it off the rating list, and
 // returns what it won to the opponents who lost it: points and rating, once per opponent and game.
 import { assess, baseline, FAIRPLAY, resultsContext, type ReportRow } from '../shared/fairplay.ts';
-import { expected, START_RATING } from '../shared/rating.ts';
+import { expectedScore, START_RATING } from '../shared/rating.ts';
 import { fairplayDecisionInput, fairplayReportsInput } from '../shared/schemas.ts';
 import { ApiError, json, readBody, type Env } from './http.ts';
+import { mirrorSql } from './ratings.ts';
 import { authAccount, state } from './rewards.ts';
 
 type Row = Record<string, any>;
@@ -56,8 +57,8 @@ export async function submitReports(req: Request, env: Env) {
 /** Results and possible rating manipulation, for the reviewer: not part of the score. */
 async function context(env: Env, id: string) {
   const since = Date.now() - 30 * 86400_000;
-  const games = (await env.DB.prepare(`SELECT h.score, h.before, h.opponent FROM rating_history h WHERE h.account_id=? ORDER BY h.at DESC LIMIT 50`).bind(id).all<Row>()).results;
-  const results = resultsContext(games.map(g => ({ score: g.score, expected: expected(g.before, g.opponent) })));
+  const games = (await env.DB.prepare(`SELECT h.score, h.before, h.opponent, COALESCE(h.deviation, 80) deviation FROM rating_history h WHERE h.account_id=? ORDER BY h.at DESC LIMIT 50`).bind(id).all<Row>()).results;
+  const results = resultsContext(games.map(g => ({ score: g.score, expected: expectedScore({ rating: g.before, deviation: g.deviation }, { rating: g.opponent, deviation: g.deviation }) })));
   const pairs = (await env.DB.prepare(`SELECT CASE WHEN g.white_account=?1 THEN g.black_account ELSE g.white_account END opp, COUNT(*) n, SUM(h.score) won,
       SUM(CASE WHEN json_array_length(g.moves) < 20 THEN 1 ELSE 0 END) short
     FROM rating_history h JOIN play_games g ON g.id=h.game_id WHERE h.account_id=?1 AND h.at > ?2 GROUP BY opp ORDER BY n DESC LIMIT 5`).bind(id, since).all<Row>()).results;
@@ -146,7 +147,7 @@ export async function decide(req: Request, env: Env, id: string) {
   const games = (await env.DB.prepare(`SELECT g.id, CASE WHEN g.white_account=?1 THEN g.black_account ELSE g.white_account END opp,
       (SELECT COALESCE(SUM(points),0) FROM reward_ledger WHERE account_id=?1 AND ref=g.id AND kind IN ('game_stake','game_payout','game_refund')) net
     FROM play_games g WHERE g.rated=1 AND g.settled=1 AND g.status='finished' AND (g.white_account=?1 OR g.black_account=?1)`).bind(id).all<Row>()).results;
-  const lost = (await env.DB.prepare(`SELECT h.account_id opp, h.game_id, h.before - h.after d FROM rating_history h JOIN play_games g ON g.id=h.game_id
+  const lost = (await env.DB.prepare(`SELECT h.account_id opp, h.game_id, h.pool, h.before - h.after d FROM rating_history h JOIN play_games g ON g.id=h.game_id
     WHERE h.account_id<>?1 AND (g.white_account=?1 OR g.black_account=?1) AND h.after < h.before`).bind(id).all<Row>()).results;
   const stmts = [
     env.DB.prepare(`UPDATE reward_accounts SET fair_play='closed' WHERE id=?`).bind(id),
@@ -166,7 +167,8 @@ export async function decide(req: Request, env: Env, id: string) {
     stmts.push(env.DB.prepare(`INSERT OR IGNORE INTO reward_ledger(account_id,kind,points,ref,at) VALUES(?,'fair_play_refund',?,?,?)`).bind(g.opp, g.net, g.id, now));
   }
   for (const l of lost) {
-    stmts.push(env.DB.prepare(`UPDATE reward_accounts SET rating = rating + ?3 WHERE id=?1 AND NOT EXISTS (SELECT 1 FROM fairplay_adjustments WHERE account_id=?1 AND game_id=?2)`).bind(l.opp, l.game_id, l.d));
+    stmts.push(env.DB.prepare(`UPDATE player_ratings SET rating = rating + ?3 WHERE account_id=?1 AND pool=?4 AND NOT EXISTS (SELECT 1 FROM fairplay_adjustments WHERE account_id=?1 AND game_id=?2)`).bind(l.opp, l.game_id, l.d, l.pool ?? 'chess'));
+    stmts.push(env.DB.prepare(`UPDATE reward_accounts SET ${mirrorSql} WHERE id=?1`).bind(l.opp));
     stmts.push(env.DB.prepare(`INSERT OR IGNORE INTO fairplay_adjustments(account_id,game_id,rating,at) VALUES(?,?,?,?)`).bind(l.opp, l.game_id, l.d, now));
   }
   // Each batch is one transaction; every statement is idempotent, so a failure part-way can be repeated safely.

@@ -1,42 +1,26 @@
 import { useCallback, useEffect, useState } from 'react';
-import { DEFAULT_EQUIPPED, EARNED_BADGES, MILESTONES, priceAt, RANKS, SHOP, unlockText, type Equipped, type ShopItem } from '../shared/rewards.ts';
-import { pieceSetOf } from '../shared/piece-sets.ts';
+import { DEFAULT_EQUIPPED, EARNED_BADGES, MILESTONES, RANKS, SHOP, type Equipped } from '../shared/rewards.ts';
+import { ESTABLISHED, POOL_NAMES, type Pool, type PoolRating } from '../shared/rating.ts';
 import { MistakeTrainer } from './review.tsx';
-import { createKey, finishOf, forgetKey, rewardKey, setEquipped, useCosmetics, useKey } from './cosmetics.ts';
+import { createKey, forgetKey, rewardKey, setEquipped, useCosmetics, useKey } from './cosmetics.ts';
 import { api, Board, Field, when } from './lib.tsx';
+import { rewards, Shop, type PayConfig } from './shop.tsx';
 
-interface Me {
+export interface Me {
   balance: number; earnedFromResults: number; earnedFromChanges: number; fromRatedGames: number; owned: string[]; equipped: Equipped; badges: string[];
   lifetime: number; rank: { id: string; name: string; discount: number }; next: { id: string; name: string; at: number } | null;
   proposals: { id: string; title: string; status: string; updatedAt: number }[];
-  rating: { value: number; games: number; peak: number; provisional: boolean };
+  rating: { value: number; games: number; peak: number; provisional: boolean; deviation: number; pool: Pool; pools: (PoolRating & { provisional: boolean })[] };
   fairPlay?: 'ok' | 'closed';
   earnedFromPlaying: number;
   activity: { qualifyingGames: number; today: number; perDay: number; results: number; milestones: string[] };
 }
-/** Whether this site takes money for items (the owner turned Stripe on), and the prices in the smallest unit of the currency. */
-interface PayConfig { enabled: boolean; currency: string; prices: Record<string, number> }
-/** A price in the currency's smallest unit (cents; yen have none), as Stripe charges it. */
-const money = (units: number, currency: string) => {
-  const f = new Intl.NumberFormat('en', { style: 'currency', currency: currency.toUpperCase() });
-  return f.format(units / 10 ** (f.resolvedOptions().maximumFractionDigits ?? 2));
-};
-interface History { items: { gameId: string; variant: string; color: string; opponent: string | null; opponentRating: number; score: number; before: number; after: number; points: number; at: number }[] }
+interface History { items: { gameId: string; variant: string; pool: Pool | null; color: string; opponent: string | null; opponentRating: number; score: number; before: number; after: number; points: number; at: number }[] }
 interface Catalog { earning: { perResult: number; perDayCap: number; patchPassed: number; upstreamAccepted: number; perRatedGame: number; ratedGamesPerDay: number; minPlies: number; minSecondsEach: number } }
 
-/** A position that shows every kind of piece, for previews. */
+/** A position that shows every kind of piece, for the board designer. */
 const PREVIEW = 'r1bqkb1r/pppp1ppp/2n2n2/4p3/2B1P3/5N2/PPPP1PPP/RNBQK2R w KQkq - 4 4';
-const KIND_TITLE: Record<ShopItem['kind'], string> = { feature: 'Features', title: 'Titles', board: 'Boards', pieces: 'Piece sets', finish: 'Piece finishes', mod: 'Board mods', badge: 'Badges' };
-const KIND_NOTE: Partial<Record<ShopItem['kind'], string>> = {
-  feature: 'Things the site does for you once you own them.',
-  title: 'Worn next to your name in online games and on the rating list. One at a time. Some are earned by your rating or your contributions, never sold.',
-  finish: 'A finish recolours whichever piece set you use, strongest on drawn sets. Wear one on both sides, or a different one for White and for Black: in online games your opponent sees the style of the side you play. Cheaper finishes change the colour; dearer ones add a material: mirror polish, cut-gem facets, pearl, glass, glaze, or carved wood, veined marble and cast metal.',
-};
 export const BADGE_NAMES: Record<string, string> = { contributor: 'Contributor', 'patch-author': 'Patch author', upstream: 'Upstream contributor', supporter: 'Supporter', royal: '♛ Royal patron' };
-
-/** Calls a rewards endpoint with this browser's key. */
-const rewards = <T,>(path: string, body: object = {}) =>
-  api<T>(`/rewards/${path}`, { method: 'POST', body: JSON.stringify(body), headers: { authorization: `Bearer ${rewardKey()}` } });
 
 function KeyCard({ onChange }: { onChange: () => void }) {
   const { key } = useCosmetics();
@@ -70,71 +54,6 @@ function KeyCard({ onChange }: { onChange: () => void }) {
     </section>
   );
 }
-
-type Side = 'both' | 'white' | 'black';
-const SIDE_NAME: Record<Side, string> = { both: 'both sides', white: 'White', black: 'Black' };
-/** The looks with `id` worn on one side (or both), the other side kept; stored as one finish when both sides match. */
-function wearFinish(e: Equipped, side: Side, id: string | null): Equipped {
-  const w = side === 'black' ? finishOf(e, 'white') : id, b = side === 'white' ? finishOf(e, 'black') : id;
-  return w === b ? { ...e, finish: w, finishWhite: null, finishBlack: null } : { ...e, finish: null, finishWhite: w, finishBlack: b };
-}
-
-function Item({ item, me, onDone, side = 'both', pay }: { item: ShopItem; me: Me; onDone: (m: Me) => void; side?: Side; pay?: PayConfig | null }) {
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState('');
-  const owned = me.owned.includes(item.id), price = priceAt(item, me.lifetime);
-  const e = me.equipped;
-  const onWhite = finishOf(e, 'white') === item.id, onBlack = finishOf(e, 'black') === item.id;
-  const on = e.board === item.id || e.pieces === item.id || onWhite || onBlack || e.title === item.id || e.mods.includes(item.id);
-  const wornOn = onWhite && onBlack ? 'both sides' : onWhite ? 'White' : onBlack ? 'Black' : '';
-  // A finish is shown on a drawn set, where it shows best, unless a drawn set is already worn.
-  const preview: Equipped = item.kind === 'board' ? { ...e, board: item.id } : item.kind === 'pieces' ? { ...e, pieces: item.id }
-    : item.kind === 'finish' ? { ...wearFinish(e, side, item.id), pieces: pieceSetOf(e.pieces) ? e.pieces : 'pieces-set-cburnett' }
-    : item.kind === 'mod' ? { ...e, mods: [...new Set([...e.mods, item.id])] } : e;
-  async function act(fn: () => Promise<Me>) { setBusy(true); setError(''); try { onDone(await fn()); } catch (e) { setError((e as Error).message); } finally { setBusy(false); } }
-  /** Money: the server starts a Stripe Checkout and the browser goes there; the item arrives only once Stripe confirms payment. */
-  async function checkout(itemId: string) {
-    setBusy(true); setError('');
-    try { location.assign((await api<{ url: string }>('/pay/checkout', { method: 'POST', body: JSON.stringify({ itemId }), headers: { authorization: `Bearer ${rewardKey()}` } })).url); }
-    catch (e) { setError((e as Error).message); setBusy(false); }
-  }
-  const toggle = () => {
-    const next: Equipped = item.kind === 'board' ? { ...e, board: item.id } : item.kind === 'pieces' ? { ...e, pieces: item.id }
-      : item.kind === 'finish' ? wearFinish(e, side, (side === 'white' ? onWhite : side === 'black' ? onBlack : onWhite && onBlack) ? null : item.id)
-      : item.kind === 'title' ? { ...e, title: on ? null : item.id }
-      : { ...e, mods: on ? e.mods.filter(m => m !== item.id) : [...e.mods, item.id] };
-    return rewards<Me>('equip', next);
-  };
-  return (
-    <article aria-label={item.name + (item.kind === 'board' || item.kind === 'pieces' ? ` ${item.kind}` : item.kind === 'finish' && !/finish$/i.test(item.name) ? ' finish' : '')} className={item.unlock ? `earned${owned ? '' : ' lock'}` : undefined}>
-      {item.kind === 'title' ? <p className="title-preview"><span className="player-title">{item.name}</span> Your name</p>
-        : item.kind === 'feature' ? <p className="feature-icon" aria-hidden="true">{item.id === 'feature-coach' ? <span className="coach-mark big">?</span> : FEATURE_ICON[item.id] ?? '★'}</p>
-        : item.kind !== 'badge' ? <Board fen={PREVIEW} looks={preview} /> : <p><span className="badge">{item.name}</span></p>}
-      <h4>{item.name} {owned && <small className="muted">· {on ? (item.kind === 'finish' ? `on ${wornOn}` : 'in use') : 'owned'}</small>}</h4>
-      <p className="muted">{item.description}</p>
-      <div className="actions">
-        {!owned && item.unlock ? <p className="locked">🔒 {unlockText(item.unlock)}</p>
-          : !owned ? <><button className="primary" disabled={busy || me.balance < price} onClick={() => act(() => rewards<Me>('buy', { itemId: item.id }))}>
-            Buy for {price}{price < item.price && <> <s className="muted">{item.price}</s></>}</button>
-            {pay?.enabled && pay.prices[item.id] !== undefined && <button disabled={busy} onClick={() => checkout(item.id)}>Pay {money(pay.prices[item.id]!, pay.currency)}</button>}</>
-          : item.kind === 'badge' ? null
-          : item.kind === 'feature' ? <p className="muted">{FEATURE_WHERE[item.id] ?? 'Yours.'}</p>
-          : item.kind === 'title' ? <button disabled={busy} onClick={() => act(toggle)}>{on ? 'Take off' : 'Wear'}</button>
-          : item.kind === 'finish' ? <button disabled={busy} onClick={() => act(toggle)}>{(side === 'white' ? onWhite : side === 'black' ? onBlack : onWhite && onBlack) ? `Take off ${SIDE_NAME[side]}` : `Wear on ${SIDE_NAME[side]}`}</button>
-          : item.kind === 'mod' ? <button disabled={busy} onClick={() => act(toggle)}>{on ? 'Turn off' : 'Turn on'}</button>
-          : <button disabled={busy || on} onClick={() => act(toggle)}>{on ? 'In use' : 'Use'}</button>}
-      </div>
-      {error && <p className="notice bad" role="alert">{error}</p>}
-    </article>
-  );
-}
-
-const FEATURE_ICON: Record<string, string> = { 'feature-designer': '🎨', 'feature-history': '📈', 'feature-gm-bot': '♚', 'feature-premove': '⏩', 'feature-openings': '📖', 'feature-accuracy': '🎯', 'feature-deep-review': '🔬', 'feature-mistake-trainer': '🧩' };
-const FEATURE_WHERE: Record<string, string> = { 'feature-designer': 'Yours: pick colours under “Your rating and perks”.', 'feature-history': 'Yours: see it under “Your rating and perks”.',
-  'feature-gm-bot': 'Yours: choose “Grandmaster” as the computer’s level on the Play page.', 'feature-premove': 'Yours: in an online game, move while your opponent thinks.',
-  'feature-openings': 'Yours: see it under “Your rating and perks”.', 'feature-accuracy': 'Yours: see it under “Your rating and perks”.',
-  'feature-deep-review': 'Yours: tick “Deep review” when you review a game.', 'feature-mistake-trainer': 'Yours: see it under “Your rating and perks”.',
-  'feature-coach': 'Yours: it appears in games against the computer on the Play page.' };
 
 const keyed = <T,>(path: string) => api<T>(path, { method: 'POST', body: '{}', headers: { authorization: `Bearer ${rewardKey()}` } });
 
@@ -201,22 +120,25 @@ function Designer({ me, onDone }: { me: Me; onDone: (m: Me) => void }) {
 /** Rating history: a line of the rating after each rated game, and the games. */
 function RatingHistory() {
   const [h, setH] = useState<History | null>(null);
+  const [pool, setPool] = useState<Pool | null>(null);
   const [error, setError] = useState('');
   useEffect(() => { api<History>('/play/history', { method: 'POST', body: '{}', headers: { authorization: `Bearer ${rewardKey()}` } }).then(setH, x => setError((x as Error).message)); }, []);
   if (error) return <p className="notice bad" role="alert">{error}</p>;
   if (!h) return <p className="muted">Loading your rating history…</p>;
   if (!h.items.length) return <p className="muted">No rated games yet.</p>;
-  const pts = [...h.items].reverse(), all = [pts[0]!.before, ...pts.map(p => p.after)];
+  const pools = [...new Set(h.items.map(i => i.pool ?? 'chess'))], shown = pool && pools.includes(pool) ? pool : pools[0]!, items = h.items.filter(i => (i.pool ?? 'chess') === shown);
+  const pts = [...items].reverse(), all = [pts[0]!.before, ...pts.map(p => p.after)];
   const lo = Math.min(...all) - 20, hi = Math.max(...all) + 20, W = 600, H = 160;
   const x = (i: number) => (i / Math.max(1, all.length - 1)) * W, y = (v: number) => H - ((v - lo) / (hi - lo)) * H;
   return (
     <div className="rating-history">
+      {pools.length > 1 && <div className="chips" role="group" aria-label="Rating pool">{pools.map(p => <button key={p} type="button" aria-pressed={p === shown} onClick={() => setPool(p)}>{POOL_NAMES[p]}</button>)}</div>}
       <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label={`Rating from ${all[0]} to ${all[all.length - 1]} over ${pts.length} rated games`}>
         <polyline fill="none" stroke="currentColor" strokeWidth="2" points={all.map((v, i) => `${x(i)},${y(v)}`).join(' ')} />
         {all.map((v, i) => <circle key={i} cx={x(i)} cy={y(v)} r="3" />)}
       </svg>
       <table><thead><tr><th>When</th><th>Opponent</th><th>Result</th><th>Rating</th><th>Points</th></tr></thead><tbody>
-        {h.items.map(g => <tr key={g.gameId}><td>{when(g.at)}</td><td>{g.opponent ?? 'Anonymous'} ({g.opponentRating})</td>
+        {items.map(g => <tr key={g.gameId}><td>{when(g.at)}</td><td>{g.opponent ?? 'Anonymous'} ({g.opponentRating})</td>
           <td>{g.score === 1 ? 'Won' : g.score === 0 ? 'Lost' : 'Drew'} with {g.color}</td>
           <td>{g.before} → {g.after} ({g.after >= g.before ? '+' : ''}{g.after - g.before})</td><td>{g.points ? (g.points > 0 ? '+' : '') + g.points : '—'}</td></tr>)}
       </tbody></table>
@@ -224,14 +146,29 @@ function RatingHistory() {
   );
 }
 
-/** Your rating in online games, and the perks you own. */
+/** Where a rating probably lies: the 95% interval on a fixed scale. */
+function PoolRange({ rating, deviation }: { rating: number; deviation: number }) {
+  const at = (v: number) => Math.max(0, Math.min(100, ((v - 400) / 2400) * 100)), lo = rating - 2 * deviation, hi = rating + 2 * deviation;
+  return <span className="pool-range" role="img" aria-label={`Probably between ${Math.round(lo)} and ${Math.round(hi)}`} title={`Probably between ${Math.round(lo)} and ${Math.round(hi)}`}>
+    <i style={{ left: `${at(lo)}%`, right: `${100 - at(hi)}%` }} /><b style={{ left: `${at(rating)}%` }} /></span>;
+}
+
+/** Your ratings in online games, and the perks you own. */
 function RatingCard({ me, onDone }: { me: Me; onDone: (m: Me) => void }) {
   const r = me.rating;
   return (
     <section aria-label="Your rating and perks" className="panel">
-      <h2>Rating {r.value}{r.provisional && <small className="muted"> (provisional)</small>}</h2>
-      <p className="muted">{r.games} rated online game{r.games === 1 ? '' : 's'}, best {r.peak}. Everyone starts at 1500. The rating moves by the Elo rule: more for beating a stronger player, less for beating a weaker one;
-        it settles after {20} games. <a href="#/play">Play rated games</a> and see the rating list on the Play page.</p>
+      <h2>Your ratings</h2>
+      {r.pools.length === 0 ? <p className="empty">You have not finished a rated game yet. Everyone starts at 1500. <a href="#/play">Find a rated game</a></p> :
+        <ul className="pools">{r.pools.map(p => <li key={p.pool}>
+          <span className="pool-name">{POOL_NAMES[p.pool]}</span>
+          <b className="pool-value">{Math.round(p.rating)}{p.provisional && <abbr className="provisional" title="Provisional">?</abbr>}</b>
+          <PoolRange rating={p.rating} deviation={p.deviation} />
+          <small className="muted">{p.games} game{p.games === 1 ? '' : 's'} · {p.peak ? `best ${Math.round(p.peak)}` : 'no best yet'}</small></li>)}</ul>}
+      <details className="how"><summary>How ratings work</summary>
+        <p>Each rating comes with a measure of how sure it is, shown as the bar: your true level is very probably inside it. While the rating is unsure, each result moves it a lot; as you play, the bar narrows and the rating settles. If you stop playing, the bar slowly widens again.</p>
+        <p>Beating a stronger player gains more than beating a weaker one, and a result against a new player, whose rating is unsure, counts for less. A rating is provisional, marked ?, until it is sure to within about {2 * ESTABLISHED} points, which takes around a dozen games. Your best counts only once it is not provisional.</p>
+        <p>Ordinary chess has one rating at every speed. Each variant has its own, and starts from the rating you play most. The method is Glicko-2.</p></details>
       {me.equipped.title && <p>Wearing the title <span className="player-title">{SHOP.find(i => i.id === me.equipped.title)?.name}</span></p>}
       {me.owned.includes('feature-designer') && <Designer me={me} onDone={onDone} />}
       {me.owned.includes('feature-history') && <><h3>Rating history</h3><RatingHistory /></>}
@@ -243,56 +180,72 @@ function RatingCard({ me, onDone }: { me: Me; onDone: (m: Me) => void }) {
   );
 }
 
-/** One kind of item, with a row of category buttons to narrow it down. */
-function ShopSection({ kind, me, onDone, pay }: { kind: ShopItem['kind']; me: Me; onDone: (m: Me) => void; pay: PayConfig | null }) {
-  const items = SHOP.filter(i => i.kind === kind);
-  const cats = [...new Set(items.map(i => i.category ?? ''))].filter(Boolean);
-  const [cat, setCat] = useState(() => sessionStorage.getItem(`ucrn-shop-cat:${kind}`) ?? '');
-  const pick = (c: string) => { sessionStorage.setItem(`ucrn-shop-cat:${kind}`, c); setCat(c); };
-  const shown = items.filter(i => !cat || i.category === cat);
-  const [side, setSide] = useState<Side>('both');
-  const e = me.equipped, nameOf = (id: string | null) => (id ? SHOP.find(i => i.id === id)?.name ?? id : 'none');
+/** What a visitor without a key sees: the free items owned, nothing earned yet. */
+const GUEST: Me = { balance: 0, earnedFromResults: 0, earnedFromChanges: 0, fromRatedGames: 0, earnedFromPlaying: 0, owned: SHOP.filter(i => i.price === 0 && !i.unlock).map(i => i.id), equipped: DEFAULT_EQUIPPED, badges: [],
+  lifetime: 0, rank: RANKS[0], next: RANKS[1], proposals: [], rating: { value: 1500, games: 0, peak: 1500, provisional: true, deviation: 350, pool: 'chess', pools: [] }, activity: { qualifyingGames: 0, today: 0, perDay: 0, results: 0, milestones: [] } };
+
+const TABS = [['', 'Shop'], ['items', 'My items'], ['earn', 'Earn points'], ['perks', 'Rating and perks'], ['key', 'Reward key']] as const;
+
+/** The balance and rank, on every tab. */
+function Wallet({ me }: { me: Me }) {
+  const from = RANKS.find(r => r.id === me.rank.id)!.at;
   return (
-    <div className="shop-section">
-      <h3>{KIND_TITLE[kind]} <small className="muted">{items.length}</small></h3>
-      {KIND_NOTE[kind] && <p className="muted">{KIND_NOTE[kind]}</p>}
-      {cats.length > 1 && <div className="chips" role="group" aria-label={`${KIND_TITLE[kind]} categories`}>
-        <button aria-pressed={!cat} onClick={() => pick('')}>All</button>
-        {cats.map(c => <button key={c} aria-pressed={cat === c} onClick={() => pick(c)}>{c} <small>{items.filter(i => i.category === c).length}</small></button>)}
-      </div>}
-      {kind === 'finish' && <>
-        <p>Your White pieces: <b>{nameOf(finishOf(e, 'white'))}</b> · your Black pieces: <b>{nameOf(finishOf(e, 'black'))}</b></p>
-        <div className="chips" role="group" aria-label="Which pieces">
-          {(['both', 'white', 'black'] as const).map(s => <button key={s} aria-pressed={side === s} onClick={() => setSide(s)}>{s === 'both' ? 'Both sides' : s === 'white' ? 'White pieces' : 'Black pieces'}</button>)}
-        </div></>}
-      <div className="shop">{shown.map(i => <Item key={i.id} item={i} me={me} onDone={onDone} side={kind === 'finish' ? side : 'both'} pay={pay} />)}</div>
-    </div>
+    <section aria-label="Your points" className={`wallet rank-${me.rank.id}`}>
+      <div><h2>{me.balance} points</h2><p className="muted">to spend</p></div>
+      <div className="wallet-rank"><p><span className="rank-name">{me.rank.name}</span> rank{me.rank.discount > 0 && <> · {me.rank.discount}% off everything</>}</p>
+        {me.next ? <><progress max={me.next.at - from} value={me.lifetime - from} aria-label={`Progress to ${me.next.name}`} /><small>{(me.next.at - me.lifetime).toLocaleString('en')} more points to {me.next.name}</small></> : <small>The highest rank</small>}</div>
+      <a className="wallet-rating" href="#/rewards/perks"><b>{me.rating.value}{me.rating.provisional && '?'}</b><small>{me.rating.games ? `${POOL_NAMES[me.rating.pool]} rating` : 'rating'}</small></a>
+    </section>
   );
 }
 
-/** The rank from every point ever earned, the next one, and what each rank gives. */
-function RankCard({ me }: { me: Me }) {
-  const from = RANKS.find(r => r.id === me.rank.id)!.at, to = me.next?.at ?? me.lifetime;
+/** Where points come from, how far each milestone is, and what the ranks give. */
+function Earn({ me, guest, earning: earn, paid }: { me: Me; guest: boolean; earning: Catalog['earning'] | undefined; paid: boolean }) {
   return (
-    <div className={`rank rank-${me.rank.id}`}>
-      <p><span className="rank-name">{me.rank.name}</span> rank · {me.lifetime.toLocaleString('en')} points earned in all
-        {me.rank.discount > 0 && <> · {me.rank.discount}% off in the shop</>}</p>
-      {me.next ? <>
-        <progress max={to - from} value={me.lifetime - from} aria-label={`Progress to ${me.next.name}`} />
-        <p className="muted">{(me.next.at - me.lifetime).toLocaleString('en')} more points to {me.next.name}. Spending points never lowers your rank.</p>
-      </> : <p className="muted">The highest rank. Spending points never lowers it.</p>}
-      <details><summary>What each rank gives</summary>
-        <table><thead><tr><th>Rank</th><th>Points earned</th><th>Discount</th><th>Unlocks</th></tr></thead><tbody>
-          {RANKS.map(r => <tr key={r.id} className={r.id === me.rank.id ? 'chosen' : undefined}><td>{r.name}</td><td>{r.at.toLocaleString('en')}</td><td>{r.discount}%</td>
-            <td>{SHOP.filter(i => i.unlock?.rank === r.id).map(i => i.name).join(', ') || '—'}</td></tr>)}
-        </tbody></table>
-        <p className="muted">Also earned: {SHOP.filter(i => i.unlock?.badge && !i.unlock.rank).map(i => `${i.name} (${i.unlock!.badge === 'patch-author' ? 'Patch author' : 'Upstream contributor'} badge)`).join(', ')}; and Grandmaster’s hall comes with the Upstream contributor badge too.</p>
+    <>
+      <h2>Ways to earn points</h2>
+      {earn && <ul className="ways">
+        <li><b>Play rated games</b><span className="ways-points">{earn.perRatedGame} points a game</span>
+          <p>{earn.perRatedGame} points for each finished rated online game of at least {earn.minPlies} plies in which each player thought for at least {earn.minSecondsEach} seconds, win or lose. Up to {earn.ratedGamesPerDay} games a day, once a day per opponent, against someone on another network.</p><a href="#/play">Find a game</a></li>
+        <li><b>Lend your computer</b><span className="ways-points">{earn.perResult} point a result</span>
+          <p>Leave the Contribute page open, or run the desktop worker: no chess or coding needed. Up to {earn.perDayCap} points a day.</p><a href="#/contribute">Contribute</a></li>
+        <li><b>Improve an engine</b><span className="ways-points">{earn.patchPassed.toLocaleString('en')} to {earn.upstreamAccepted.toLocaleString('en')} points</span>
+          <p>{earn.patchPassed.toLocaleString('en')} points when a change you proposed passes both stages of the site’s test, and {earn.upstreamAccepted.toLocaleString('en')} with the Upstream contributor badge when the engine’s own project merges it.</p><a href="#/contribute">Propose a change</a></li>
+        <li><b>Win a stake</b><span className="ways-points">set by you</span>
+          <p>A rated game can carry a stake. Each player puts in their expected share by rating, so the favourite risks more and wins less. The winner takes the pot; a draw splits it. Staked points move between players and do not count toward your rank.</p><a href="#/play">Play for a stake</a></li>
+      </ul>}
+      <h2>Milestones</h2>
+      <p>One-off points for reaching {MILESTONES.map(m => `${m.name.toLowerCase()} (${m.points.toLocaleString('en')})`).join(', ')}.</p>
+      {!guest && <>
+        <p className="muted">Milestones ({me.activity.milestones.length} of {MILESTONES.length}). Rated games that paid today: {me.activity.today} of {me.activity.perDay}. Qualifying games in all: {me.activity.qualifyingGames}. Accepted results: {me.activity.results}.</p>
+        <ul className="milestones">{MILESTONES.map(m => {
+          const got = me.activity.milestones.includes(m.id), have = m.games ? me.activity.qualifyingGames : me.activity.results, need = m.games ?? m.results ?? 0;
+          return <li key={m.id} className={got ? 'done' : undefined}><b>{got ? '✓ ' : ''}{m.name}</b><span>{m.points.toLocaleString('en')} points</span><small>{m.description}</small>{!got && <><progress max={need} value={Math.min(have, need)} aria-label={`${m.name} progress`} /><small>{Math.min(have, need)} of {need.toLocaleString('en')}</small></>}</li>;
+        })}</ul>
+        <h2>Your points so far</h2>
+        <p>{me.earnedFromResults} from results, {me.earnedFromChanges} from changes, {me.earnedFromPlaying} from playing and milestones{me.fromRatedGames ? `, ${me.fromRatedGames > 0 ? '+' : ''}${me.fromRatedGames} from rated games (held stakes included)` : ''}, {me.earnedFromResults + me.earnedFromChanges + me.earnedFromPlaying + me.fromRatedGames - me.balance} spent.</p>
+        {me.badges.length > 0 && <p>Badges: {me.badges.map(b => <span key={b} className="badge" title={(EARNED_BADGES as Record<string, string>)[b] ?? ''}>{BADGE_NAMES[b] ?? b}</span>)}</p>}
+        {me.proposals.length > 0 && <><h3>Your proposals</h3><ul className="log">{me.proposals.map(p => <li key={p.id}><a href="#/contribute">{p.title}</a> <span className={`status s-${p.status}`}>{p.status}</span> <small className="muted">{when(p.updatedAt)}</small></li>)}</ul></>}
+      </>}
+      <h2>Ranks</h2>
+      <p className="muted">Every point you earn counts toward your rank, and spending never lowers it. You have earned {me.lifetime.toLocaleString('en')} in all.</p>
+      <div className="scroll"><table className="ranks"><thead><tr><th>Rank</th><th>Points earned</th><th>Discount</th><th>Unlocks</th></tr></thead><tbody>
+        {RANKS.map(r => <tr key={r.id} className={r.id === me.rank.id ? 'chosen' : undefined}><td><span className={`rank-${r.id}`}><span className="rank-name">{r.name}</span></span></td><td>{r.at.toLocaleString('en')}</td><td>{r.discount}%</td>
+          <td>{SHOP.filter(i => i.unlock?.rank === r.id).map(i => i.name).join(', ') || '—'}</td></tr>)}
+      </tbody></table></div>
+      <p className="muted">Also earned: {SHOP.filter(i => i.unlock?.badge && !i.unlock.rank).map(i => `${i.name} (${i.unlock!.badge === 'patch-author' ? 'Patch author' : 'Upstream contributor'} badge)`).join(', ')}; and Grandmaster’s hall comes with the Upstream contributor badge too.</p>
+      <details className="free-vs-perks"><summary>What is free, and what is a perk</summary>
+        <p>Free for everyone, always: playing (computer, engines, online, rated games and stakes), the standard game review with its move classes and graph
+          (up to 2 engine threads and 64 MB hash), the evaluation bar where it is allowed, analysis, the engine pages and contributing.</p>
+        <p>Perks: Deep review (up to 8 threads, 512 MB, deeper limits and 5 lines), the mistake trainer, the coach, the accuracy report, the opening explorer,
+          rating history, the board designer, the Grandmaster bot and premoves, plus looks and badges. Every perk can be had with points.
+          {paid ? ' Most can also be bought with money; premoves cannot, as they change how a rated game is played, and titles and looks earned by rank or rating are never sold. Money buys the item, never points.' : ''} Points have no money value and buy nothing outside this site.</p>
       </details>
-    </div>
+    </>
   );
 }
 
-export function Rewards() {
+export function Rewards({ tab = '' }: { tab?: string }) {
   const { key } = useCosmetics();
   const [me, setMe] = useState<Me | null>(null);
   const [error, setError] = useState('');
@@ -316,59 +269,25 @@ export function Rewards() {
     return () => t.forEach(clearTimeout);
   }, [paid, load]);
   const got = (m: Me) => { setMe(m); setEquipped(m.equipped); };
-  const earn = catalog?.earning;
+  const guest = !key, who = guest ? GUEST : me;
   return (
     <>
-      <header className="page"><h1>Rewards</h1></header>
-      <p className="lede">Points for playing real games, for lending your computer, and for changes to engines that pass the site’s test or get merged by the engine’s own project.
-        Spend them on boards, pieces, mods and features for this site. Points have no money value and buy nothing else.</p>
+      <header className="page"><h1>{TABS.find(t => t[0] === tab)?.[1] ?? 'Shop'}</h1></header>
       {paid === '1' && <p className="notice" role="status">Thank you. Your item appears here as soon as the payment provider confirms the payment, usually within a minute; this page checks again by itself.</p>}
       {paid === '0' && <p className="notice" role="status">Payment cancelled. Nothing was charged.</p>}
-      <details className="panel free-vs-perks"><summary>What is free, and what is a perk</summary>
-        <p>Free for everyone, always: playing (computer, engines, online, rated games and stakes), the standard game review with its move classes and graph
-          (up to 2 engine threads and 64 MB hash), the evaluation bar where it is allowed, analysis, the engine pages and contributing.</p>
-        <p>Perks: Deep review (up to 8 threads, 512 MB, deeper limits and 5 lines), the mistake trainer, the coach, the accuracy report, the opening explorer,
-          rating history, the board designer, the Grandmaster bot and premoves, plus looks and badges. Every perk can be had with points.
-          {pay?.enabled ? ' Most can also be bought with money; premoves cannot, as they change how a rated game is played, and titles and looks earned by rank or rating are never sold. Money buys the item, never points.' : ''}</p>
-      </details>
-      {earn && <h2>Ways to earn points</h2>}
-      {earn && <ul className="terms">
-        <li><b>Play.</b> {earn.perRatedGame} points for each finished rated online game of at least {earn.minPlies} plies in which each player thought for at least {earn.minSecondsEach} seconds, for both players, win or lose: up to {earn.ratedGamesPerDay} games a day, once a day per opponent, against someone on another network. They count toward your rank.</li>
-        <li><b>Milestones.</b> One-off points for reaching {MILESTONES.map(m => `${m.name.toLowerCase()} (${m.points.toLocaleString('en')})`).join(', ')}.</li>
-        <li><b>Lend your computer.</b> Leave the Contribute page open, or run the desktop worker: no chess or coding needed. {earn.perResult} point for each accepted result using your key, up to {earn.perDayCap} a day.</li>
-        <li><b>Improve an engine</b> (the hard way, and the biggest rewards):
-          <ul>
-            <li>{earn.patchPassed.toLocaleString('en')} points when a change you proposed passes both stages of the site’s test.</li>
-            <li>{earn.upstreamAccepted.toLocaleString('en')} points when the engine’s own project merges it, and the Upstream contributor badge.</li>
-          </ul>
-        </li>
-        <li><b>Stakes.</b> Rated online games (Play, Online) change your Elo rating. They can also carry a stake: the pot is twice the stake, and each player puts in their expected share by rating, so the favourite risks more and wins less, the underdog the reverse. The winner takes the pot; a draw splits it. Staked points move between players, so they do not count toward your rank (the points for playing above do).</li>
-        <li>Every point you earn counts toward your rank, and spending never lowers it. Higher ranks get up to 25% off in the shop and looks that are never sold.</li>
-      </ul>}
-      <KeyCard onChange={load} />
       {error && <p className="notice bad" role="alert">{error}</p>}
-      {key && me && <>
-        <section aria-label="Your points" className="panel">
-          <h2>{me.balance} points</h2>
-          <p className="muted">{me.earnedFromResults} from results, {me.earnedFromChanges} from changes, {me.earnedFromPlaying} from playing and milestones{me.fromRatedGames ? `, ${me.fromRatedGames > 0 ? '+' : ''}${me.fromRatedGames} from rated games (held stakes included)` : ''}, {me.earnedFromResults + me.earnedFromChanges + me.earnedFromPlaying + me.fromRatedGames - me.balance} spent.</p>
-          <p>Rated games that paid today: {me.activity.today} of {me.activity.perDay} · qualifying games in all: {me.activity.qualifyingGames} · accepted results: {me.activity.results}</p>
-          <details><summary>Milestones ({me.activity.milestones.length} of {MILESTONES.length})</summary>
-            <ul className="log">{MILESTONES.map(m => {
-              const got = me.activity.milestones.includes(m.id), have = m.games ? me.activity.qualifyingGames : me.activity.results, need = m.games ?? m.results ?? 0;
-              return <li key={m.id}>{got ? '✓' : '○'} <b>{m.name}</b> · {m.points.toLocaleString('en')} points · {m.description}{!got && <> <progress max={need} value={Math.min(have, need)} aria-label={`${m.name} progress`} /> {have}/{need}</>}</li>;
-            })}</ul>
-          </details>
-          <RankCard me={me} />
-          {me.badges.length > 0 && <p>Badges: {me.badges.map(b => <span key={b} className="badge" title={(EARNED_BADGES as Record<string, string>)[b] ?? ''}>{BADGE_NAMES[b] ?? b}</span>)}</p>}
-          {me.proposals.length > 0 && <><h3>Your proposals</h3><ul className="log">{me.proposals.map(p => <li key={p.id}><a href="#/contribute">{p.title}</a> <span className={`status s-${p.status}`}>{p.status}</span> <small className="muted">{when(p.updatedAt)}</small></li>)}</ul></>}
-        </section>
-        <RatingCard me={me} onDone={got} />
-        <section aria-label="Shop" className="panel">
-          <h2>Shop</h2>
-          {(['feature', 'title', 'board', 'pieces', 'finish', 'mod', 'badge'] as const).map(kind => <ShopSection key={kind} kind={kind} me={me} onDone={got} pay={pay} />)}
-          <button onClick={() => rewards<Me>('equip', { ...DEFAULT_EQUIPPED, title: undefined, colors: null }).then(got, e => setError((e as Error).message))}>Back to the classic look</button>
-        </section>
-      </>}
+      {guest ? tab !== 'key' && <div className="notice guest"><p><b>Look around and try anything on.</b> To earn points and keep items, make a reward key: a random code kept in this browser, with no account or email.</p>
+        <button className="primary" onClick={() => { createKey(); load(); }}>Create a reward key</button></div>
+        : me && <Wallet me={me} />}
+      <nav className="subnav" aria-label="Rewards">{TABS.map(([id, label]) => <a key={id} href={`#/rewards${id && `/${id}`}`} aria-current={tab === id ? 'page' : undefined}>{label}</a>)}</nav>
+      {tab === 'key' ? <KeyCard onChange={load} />
+        : !who ? <p className="muted" role="status">Loading your points…</p>
+        : tab === 'earn' ? <Earn me={who} guest={guest} earning={catalog?.earning} paid={!!pay?.enabled} />
+        : tab === 'perks' ? (guest ? <p className="empty">Your rating, history and the perks you own appear here once you have a reward key.</p> : <RatingCard me={who} onDone={got} />)
+        : tab === 'items' ? <>
+          <Shop key="items" me={who} guest={guest} onDone={got} pay={pay} mine />
+          {!guest && <p><button onClick={() => rewards<Me>('equip', { ...DEFAULT_EQUIPPED, title: undefined, colors: null }).then(got, e => setError((e as Error).message))}>Back to the classic look</button></p>}</>
+        : <Shop key="shop" me={who} guest={guest} onDone={got} pay={pay} />}
     </>
   );
 }

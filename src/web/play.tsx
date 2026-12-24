@@ -10,7 +10,7 @@ import { savedSettings, startReviewEngine, type ReviewEngine } from './review-en
 import { LOSS, toCp, type PositionEval } from '../shared/review.ts';
 import { winPercent } from '../shared/fairplay.ts';
 import { replay } from '../shared/uci.ts';
-import { expected, kFactor, stakesFor } from '../shared/rating.ts';
+import { aged, forecast, isProvisional, POOL_NAMES, poolOf, ratingIn, START_VOLATILITY, stakesFor, type Pool, type PoolRating } from '../shared/rating.ts';
 import { PLAY_STAKES } from '../shared/rewards.ts';
 import { api, Field } from './lib.tsx';
 import { PlayBoard, type PlayBoardProps } from './play/board.tsx';
@@ -341,25 +341,27 @@ function EngineVsEngine({ onStart }: { onStart: (s: LocalSetup) => void }) {
 
 interface LobbyGame {
   id: string; variant: VariantId; host: string | null; hostColor: Color; minutes: number; incrementSeconds: number; stake: number; createdAt: number;
-  rated: boolean; hostRating: number | null; hostTitle: string | null; maxRatingGap: number | null;
+  rated: boolean; hostRating: number | null; hostDeviation: number | null; hostTitle: string | null; maxRatingGap: number | null;
 }
 interface Lobby { items: LobbyGame[]; active: number }
-interface SeatView { name: string | null; joined: boolean; ms: number | null; title: string | null; rating: number | null; stake: number; delta: number | null; look: string | null }
+interface SeatView { name: string | null; joined: boolean; ms: number | null; title: string | null; rating: number | null; provisional: boolean | null; stake: number; delta: number | null; look: string | null }
 interface OnlineView {
   id: string; variant: VariantId; status: 'open' | 'active' | 'finished' | 'aborted'; result: string | null; reason: string | null; you: Color | null; stake: number; rated: boolean;
   white: SeatView; black: SeatView;
   clock: { initialMs: number; incrementMs: number } | null; turn: Color; ply: number; fen: string | null; visible: string[] | null; moves: (string | null)[];
   lastMove: string | null; drawOffer: Color | null; legal: string[]; updatedAt: number;
 }
-interface MyRating { value: number; games: number; peak: number; provisional: boolean }
-interface RatingList { items: { place: number; name: string | null; title: string | null; rating: number; peak: number; games: number; provisional: boolean }[] }
+interface MyRating { value: number; games: number; peak: number; provisional: boolean; deviation: number; pool: Pool; pools: PoolRating[] }
+interface RatingList {
+  pool: Pool; pools: { id: Pool; name: string; players: number }[];
+  items: { place: number; name: string | null; title: string | null; rating: number; peak: number | null; deviation: number; games: number; provisional: boolean }[];
+}
 const seatKey = (id: string) => `ucrn-play-seat:${id}`;
 const tokenOf = (id: string) => localStorage.getItem(seatKey(id));
 const auth = (id: string): Record<string, string> => { const t = tokenOf(id); return t ? { authorization: `Bearer ${t}` } : {}; };
 const NAME_KEY = 'ucrn-play-name';
 const keyBody = () => { const k = rewardKey(); return k ? { rewardKey: k } : {}; };
 
-/** This browser's rating, if it has a reward key. */
 /** The items this browser's reward key owns (for features such as premoves). */
 export function useOwned(): string[] {
   const { key } = useCosmetics();
@@ -378,6 +380,7 @@ function premoveOptions(variant: VariantId, fen: string, side: Color): string[] 
   try { return legalMoves(variant, f.join(' ')); } catch { return []; }
 }
 
+/** This browser's ratings, if it has a reward key. */
 function useMyRating(): MyRating | null {
   const { key } = useCosmetics();
   const [r, setR] = useState<MyRating | null>(null);
@@ -388,27 +391,34 @@ function useMyRating(): MyRating | null {
   return r;
 }
 
-/** What a rated game against this host means for you: rating change for a win and a loss, and your share of the pot. */
-function stakesLine(me: MyRating, host: number, stake: number) {
-  const e = expected(me.value, host), k = kFactor(me.games);
-  const win = Math.round(k * (1 - e)), loss = Math.round(k * e);
-  const share = stake ? stakesFor(stake, me.value, host).white : 0;
-  return `Win +${win}, lose −${loss}${stake ? `; you put in ${share} of ${2 * stake}` : ''}`;
+/** What a rated game against this host would mean for you: your chances, the rating change for each result, and your share of the pot. */
+function stakesLine(me: MyRating, g: LobbyGame) {
+  const now = Date.now(), own = aged(ratingIn(me.pools, poolOf(g.variant)), now);
+  const f = forecast(own, { rating: g.hostRating!, deviation: g.hostDeviation ?? 200, volatility: START_VOLATILITY, at: null }, now);
+  const sign = (n: number) => (Math.round(n) > 0 ? `+${Math.round(n)}` : Math.round(n) < 0 ? `−${Math.abs(Math.round(n))}` : '±0');
+  const share = g.stake ? stakesFor(g.stake, f.expected).white : 0;
+  return `Win ${sign(f.win)}, draw ${sign(f.draw)}, lose ${sign(f.loss)}${g.stake ? `; you put in ${share} of ${2 * g.stake}` : ''}`;
 }
 
+/** A rating with a question mark while it is provisional. */
+const Rating = ({ value, provisional }: { value: number; provisional?: boolean | null }) => <>{value}{provisional && <abbr className="provisional" title="Provisional: too few recent games to be sure of this rating">?</abbr>}</>;
+
 function RatingTable() {
+  const [pool, setPool] = useState<Pool>('chess');
   const [list, setList] = useState<RatingList | null>(null);
-  useEffect(() => { api<RatingList>('/play/ratings').then(setList, () => {}); }, []);
+  useEffect(() => { let live = true; api<RatingList>(`/play/ratings?pool=${pool}`).then(l => live && setList(l), () => {}); return () => { live = false; }; }, [pool]);
   if (!list) return null;
+  const pools = list.pools.some(p => p.id === 'chess') ? list.pools : [{ id: 'chess' as Pool, name: POOL_NAMES.chess, players: 0 }, ...list.pools];
   return (
-    <section aria-label="Rating list">
+    <section aria-label="Rating list" className="rating-list">
       <h2>Rating list</h2>
-      {list.items.length === 0 ? <p className="empty">Nobody has finished a rated game yet.</p> :
+      {pools.length > 1 && <div className="chips" role="group" aria-label="Rating pool">{pools.map(p => <button key={p.id} type="button" aria-pressed={pool === p.id} onClick={() => setPool(p.id)}>{p.name} <small>{p.players}</small></button>)}</div>}
+      {list.items.length === 0 ? <p className="empty">Nobody has finished a rated game{pool === 'chess' ? '' : ` of ${POOL_NAMES[pool]}`} yet.</p> :
         <table><thead><tr><th>#</th><th>Player</th><th>Rating</th><th>Best</th><th>Games</th></tr></thead><tbody>
           {list.items.map(r => <tr key={r.place}><td>{r.place}</td><td>{r.title && <span className="player-title">{r.title}</span>} {r.name ?? 'Anonymous'}</td>
-            <td>{r.rating}{r.provisional && <small className="muted">?</small>}</td><td>{r.peak}</td><td>{r.games}</td></tr>)}
+            <td title={`Give or take ${2 * r.deviation}`}><Rating value={r.rating} provisional={r.provisional} /></td><td>{r.peak ?? '–'}</td><td>{r.games}</td></tr>)}
         </tbody></table>}
-      <p className="muted">Elo ratings from rated online games here, starting at 1500; ? marks fewer than 20 games. Names are what players chose; they are not checked.</p>
+      <p className="muted">Glicko-2 ratings from rated online games here, starting at 1500: one for ordinary chess at every speed, and one for each variant. ? marks a provisional rating, not yet sure to within about 220 points; those are listed after the others. Names are what players chose; they are not checked.</p>
     </section>
   );
 }
@@ -459,11 +469,11 @@ function Online() {
     try { const r = await api<{ token: string }>(`/play/games/${id}/join`, { method: 'POST', body: JSON.stringify({ ...nameBody(), ...keyBody() }) }); localStorage.setItem(seatKey(id), r.token); location.hash = `#/play/${id}`; }
     catch (x) { setError((x as Error).message); } finally { setBusy(false); }
   }
-  const outOfRange = (g: LobbyGame) => !!(mine && g.rated && g.maxRatingGap != null && g.hostRating != null && Math.abs(g.hostRating - mine.value) > g.maxRatingGap);
+  const outOfRange = (g: LobbyGame) => !!(mine && g.rated && g.maxRatingGap != null && g.hostRating != null && Math.abs(g.hostRating - Math.round(aged(ratingIn(mine.pools, poolOf(g.variant)), Date.now()).rating)) > g.maxRatingGap);
   return (
     <>
       <p>Play another person. No account: the browser that creates or joins a game keeps a secret seat key for it, so you can reload the page and carry on, but only in this browser.
-        With a reward key you can play <b>rated</b> games, which change your Elo rating{mine ? <> (yours: <b>{mine.value}</b>{mine.provisional ? ', provisional' : ''})</> : ''}.</p>
+        With a reward key you can play <b>rated</b> games, which change your rating{mine?.games ? <> (yours in {POOL_NAMES[mine.pool]}: <b><Rating value={mine.value} provisional={mine.provisional} /></b>)</> : ''}.</p>
       <Field label="Your name (shown to your opponent)"><input value={name} maxLength={32} onChange={e => setName(e.target.value)} placeholder="Anonymous" /></Field>
       {key && <section aria-label="Quick match" className="panel">
         <h2>Quick match</h2>
@@ -475,9 +485,9 @@ function Online() {
       {!lobby ? <p className="muted" role="status">Loading…</p> : lobby.items.length === 0 ? <p className="empty">Nobody is waiting. Create a game below{lobby.active ? `; ${lobby.active} being played now` : ''}.</p> :
         <table><thead><tr><th>Mode</th><th>Player</th><th>Time</th><th>Rated</th><th /></tr></thead><tbody>
           {lobby.items.map(g => <tr key={g.id}><td>{variantOf(g.variant)?.name}</td>
-            <td>{g.hostTitle && <span className="player-title">{g.hostTitle}</span>} {g.host ?? 'Anonymous'} ({g.hostColor}){g.hostRating != null && ` · ${g.hostRating}`}</td>
+            <td>{g.hostTitle && <span className="player-title">{g.hostTitle}</span>} {g.host ?? 'Anonymous'} ({g.hostColor}){g.hostRating != null && <> · <Rating value={g.hostRating} provisional={g.hostDeviation != null && isProvisional({ deviation: g.hostDeviation })} /></>}</td>
             <td>{g.minutes ? `${g.minutes}+${g.incrementSeconds}` : 'No clock'}</td>
-            <td>{g.rated ? <>{g.stake ? `${g.stake}-point stake` : 'Rated'}{g.maxRatingGap ? ` · within ${g.maxRatingGap}` : ''}{mine && g.hostRating != null && <><br /><small className="muted">{stakesLine(mine, g.hostRating, g.stake)}</small></>}</> : 'Casual'}</td>
+            <td>{g.rated ? <>{g.stake ? `${g.stake}-point stake` : 'Rated'}{g.maxRatingGap ? ` · within ${g.maxRatingGap}` : ''}{mine && g.hostRating != null && <><br /><small className="muted">{stakesLine(mine, g)}</small></>}</> : 'Casual'}</td>
             <td><button disabled={busy || !!tokenOf(g.id) || outOfRange(g)} title={outOfRange(g) ? 'Your rating is outside this player’s range' : undefined} onClick={() => join(g.id, g.rated)}>{tokenOf(g.id) ? 'Yours' : outOfRange(g) ? 'Out of range' : 'Join'}</button></td></tr>)}
         </tbody></table>}
       <h2>Create a game</h2>
@@ -557,7 +567,7 @@ function OnlineGame({ id }: { id: string }) {
   const me = g.you;
   const orientation: Color = flip ? other(me ?? 'white') : me ?? 'white';
   const name = (c: Color) => (c === me ? 'You' : g[c].name ?? (g[c].joined ? 'Anonymous' : 'waiting…'));
-  const Who = ({ c }: { c: Color }) => <b>{g[c].title && <span className="player-title">{g[c].title}</span>} {name(c)}{g[c].rating != null && <span className="muted"> ({g[c].rating}{g[c].delta != null && <span className={g[c].delta! >= 0 ? 'up' : 'down'}> {g[c].delta! >= 0 ? '+' : ''}{Math.round(g[c].delta!)}</span>})</span>}</b>;
+  const Who = ({ c }: { c: Color }) => <b>{g[c].title && <span className="player-title">{g[c].title}</span>} {name(c)}{g[c].rating != null && <span className="muted"> (<Rating value={g[c].rating!} provisional={g[c].provisional} />{g[c].delta != null && <span className={g[c].delta! >= 0 ? 'up' : 'down'}> {g[c].delta! >= 0 ? '+' : ''}{Math.round(g[c].delta!)}</span>})</span>}</b>;
   const ms = (c: Color) => { const m = g[c].ms; if (m == null) return null; return g.status === 'active' && g.turn === c ? Math.max(0, m - (now - fetchedAt)) : m; };
   const Clock = ({ c }: { c: Color }) => { const m = ms(c); return m == null ? null : <span className={`clock${g.status === 'active' && g.turn === c ? ' running' : ''}${m < 20_000 ? ' low' : ''}`} aria-label={`${c} clock`}>{fmt(m)}</span>; };
   const link = `${location.origin}${location.pathname}#/play/${id}`;

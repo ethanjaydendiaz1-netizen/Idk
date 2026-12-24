@@ -3,6 +3,7 @@
 // screen-reader players can still move. If WebGL is not available, the flat board is shown instead.
 import { useEffect, useRef, useState } from 'react';
 import type { Board3D, Board3DProps } from './board3d-entry.ts';
+import { characterOf, figureFile, materialFile } from '../../shared/characters.ts';
 import { modelSetOf } from '../../shared/models3d.ts';
 import { textureFile, textureOf } from '../../shared/textures.ts';
 import { useCosmetics } from '../cosmetics.ts';
@@ -16,13 +17,13 @@ const NAMES: Record<string, string> = { q: 'queen', r: 'rook', b: 'bishop', n: '
 
 export function Board3DView(props: PlayBoardProps) {
   const { fen, orientation, legal, onMove, lastMove, visible, label } = props;
-  const e = useCosmetics().equipped;
+  const mine = useCosmetics().equipped, e = props.looks ?? mine;
   const host = useRef<HTMLDivElement>(null), board = useRef<Board3D | null>(null);
   const [failed, setFailed] = useState('');
   const [from, setFrom] = useState<string | null>(null);
   const [promo, setPromo] = useState<string[] | null>(null);
   const turn = fen.split(' ')[1] === 'b' ? 'black' : 'white';
-  const tex = textureOf(e.board);
+  const tex = textureOf(e.board), char = characterOf(e.board);
   const click = (sq: string) => {
     if (!onMove) return;
     if (from) {
@@ -32,7 +33,8 @@ export function Board3DView(props: PlayBoardProps) {
     }
     setFrom(legal.some(m => m.startsWith(sq)) ? sq : null);
   };
-  const p3: Board3DProps = { fen, orientation, legal, lastMove, visible, selected: from, onSquare: click, board: e.board, pieces: e.pieces, modelSet: modelSetOf(e.mods), texture: tex ? textureFile(tex.id) : null };
+  const p3: Board3DProps = { fen, orientation, legal, lastMove, visible, selected: from, onSquare: click, board: e.board, pieces: e.pieces, modelSet: modelSetOf(e.mods), texture: tex ? textureFile(tex.id) : null, colors: e.colors ?? null,
+    character: char && { light: char.colors[0], dark: char.colors[1], lightMaterial: materialFile(char.light), darkMaterial: materialFile(char.dark), lightFigure: figureFile(char, 'light'), darkFigure: figureFile(char, 'dark'), frame: char.frame[0] } };
   const latest = useRef(p3); latest.current = p3;
   useEffect(() => {
     let live = true;

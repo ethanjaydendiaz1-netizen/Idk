@@ -170,27 +170,35 @@ try {
   // The author spends the points.
   await visitor.goto(`${srv.url}/#/rewards`);
   const pts = visitor.getByRole('region', { name: 'Your points' });
-  await pts.getByText(/from changes/).waitFor();
   const text = await pts.textContent();
   const balance = Number(/(\d+) points/.exec(text)[1]);
-  const fromResults = Number(/(\d+) from results/.exec(text)[1]);
+  await visitor.getByRole('link', { name: 'Earn points', exact: true }).click();
+  const sums = await visitor.getByText(/from changes/).textContent();
+  const fromResults = Number(/(\d+) from results/.exec(sums)[1]);
+  await visitor.getByRole('navigation', { name: 'Rewards' }).getByRole('link', { name: 'Shop', exact: true }).click();
   assert.equal(balance, 17500 + fromResults, text);
   assert(fromResults > 0 && fromResults <= 300, text);
   // 17,500 points earned in all is Gold rank: 15% off (400 -> 340, 75 -> 64).
   await pts.getByText(/Gold rank/).waitFor();
   const shop = visitor.getByRole('region', { name: 'Shop' });
+  const kind = name => shop.getByRole('group', { name: 'Kinds of item' }).getByRole('button', { name: new RegExp(`^${name}`) }).click();
+  await kind('Boards');
   // The Upstream contributor badge unlocks the Grandmaster's hall board; the Patch author badge, the Ruby finish.
   await shop.getByRole('article', { name: 'Grandmaster’s hall board' }).getByRole('button', { name: 'Use' }).waitFor();
+  await kind('Piece finishes');
   await shop.getByRole('article', { name: 'Ruby finish' }).getByRole('button', { name: 'Wear on both sides' }).waitFor();
+  await kind('Boards');
   const midnight = shop.getByRole('article', { name: 'Midnight board' });
   await midnight.getByRole('button', { name: /^Buy for 340/ }).click();
   await midnight.getByRole('button', { name: 'Use' }).click();
   await midnight.getByRole('button', { name: 'In use' }).waitFor();
+  await kind('Board mods');
   const coords = shop.getByRole('article', { name: 'Coordinates' });
   await coords.getByRole('button', { name: /Buy for/ }).click();
   await coords.getByRole('button', { name: 'Turn on' }).click();
   await pts.getByRole('heading', { name: `${balance - 404} points` }).waitFor();
   // Piece finishes are their own purchase, filed by category: narrow to Metals, buy Bronze and wear it.
+  await kind('Piece finishes');
   await shop.getByRole('group', { name: 'Piece finishes categories' }).getByRole('button', { name: /^Metals/ }).click();
   assert.equal(await shop.getByRole('article', { name: 'Ruby finish' }).count(), 0);
   const bronze = shop.getByRole('article', { name: 'Bronze finish' });
@@ -198,7 +206,18 @@ try {
   await bronze.getByRole('button', { name: 'Wear on both sides' }).click();
   await bronze.getByRole('button', { name: 'Take off both sides' }).waitFor();
   await pts.getByRole('heading', { name: `${balance - 787} points` }).waitFor();
+  // Trying on: a character board goes on the live board without being bought, and Reset takes it off again.
+  await shop.getByRole('searchbox', { name: 'Search the shop' }).fill('kraken');
+  await shop.getByRole('button', { name: /^Try .*Kraken.* board$/ }).click();
+  const tryOn = shop.getByRole('complementary', { name: 'Try-on board' });
+  await tryOn.getByRole('heading', { name: 'Trying on' }).waitFor();
+  assert.match(await tryOn.locator('.board').getAttribute('class'), /look-char/);
+  assert.equal(await tryOn.locator('.board').evaluate(el => getComputedStyle(el.children[27]).backgroundImage.includes('/figures/kraken-')), true, 'the figure is drawn on the squares');
   await visitor.screenshot({ path: 'tests/shots/28-rewards-shop.png', fullPage: true });
+  await tryOn.getByRole('button', { name: 'Reset' }).click();
+  await tryOn.getByRole('heading', { name: 'What you wear' }).waitFor();
+  assert.doesNotMatch(await tryOn.locator('.board').getAttribute('class'), /look-char/);
+  await pts.getByRole('heading', { name: `${balance - 787} points` }).waitFor();
   await visitor.goto(`${srv.url}/#/experiments/${p.screeningId}`);
   const board = visitor.locator('.board').first();
   await board.waitFor();
@@ -207,7 +226,7 @@ try {
   step(`the author earned ${balance} points (${fromResults} from results), reached Gold rank, has the looks their badges unlock, bought a board, a mod and a piece finish at 15% off, and boards across the site use them`);
 
   const phone = watch(await browser.newPage({ viewport: { width: 390, height: 844 } }));
-  for (const path of ['contribute', 'rewards']) {
+  for (const path of ['contribute', 'rewards', 'rewards/earn', 'rewards/items']) {
     await phone.goto(`${srv.url}/#/${path}`);
     await phone.locator('h1').waitFor();
     await phone.waitForLoadState('networkidle');
