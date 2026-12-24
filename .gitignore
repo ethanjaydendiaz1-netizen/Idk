@@ -6,3 +6,12 @@ __pycache__/
 runs/nn2/**/checkpoint.json
 runs/nn2/**/checkpoint.json.tmp
 export/
+
+# in-progress training state (rewritten every generation; final thetas/results are committed)
+runs/editions/tmnf_v3/*.ckpt.json
+runs/editions/tmnf_v3/*.log
+runs/campaign/*/*.ckpt.json
+runs/campaign/*/*.log
+runs/campaign/*.out
+runs/campaign/queue.log
+runs/campaign/queue.stdout
