@@ -80,35 +80,42 @@ export function Contribute({ admin = false }: { admin?: boolean }) {
     <>
       <header className="page"><h1>Contribute computing</h1></header>
       <p className="lede">Your browser can analyse positions and play engine games for this site’s experiments. It is voluntary, and nothing runs until you press Start.</p>
-      <ul className="terms">
-        <li>It downloads each chess engine a job needs (about 2 to 3 MB each), checks it against its hashes and searches on one processor thread. A game between two engines runs both, taking turns. This uses power and battery.</li>
-        <li>Your browser receives only positions, opening moves and search limits, never code or commands to run. A match game runs two copies of the engine, one move at a time.</li>
-        <li>The server stores a random worker number, your browser family, the engine output, timings and counts. The app does not save your IP address to its database (the host, Cloudflare, still sees it), and saves a name only if you type one below to be credited, in which case it is public. A temporary worker key stays in this tab until you close it.</li>
-        <li>Stop ends the engine at once. Closing the tab also stops it, and the job goes to someone else.</li>
-      </ul>
-      <div className="options">
-        <label className="field"><span>How hard to work</span>
-          <select value={c.duty} onChange={e => setDuty(Number(e.target.value))}>
-            <option value={1}>Continuously</option><option value={0.5}>About half the time</option><option value={0.25}>About a quarter of the time</option>
-          </select>
-          <small>Rests between searches. A search that is running still uses a full thread.</small>
-        </label>
-        <label className="check"><input type="checkbox" checked={c.whileHidden} onChange={e => setWhileHidden(e.target.checked)} />Keep working when this tab is hidden</label>
-        <label className="field"><span>Name to credit (optional, public)</span>
-          <input value={c.creditName} maxLength={32} disabled={c.phase !== 'off'} onChange={e => setCreditName(e.target.value)} placeholder="Anonymous" />
-          <small>Shown with breakthroughs your games helped confirm and on the contributors table. Letters, digits, spaces, dots, dashes and underscores; 2 to 32 characters. Anyone can type any name. It is sent when this tab first registers and kept with that worker.</small>
-        </label>
+      <div className="give">
+        <section aria-label="Your contribution" className="give-now">
+          <div role="status"><h2>{headline(c)}</h2></div>
+          {c.phase !== 'off' && <p className="muted">{c.pausedByYou || c.pausedHidden ? 'No new work is being taken.' : c.activity}</p>}
+          <label className="field"><span>How hard to work</span>
+            <select value={c.duty} onChange={e => setDuty(Number(e.target.value))}>
+              <option value={1}>Continuously</option><option value={0.5}>About half the time</option><option value={0.25}>About a quarter of the time</option>
+            </select>
+            <small>Rests between searches. A search that is running still uses a full thread.</small>
+          </label>
+          <label className="field"><span>Name to credit (optional, public)</span>
+            <input value={c.creditName} maxLength={32} disabled={c.phase !== 'off'} onChange={e => setCreditName(e.target.value)} placeholder="Anonymous" />
+            <small>Shown with breakthroughs you helped confirm and in the table below. 2 to 32 letters, digits, spaces, dots, dashes or underscores. Names are not checked, and yours is fixed once you start.</small>
+          </label>
+          <label className="check"><input type="checkbox" checked={c.whileHidden} onChange={e => setWhileHidden(e.target.checked)} />Keep working when this tab is hidden</label>
+          <Controls c={c} />
+          {c.error && <p className="notice bad" role="alert">{c.error}</p>}
+          {(c.phase !== 'off' || c.accepted + c.rejected > 0) && <dl className="counts"><div><dt>Accepted this session</dt><dd>{c.accepted}</dd></div><div><dt>Rejected</dt><dd>{c.rejected}</dd></div></dl>}
+          <MyCredit accepted={c.accepted} />
+        </section>
+        <section aria-label="What it does" className="give-facts">
+          <h2>What it does on your computer</h2>
+          <dl>
+            <dt>Downloads</dt><dd>Each chess engine a job needs, about 2 to 3 MB, checked against its hashes before it runs.</dd>
+            <dt>Uses</dt><dd>One processor thread, so power and battery. A game runs two copies of the engine, which take turns.</dd>
+            <dt>Receives</dt><dd>Only positions, opening moves and search limits. Never code or commands to run.</dd>
+            <dt>Sends</dt><dd>The engine’s output, timings and counts, with a random worker number and your browser’s family. The app does not save your IP address in its database, though the host, Cloudflare, sees it.</dd>
+            <dt>Keeps here</dt><dd>A temporary worker key, in this tab until you close it.</dd>
+            <dt>Stops</dt><dd>At once when you press Stop or close the tab. The job goes to someone else.</dd>
+          </dl>
+        </section>
       </div>
-      <section aria-label="Your contribution" className="panel">
-        <div role="status"><h2>{headline(c)}</h2></div>
-        {c.phase !== 'off' && <p className="muted">{c.pausedByYou || c.pausedHidden ? 'No new work is being taken.' : c.activity}</p>}
-        <Controls c={c} />
-        {c.error && <p className="notice bad" role="alert">{c.error}</p>}
-        <dl className="counts"><div><dt>Accepted this session</dt><dd>{c.accepted}</dd></div><div><dt>Rejected</dt><dd>{c.rejected}</dd></div></dl>
-        <MyCredit accepted={c.accepted} />
+      {(c.job || c.log.length > 0) && <section aria-label="Work in progress" className="give-work">
         {c.job && <div className="current"><h3>Current job</h3><Board fen={c.job.fen} />{c.job.ply !== undefined && <p className="muted">Game in progress, {c.job.ply} half-moves so far. Pausing or stopping discards it.</p>}<p><code>{c.job.fen}</code></p><p className="muted"><code>{c.job.id}</code></p></div>}
-        {c.log.length > 0 && <><h3>Recent</h3><ul className="log">{c.log.map((l, i) => <li key={i}><time>{when(l.at)}</time> {l.text}</li>)}</ul></>}
-      </section>
+        {c.log.length > 0 && <div><h3>Recent</h3><ul className="log">{c.log.map((l, i) => <li key={i}><time>{when(l.at)}</time> {l.text}</li>)}</ul></div>}
+      </section>}
       <Breakthroughs />
       <Proposals admin={admin} />
     </>

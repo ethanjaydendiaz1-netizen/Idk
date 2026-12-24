@@ -25,6 +25,8 @@ export interface Running {
   proc: WasiProcess;
   lines: string[];
   ended: Promise<{ reason: string; code: number | null }>;
+  /** Told of every line as it arrives. */
+  onLine: (line: string) => void;
   /** Sends commands and waits for the first line that starts with prefix. */
   until(prefix: string, ...commands: string[]): Promise<string>;
 }
@@ -42,10 +44,10 @@ export async function startProcess(bytes: Uint8Array, module = new WebAssembly.M
   const ended = new Promise<{ reason: string; code: number | null }>(r => { endNow = r; });
   const proc = new WasiProcess(module, bytes, workers, l => {
     lines.push(l);
+    running.onLine(l);
     const i = waiters.findIndex(w => l.startsWith(w.prefix));
     if (i >= 0) waiters.splice(i, 1)[0]!.resolve(l);
   }, (reason, code) => endNow({ reason, code }));
-  proc.start();
   const until = (prefix: string, ...commands: string[]) => {
     const p = new Promise<string>((resolve, reject) => {
       waiters.push({ prefix, resolve });
@@ -54,5 +56,7 @@ export async function startProcess(bytes: Uint8Array, module = new WebAssembly.M
     for (const c of commands) proc.send(c);
     return p;
   };
-  return { proc, lines, ended, until };
+  const running: Running = { proc, lines, ended, until, onLine: () => {} };
+  proc.start();
+  return running;
 }

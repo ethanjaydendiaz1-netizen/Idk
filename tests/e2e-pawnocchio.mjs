@@ -73,9 +73,9 @@ try {
   await v.getByRole('button', { name: 'Play pawnocchio 2.0.1' }).click();
   await sq(v, 'e2').waitFor({ timeout: 120_000 });
   await sq(v, 'e2').click(); await sq(v, 'e4').click();
-  await v.waitForFunction(() => document.querySelectorAll('.movelist div').length === 1 && /e2e4 \S+/.test(document.querySelector('.movelist div').textContent), null, { timeout: 120_000 });
+  await v.waitForFunction(() => document.querySelectorAll('.movelist div').length === 1 && /e4 \S+/.test(document.querySelector('.movelist div').textContent), null, { timeout: 120_000 });
   await sq(v, 'g1').click(); await sq(v, 'f3').click();
-  await v.waitForFunction(() => /^2\. g1f3 \S+/.test(document.querySelectorAll('.movelist div')[1]?.textContent ?? ''), null, { timeout: 60_000 });
+  await v.waitForFunction(() => /^2\. Nf3 \S+/.test(document.querySelectorAll('.movelist div')[1]?.textContent ?? ''), null, { timeout: 60_000 });
   const listed = await v.locator('.movelist').textContent();
   await v.screenshot({ path: 'tests/shots/61-play-pawnocchio.png' });
   const alive = workers.filter(w => w.url().endsWith('/wasi-thread.js'));
@@ -92,7 +92,7 @@ try {
   await w.getByRole('button', { name: 'Play pawnocchio 2.0.1 (one thread)' }).click();
   await sq(w, 'e2').waitFor({ timeout: 120_000 });
   await sq(w, 'e2').click(); await sq(w, 'e4').click();
-  await w.waitForFunction(() => /e2e4 \S+/.test(document.querySelector('.movelist div')?.textContent ?? ''), null, { timeout: 120_000 });
+  await w.waitForFunction(() => /e4 \S+/.test(document.querySelector('.movelist div')?.textContent ?? ''), null, { timeout: 120_000 });
   step('the single-thread build still plays, now as one long-lived process');
 
   assert.deepEqual(problems, [], 'no page errors');

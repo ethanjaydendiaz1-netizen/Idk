@@ -3,7 +3,7 @@
 // of the page's signals with no analysed moves, because the engines here do not play them.
 import { Chess, normalizeMove } from 'chessops/chess';
 import { makeFen, parseFen } from 'chessops/fen';
-import { parseUci } from 'chessops/util';
+import { makeSquare, parseUci } from 'chessops/util';
 import type { SearchLimit } from '../engine/limits.ts';
 import type { UciEngine } from '../engine/uci-engine.ts';
 import { FAIRPLAY, sideReport, type MoveSignal, type PlyEval, type SideReport } from '../shared/fairplay.ts';
@@ -14,9 +14,9 @@ export interface PendingGame {
   white: { account: string; rating: number | null }; black: { account: string; rating: number | null };
 }
 
-/** Score for the side to move, in centipawns; a mate counts as far beyond the cap. */
-function scoreOf(rawLines: string[]): number | null {
-  const l = summarise(rawLines).find(x => x.multipv === 1);
+/** Score of a line for the side to move, in centipawns; a mate counts as far beyond the cap. */
+function scoreOf(rawLines: string[], line = 1): number | null {
+  const l = summarise(rawLines).find(x => x.multipv === line);
   if (!l?.score) return null;
   return l.score.type === 'cp' ? l.score.value : l.score.value > 0 ? 10 * FAIRPLAY.capCp : -10 * FAIRPLAY.capCp;
 }
@@ -37,31 +37,52 @@ export function positions(startFen: string, moves: string[]) {
   return out;
 }
 
+/**
+ * The engine's view of every position of a standard game: a long search with two lines (how much better the best move is than the
+ * next one says how easy it was to find) and a short one. Positions before a player's opening moves are not searched.
+ */
+export async function evaluateGame(engine: UciEngine, startFen: string, moves: string[], deep: SearchLimit, shallow: SearchLimit): Promise<PlyEval[]> {
+  const ps = positions(startFen, moves), evals: PlyEval[] = [];
+  const blank = (cp: number, legal: number): PlyEval => ({ best: null, cp, second: null, shallowBest: null, shallowCp: 0, legal });
+  await engine.newGame();
+  for (let i = 0; i < ps.length; i++) {
+    const p = ps[i]!;
+    if (p.legal === 0) { evals.push(blank(p.mated ? -FAIRPLAY.capCp : 0, 0)); continue; }
+    if (i < FAIRPLAY.openingPlies) { evals.push(blank(0, p.legal)); continue; }
+    const d = await engine.analyse({ fen: p.fen, limit: deep, ...(p.legal > 1 && engine.options.some(o => o.name === 'MultiPV') ? { multipv: 2 } : {}) }, { wallTimeoutMs: 120_000 });
+    const s = await engine.analyse({ fen: p.fen, limit: shallow }, { wallTimeoutMs: 60_000 });
+    if (d.completion !== 'complete' || s.completion !== 'complete') throw new Error(`search ${d.completion}/${s.completion} at ply ${i}`);
+    const cp = scoreOf(d.rawLines);
+    if (cp === null) throw new Error(`no score at ply ${i}`);
+    // A very short search can end before its first depth reports a score; then only its move is compared.
+    evals.push({ best: d.bestMove, cp, second: scoreOf(d.rawLines, 2), shallowBest: s.bestMove, shallowCp: scoreOf(s.rawLines) ?? cp, legal: p.legal });
+  }
+  return evals;
+}
+
+/** Castling written as the king taking its rook (e1h1), in the form engines answer with (e1g1). */
+export function plainCastling(startFen: string, moves: string[]): string[] {
+  const pos = Chess.fromSetup(parseFen(startFen).unwrap()).unwrap();
+  return moves.map(m => {
+    const raw = parseUci(m), mv = raw && 'from' in raw ? normalizeMove(pos, raw) : raw;
+    if (!mv) return m;
+    const castles = 'from' in mv && pos.board.king.has(mv.from) && pos.board[pos.turn].has(mv.to);
+    pos.play(mv);
+    return castles && 'from' in mv ? `${makeSquare(mv.from)}${mv.to > mv.from ? 'g' : 'c'}${makeSquare(mv.from)[1]}` : m;
+  });
+}
+
 /** Analyses one game with an engine and returns both players' reports. */
 export async function analyseGame(engine: UciEngine, g: PendingGame, deep: SearchLimit, shallow: SearchLimit): Promise<{ white: SideReport; black: SideReport; analysed: boolean }> {
   const firstSide = g.startFen.split(' ')[1] === 'b' ? 'black' : 'white';
-  const signals = g.moves.map((_, i) => g.signals[i] ?? null);
-  const times = g.moves.map((_, i) => g.times[i] ?? null);
-  if (g.variant !== 'standard') {
-    const none: PlyEval[] = Array.from({ length: g.moves.length + 1 }, () => ({ best: null, cp: 0, shallowBest: null, shallowCp: 0, legal: 0 }));
-    return { white: sideReport(g.moves, none, times, signals, 'white', firstSide), black: sideReport(g.moves, none, times, signals, 'black', firstSide), analysed: false };
-  }
-  const ps = positions(g.startFen, g.moves);
-  await engine.newGame();
-  const evals: PlyEval[] = [];
-  for (let i = 0; i < ps.length; i++) {
-    const p = ps[i]!;
-    if (p.legal === 0) { evals.push({ best: null, cp: p.mated ? -FAIRPLAY.capCp : 0, shallowBest: null, shallowCp: 0, legal: 0 }); continue; }
-    // Positions before a player's opening moves are not analysed, so they are not searched either (the next move's eval is needed).
-    if (i < FAIRPLAY.openingPlies) { evals.push({ best: null, cp: 0, shallowBest: null, shallowCp: 0, legal: p.legal }); continue; }
-    const d = await engine.analyse({ fen: p.fen, limit: deep }, { wallTimeoutMs: 120_000 });
-    const s = await engine.analyse({ fen: p.fen, limit: shallow }, { wallTimeoutMs: 60_000 });
-    if (d.completion !== 'complete' || s.completion !== 'complete') throw new Error(`search ${d.completion}/${s.completion} at ply ${i} of ${g.id}`);
-    const cp = scoreOf(d.rawLines);
-    // A very short search can end before its first depth reports a score; then only its move is compared.
-    if (cp === null) throw new Error(`no score at ply ${i} of ${g.id}`);
-    const scp = scoreOf(s.rawLines) ?? cp;
-    evals.push({ best: d.bestMove, cp, shallowBest: s.bestMove, shallowCp: scp, legal: p.legal });
-  }
-  return { white: sideReport(g.moves, evals, times, signals, 'white', firstSide), black: sideReport(g.moves, evals, times, signals, 'black', firstSide), analysed: true };
+  const signals = g.moves.map((_, i) => g.signals[i] ?? null), times = g.moves.map((_, i) => g.times[i] ?? null);
+  const analysed = g.variant === 'standard';
+  let evals: PlyEval[];
+  if (analysed) {
+    try { evals = await evaluateGame(engine, g.startFen, g.moves, deep, shallow); } catch (e) { throw new Error(`${g.id}: ${(e as Error).message}`); }
+    // The report names the moves as they were stored, so a castling the engine writes differently is compared in one form.
+    const plain = plainCastling(g.startFen, g.moves);
+    evals = evals.map((e, i) => (i < g.moves.length && plain[i] !== g.moves[i] && e.best === plain[i] ? { ...e, best: g.moves[i]! } : e));
+  } else evals = Array.from({ length: g.moves.length + 1 }, () => ({ best: null, cp: 0, second: null, shallowBest: null, shallowCp: 0, legal: 0 }));
+  return { white: sideReport(g.moves, evals, times, signals, 'white', firstSide), black: sideReport(g.moves, evals, times, signals, 'black', firstSide), analysed };
 }

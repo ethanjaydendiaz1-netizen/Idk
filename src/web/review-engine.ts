@@ -12,7 +12,7 @@ import { summarise } from '../shared/uci.ts';
 import type { BuildItem } from './analyse.tsx';
 import { api } from './lib.tsx';
 import { assertEnginesAllowed, noteEngineUse } from './fairplay.ts';
-
+import { studentThread } from './student-search.ts';
 import { clampSettings, describeSettings, REVIEW_CAPS, REVIEW_DEFAULTS, wallTimeout, type ReviewSettings } from '../shared/review-settings.ts';
 
 export interface ReviewEngine { name: string; twoLines: boolean; budget: string; settings: ReviewSettings; evaluate(fen: string, signal: AbortSignal): Promise<PositionEval>; dispose(): void }
@@ -93,12 +93,10 @@ async function stockfish(b: BuildItem, settings: ReviewSettings): Promise<Review
   };
 }
 
-/** The student engine, searching in its own thread (public/student.js); aborting ends that thread and the next search starts a new one. */
 function student(settings: ReviewSettings): ReviewEngine {
   const l = settings.limit;
   const limits: SearchLimits = l.type === 'nodes' ? { nodes: l.value } : l.type === 'depth' ? { depth: l.value } : { movetimeMs: l.value };
-  let worker: Worker | null = null, next = 0;
-  const end = () => { worker?.terminate(); worker = null; };
+  const thread = studentThread();
   return {
     name: STUDENT.name, twoLines: false, settings, budget: describeSettings(settings, true),
     async evaluate(fen, signal) {
@@ -106,22 +104,10 @@ function student(settings: ReviewSettings): ReviewEngine {
       const pos = Chess.fromSetup(parseFen(fen).unwrap()).unwrap();
       const over = terminalEval(pos);
       if (over) return over;
-      if (signal.aborted) throw new Error('Stopped.');
-      const w = (worker ??= new Worker('/student.js', { type: 'module' })), id = ++next;
-      const r = await new Promise<{ score: number; best: string | null; pv: string[] }>((resolve, reject) => {
-        const stop = () => { end(); reject(new Error('Stopped.')); };
-        signal.addEventListener('abort', stop, { once: true });
-        w.onmessage = (e: MessageEvent) => {
-          if (e.data.id !== id) return;
-          signal.removeEventListener('abort', stop);
-          if (e.data.error) reject(new Error(e.data.error)); else resolve(e.data);
-        };
-        w.onerror = e => { signal.removeEventListener('abort', stop); end(); reject(new Error(`The student engine failed: ${e.message}`)); };
-        w.postMessage({ id, fen, limits });
-      });
+      const r = await thread.search(fen, limits, signal);
       const mate = Math.abs(r.score) >= MATE_BOUND ? Math.sign(r.score) * Math.ceil((MATE - Math.abs(r.score)) / 2) : null;
       return { cp: mate === null ? r.score : 0, mate, best: r.best, pv: r.pv };
     },
-    dispose: end,
+    dispose: thread.dispose,
   };
 }

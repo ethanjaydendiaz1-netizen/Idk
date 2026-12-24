@@ -78,7 +78,7 @@ try {
   assert.equal(await page.locator('.board span').count(), 64);
   await shot('4-experiment');
 
-  await page.getByRole('link', { name: 'Overview' }).click();
+  await page.getByRole('link', { name: 'Home', exact: true }).click();
   await page.getByRole('link', { name: 'Italian Game replies' }).waitFor();
   await shot('5-overview');
 
@@ -122,8 +122,8 @@ try {
   assert.equal(await page.locator('.pv').count(), 3);
   const best = await page.locator('.best').innerText();
   assert.match(best, /Best move \S+/);
-  await page.getByRole('button', { name: 'Next' }).click();
-  assert.equal(await page.locator('.board span.hl').count(), 2);
+  await page.getByRole('button', { name: 'Forward one move' }).click();
+  assert.equal(await page.locator('.board.play button.last').count(), 2);
   await shot('9-analysis');
 
   await page.getByLabel('Only consider this move').fill('f8c5');

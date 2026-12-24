@@ -1,13 +1,13 @@
 // Subcommands of dist/ucrn-train.mjs other than "match" (which lives in src/cli/train.ts).
-import { compareSystems, elo, glicko, printed, readRatedGames } from './ratings.ts';
-import { appendFileSync, existsSync, mkdirSync, writeFileSync } from 'node:fs';
+import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 import type { SearchLimit } from '../engine/limits.ts';
 import { searchLimitValid } from '../engine/limits.ts';
-import { materialModel, MODEL_KINDS, type ModelKind } from '../mini/model.ts';
+import { materialModel, MODEL_KINDS, validateModel, type ModelKind } from '../mini/model.ts';
 import { buildDataset, DEFAULT_BUILD, DEFAULT_EXTRACT, extractPositions, fileInfo, readJsonl, type LabelledSample } from './data.ts';
 import { DEFAULT_IMPORT, importEvals } from './packed.ts';
+import { sha256Hex } from './rng.ts';
 import { ModelRegistry } from './registry.ts';
 import { DEFAULT_TRAIN, type TrainConfig } from './trainer.ts';
 import { hardware, readGames } from './match.ts';
@@ -20,6 +20,8 @@ import { EngineFactory } from './engines.ts';
 import { bench } from './bench.ts';
 import { runLeague } from './league.ts';
 import { analyseGame, type PendingGame } from './fairplay.ts';
+import { compareSystems, elo, glicko, printed, readRatedGames } from './ratings.ts';
+import { visitedPositions } from './visited.ts';
 
 export interface Command { help: string; run(args: string[]): Promise<void> }
 
@@ -81,6 +83,19 @@ export const commands: Record<string, Command> = {
       console.log(JSON.stringify({ version: m.version, counts: m.counts, dropped: m.dropped, source: m.source }, null, 1));
     },
   },
+  visited: {
+    help: '--data DIR [--model FILE] --out DIR --count N [--teacher shipped:stockfish-19-lite-single] [--teacher-limit nodes:2000] [--nodes 5000] [--per-search 24] [--seed 1] [--note TEXT]   positions the model’s own search asks it about, scored by a stronger engine; train on both: --data DIR,OUT',
+    async run(args) {
+      const { values: v } = parseArgs({ args, options: { data: { type: 'string' }, model: { type: 'string' }, out: { type: 'string' }, count: { type: 'string' }, teacher: { type: 'string', default: 'shipped:stockfish-19-lite-single' }, 'teacher-limit': { type: 'string', default: 'nodes:2000' },
+        nodes: { type: 'string', default: '5000' }, 'per-search': { type: 'string', default: '24' }, seed: { type: 'string', default: '1' }, note: { type: 'string', default: '' } } });
+      if (!v.data || !v.out || !v.count) throw new Error('visited needs --data, --out and --count.');
+      const whole = (x: string, name: string) => { const n = Number(x); if (!Number.isInteger(n) || n < 1) throw new Error(`${name} is a whole number of 1 or more.`); return n; };
+      const text = v.model ? readFileSync(v.model, 'utf8') : null;
+      const m = await visitedPositions({ data: v.data, model: text ? validateModel(JSON.parse(text)) : materialModel(), modelId: text ? sha256Hex(text) : 'material', teacher: v.teacher!, teacherLimit: limit(v['teacher-limit']!),
+        nodes: whole(v.nodes!, '--nodes'), perRoot: whole(v['per-search']!, '--per-search'), count: whole(v.count, '--count'), seed: Number(v.seed), note: v.note! }, v.out, s => console.error(s));
+      console.log(JSON.stringify({ version: m.version, counts: m.counts, dropped: m.dropped, source: m.source }, null, 1));
+    },
+  },
   'rating-check': {
     help: '--pgn games.pgn[.zst] [--max N] [--warm 0.5] [--seed S]   how well the site’s rating rule predicts rated games of ordinary chess (Lichess open database format), against Elo and separate ratings by speed',
     async run(args) {
@@ -99,7 +114,7 @@ export const commands: Record<string, Command> = {
     },
   },
   train: {
-    help: '--data DIR --registry DIR [--model linear|tapered|mlp|nnue] [--hidden 32] [--buckets 4] [--lambda 0.75] [--epochs 30] [--batch 512] [--lr-cp 2] [--lr-act 0.002] [--seed S] [--init MODEL_ID] [--l2 DECAY] [--anchor DECAY] [--select blended|result] [--patience N] [--lr-end SHARE] [--note TEXT]',
+    help: '--data DIR[,DIR] --registry DIR [--model linear|tapered|mlp|nnue] [--hidden 32] [--buckets 4] [--lambda 0.75] [--epochs 30] [--batch 512] [--lr-cp 2] [--lr-act 0.002] [--seed S] [--init MODEL_ID] [--l2 DECAY] [--anchor DECAY] [--select blended|result] [--patience N] [--lr-end SHARE] [--note TEXT]',
     async run(args) {
       const { values: v } = parseArgs({ args, options: { buckets: { type: 'string' }, 'lr-end': { type: 'string' }, data: { type: 'string' }, registry: { type: 'string' }, model: { type: 'string' }, hidden: { type: 'string' }, lambda: { type: 'string' }, epochs: { type: 'string' }, batch: { type: 'string' }, 'lr-cp': { type: 'string' }, 'lr-act': { type: 'string' }, seed: { type: 'string' }, init: { type: 'string' }, note: { type: 'string', default: '' }, 'no-warm-start': { type: 'boolean' }, l2: { type: 'string' }, anchor: { type: 'string' }, select: { type: 'string' }, patience: { type: 'string' } } });
       if (!v.data || !v.registry) throw new Error('train needs --data and --registry.');

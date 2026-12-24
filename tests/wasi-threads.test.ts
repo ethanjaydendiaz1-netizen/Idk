@@ -9,6 +9,7 @@ import { describe, expect, it } from 'vitest';
 import { parseFen } from 'chessops/fen';
 import { Chess } from 'chessops/chess';
 import { makeUci, parseUci } from 'chessops/util';
+import { UciEngine } from '../src/engine/uci-engine.ts';
 import { memoryImport, Stdin, usesThreads } from '../src/engine/wasi-proc.ts';
 import { RELEASE_PACKAGES } from '../src/shared/release.ts';
 import { wasiProblem } from '../src/web/play/my-engines.ts';
@@ -133,6 +134,7 @@ describe.skipIf(!present(threadsPkg))('pawnocchio 2.0.1 with WebAssembly threads
     await withEngine(bytes, module, async r => {
       const moves: string[] = [];
       for (let ply = 0; ply < 12; ply++) {
+        await r.until('readyok', 'isready'); // the thread that printed "bestmove" may still be going idle
         if (ply % 4 === 0) await r.until('readyok', `setoption name Threads value ${1 + ply / 4}`, 'isready');
         r.proc.send(`position startpos${moves.length ? ` moves ${moves.join(' ')}` : ''}`);
         const best = bestOf(await r.until('bestmove', ply % 2 ? 'go movetime 100' : 'go nodes 20000'));
@@ -140,6 +142,7 @@ describe.skipIf(!present(threadsPkg))('pawnocchio 2.0.1 with WebAssembly threads
         moves.push(makeUci(parseUci(best)!));
       }
       expect(r.proc.threadCount).toBe(4);
+      await r.until('readyok', 'isready');
       await r.until('readyok', 'setoption name Threads value 1', 'isready');
       // A finished thread's worker is closed when its last message arrives, which can be just after "readyok".
       for (let k = 0; r.proc.threadCount > 2 && k < 50; k++) await new Promise(res => setTimeout(res, 20));
@@ -149,17 +152,19 @@ describe.skipIf(!present(threadsPkg))('pawnocchio 2.0.1 with WebAssembly threads
     });
   }, 120_000);
 
-  it('repeats a one-thread node-limited search exactly after ucinewgame', async () => {
-    await withEngine(bytes, module, async r => {
+  it('repeats a one-thread node-limited search exactly, when each new game starts the moment the last search answers', async () => {
+    const r = await startProcess(bytes, module);
+    const engine = new UciEngine({ post: c => r.proc.send(c), listen(line) { r.onLine = line; }, terminate: () => r.proc.terminate() });
+    try {
+      await engine.start();
       const once = async () => {
-        r.lines.length = 0;
-        await r.until('readyok', 'ucinewgame', 'isready');
-        const best = await r.until('bestmove', 'position startpos moves d2d4 g8f6', 'go nodes 30000');
-        const last = r.lines.filter(l => l.startsWith('info depth')).at(-1)!.replace(/ (nps|time|hashfull) \d+/g, '');
-        return `${last} ${best}`;
+        const x = await engine.analyse({ fen: 'r1bqkbnr/pppp1ppp/2n5/4p3/2B1P3/5N2/PPPP1PPP/RNBQK2R b KQkq - 3 3', limit: { type: 'nodes', value: 30_000 } });
+        return [...x.rawLines.filter(l => l.startsWith('info depth')).map(l => l.replace(/ (nps|time|hashfull) \d+/g, '')), x.bestMove];
       };
-      expect(await once()).toBe(await once());
-    });
+      const first = await once();
+      expect(first.length).toBeGreaterThan(5);
+      for (let k = 0; k < 12; k++) expect(await once()).toEqual(first);
+    } finally { engine.dispose(); }
   }, 60_000);
 
   it('plays Chess960 castling and keeps to a time limit with threads', async () => {

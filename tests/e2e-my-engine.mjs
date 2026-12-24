@@ -63,7 +63,7 @@ try {
   await a.getByLabel('You play').selectOption('white');
   await a.getByRole('button', { name: 'Play pawnocchio 2.0.1' }).click();
   await sq(a, 'e2').click(); await sq(a, 'e4').click();
-  await a.waitForFunction(() => /^1\. e2e4 \S+/.test(document.querySelector('.movelist div')?.textContent ?? ''), null, { timeout: 60_000 });
+  await a.waitForFunction(() => /^1\. e4 \S+/.test(document.querySelector('.movelist div')?.textContent ?? ''), null, { timeout: 60_000 });
   await a.screenshot({ path: 'tests/shots/71-play-my-engine.png' });
   step(`after a reload it is still there, and plays a game (${(await a.locator('.movelist div').first().textContent()).trim()})`);
 
@@ -103,7 +103,7 @@ try {
   await a.getByLabel('You play').selectOption('white');
   await a.getByRole('button', { name: 'Play pawnocchio 2.0.1' }).click();
   await sq(a, 'd2').click(); await sq(a, 'd4').click();
-  await a.waitForFunction(() => /^1\. d2d4 \S+/.test(document.querySelector('.movelist div')?.textContent ?? ''), null, { timeout: 60_000 });
+  await a.waitForFunction(() => /^1\. d4 \S+/.test(document.querySelector('.movelist div')?.textContent ?? ''), null, { timeout: 60_000 });
   const engineWorkers = workers.filter(u => u.endsWith('/wasi-thread.js')).length;
   assert.ok(engineWorkers >= 1 + threads, `the engine ran on its own threads (${engineWorkers} engine workers for ${threads} search threads)`);
   step(`an engine built with WebAssembly threads is accepted too, and plays with ${threads} search threads (${engineWorkers} engine workers)`);

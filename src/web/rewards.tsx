@@ -4,6 +4,7 @@ import { ESTABLISHED, POOL_NAMES, type Pool, type PoolRating } from '../shared/r
 import { MistakeTrainer } from './review.tsx';
 import { createKey, forgetKey, rewardKey, setEquipped, useCosmetics, useKey } from './cosmetics.ts';
 import { api, Board, Field, when } from './lib.tsx';
+import { keepMe } from './me.ts';
 import { rewards, Shop, type PayConfig } from './shop.tsx';
 
 export interface Me {
@@ -253,7 +254,7 @@ export function Rewards({ tab = '' }: { tab?: string }) {
   const load = useCallback(() => {
     setError('');
     if (!rewardKey()) { setMe(null); return; }
-    rewards<Me>('me').then(m => { setMe(m); setEquipped(m.equipped); }, e => setError((e as Error).message));
+    rewards<Me>('me').then(m => { setMe(m); keepMe(m); setEquipped(m.equipped); }, e => setError((e as Error).message));
   }, []);
   useEffect(load, [load, key]);
   useEffect(() => { api<Catalog>('/rewards/catalog').then(setCatalog, () => {}); }, []);
@@ -268,7 +269,7 @@ export function Rewards({ tab = '' }: { tab?: string }) {
     const t = [3000, 8000, 20000].map(ms => setTimeout(load, ms));
     return () => t.forEach(clearTimeout);
   }, [paid, load]);
-  const got = (m: Me) => { setMe(m); setEquipped(m.equipped); };
+  const got = (m: Me) => { setMe(m); keepMe(m); setEquipped(m.equipped); };
   const guest = !key, who = guest ? GUEST : me;
   return (
     <>

@@ -25,6 +25,10 @@ export interface Env {
   GITHUB_API?: string;
   UPSTREAM_CHECK_MS?: string;
   ENVIRONMENT?: string;
+  /** Where visitors can get this site's source code (an https address), as its licence asks. */
+  SOURCE_URL?: string;
+  /** How visitors reach the owner: an https address or an email address. */
+  CONTACT?: string;
 }
 
 export class ApiError extends Error {

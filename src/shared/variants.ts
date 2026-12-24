@@ -2,6 +2,7 @@
 // move is checked here before it is stored). Nine variants come from chessops; fog of war is implemented in this file, because it is
 // not a chess position in the usual sense: there is no check, kings can be captured, and each side sees only part of the board.
 import { attacks } from 'chessops/attacks';
+import { makeSan } from 'chessops/san';
 import { makeFen, parseFen } from 'chessops/fen';
 import { SquareSet } from 'chessops/squareSet';
 import type { Setup } from 'chessops/setup';
@@ -113,6 +114,49 @@ export function play(id: VariantId, fen: string, uci: string): string | null {
   if (!move) return null;
   pos.play(normalizeMove(pos, move));
   return makeFen(pos.toSetup());
+}
+
+/** The square of the king that is in check, if the mode has check. */
+export function checkSquare(id: VariantId, fen: string): string | null {
+  const v = variantOf(id);
+  const pos = v?.rules ? position(v, fen) : null;
+  if (!pos || !pos.isCheck()) return null;
+  const king = pos.board.kingOf(pos.turn);
+  return king === undefined ? null : makeSquare(king);
+}
+
+/**
+ * The moves of a game in the notation players read ("Nf3"). A move that is not known (hidden by fog) stays null, and in fog,
+ * where the usual notation would give away what the fog hides, moves stay as squares.
+ */
+export function sanMoves(id: VariantId, start: string, moves: (string | null)[]): (string | null)[] {
+  const v = variantOf(id);
+  const pos = v?.rules ? position(v, start) : null;
+  if (!pos) return moves;
+  const out: (string | null)[] = [];
+  for (const m of moves) {
+    const move = m ? parseUci(m) : undefined;
+    if (!move || !pos.isLegal(normalizeMove(pos, move))) return [...out, ...moves.slice(out.length)];
+    const legal = normalizeMove(pos, move);
+    out.push(makeSan(pos, legal).replace(/^@/, 'P@'));
+    pos.play(legal);
+  }
+  return out;
+}
+
+/** What each side has taken, most valuable first, and who is ahead by the usual values. Only for modes that start with the ordinary set. */
+export function captured(id: VariantId, fen: string): { byWhite: string[]; byBlack: string[]; lead: number } | null {
+  if (id !== 'standard' && id !== 'chess960' && id !== 'kingofthehill' && id !== 'threecheck') return null;
+  const FULL: Record<string, number> = { q: 1, r: 2, b: 2, n: 2, p: 8 }, VALUE: Record<string, number> = { q: 9, r: 5, b: 3, n: 3, p: 1 };
+  const board = fen.split(' ')[0]!;
+  const count = (c: string) => board.split(c).length - 1;
+  // A promoted pawn is a pawn missing, not a pawn taken: extra pieces of a kind are set against the missing pawns.
+  const missing = (letter: (k: string) => string) => {
+    const extra = ['q', 'r', 'b', 'n'].reduce((n, k) => n + Math.max(0, count(letter(k)) - FULL[k]!), 0);
+    return ['q', 'r', 'b', 'n', 'p'].flatMap(k => Array<string>(Math.max(0, FULL[k]! - count(letter(k)) - (k === 'p' ? extra : 0))).fill(letter(k)));
+  };
+  const worth = (letter: (k: string) => string) => Object.entries(VALUE).reduce((n, [k, v]) => n + v * count(letter(k)), 0);
+  return { byWhite: missing(k => k), byBlack: missing(k => k.toUpperCase()), lead: worth(k => k.toUpperCase()) - worth(k => k) };
 }
 
 const repetitionKey = (fen: string) => fen.split(' ').slice(0, 4).join(' ');

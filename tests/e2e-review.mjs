@@ -127,7 +127,7 @@ try {
   assert.equal(await page.locator('.review-moves, .review-main').first().isVisible(), true);
   await page.evaluate(() => sessionStorage.clear());
   await page.goto(`${srv.url}/#/`);
-  await page.getByRole('heading', { name: 'Where engines disagree, look closer' }).waitFor();
+  await page.getByRole('heading', { name: 'Play chess and find out why you won or lost' }).waitFor();
   await page.goto(`${srv.url}/#/review`);
   await page.getByLabel('Game (PGN)').waitFor();
   step('a pasted PGN is checked move by move, then reviewed on this device');

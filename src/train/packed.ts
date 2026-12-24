@@ -2,6 +2,7 @@
 // compact training dataset:
 //
 //   import-evals  evaluations.jsonl[.zst] -> dataset dir   quiet positions with a deep score, split without leaks, checksummed
+//   visited       dataset + model -> dataset dir          the positions that model's own search asks it about (visited.ts)
 //
 // Each position takes 32 bytes: an occupancy bitboard (8), a piece code for each occupied square in ascending order (16), the
 // score in centipawns from White's side (2), the side to move (1), the depth (1) and its split group (4), little-endian.
@@ -22,18 +23,18 @@ export const RECORD = 32;
 const ROLE: Record<Role, number> = { pawn: 0, knight: 1, bishop: 2, rook: 3, queen: 4, king: 5 };
 const SKIPPABLE = 0x184d2a50, MAX_FRAME = 256 << 20;
 
-export interface ImportOptions {
+export interface SplitOptions { seed: number; valFraction: number; testFraction: number }
+export interface ImportOptions extends SplitOptions {
   /** Shallowest search accepted. */ minDepth: number;
   /** Largest score kept, in centipawns: a static evaluation has nothing to learn from a decided position. */ maxAbsCp: number;
   /** Stop after this many kept positions; null reads everything. */ max: number | null;
-  seed: number; valFraction: number; testFraction: number;
 }
 export const DEFAULT_IMPORT: ImportOptions = { minDepth: 20, maxAbsCp: 2000, max: null, seed: 1, valFraction: 0.02, testFraction: 0.02 };
 
 export interface PackedManifest {
   format: 'ucrn-packed-dataset-1'; version: string;
-  source: { file: string; bytes: number; bytesRead: number; sha256: string; complete: boolean; note: string }[];
-  options: ImportOptions; splitRule: string;
+  source: Record<string, unknown>[];
+  options: SplitOptions & Record<string, unknown>; splitRule: string;
   counts: Record<Split, { samples: number; groups: number }>;
   dropped: Record<string, number>;
   files: Record<Split, { file: string; sha256: string; bytes: number }>;
@@ -161,51 +162,93 @@ export function decodeRecords(b: Buffer): Encoded {
   return { feats, offsets, white, target: teacher, teacher, result: new Float64Array(n).fill(NaN), n };
 }
 
+/** Collects positions, sorts them into splits by pawn structure, drops repeats, and writes the dataset folder. */
+export class PackedWriter {
+  kept = 0;
+  readonly dropped: Record<string, number> = {};
+  private chunks: Record<Split, Buffer[]> = { train: [], val: [], test: [] };
+  private counts: Record<Split, number> = { train: 0, val: 0, test: 0 };
+  private groups: Record<Split, Set<number>> = { train: new Set(), val: new Set(), test: new Set() };
+  private seen = new Set<string>();
+
+  constructor(private dir: string, private o: SplitOptions) {
+    if (existsSync(join(dir, 'manifest.json'))) throw new Error(`${dir} already holds a dataset; datasets are never overwritten. Choose a new directory.`);
+  }
+  drop(why: string) { this.dropped[why] = (this.dropped[why] ?? 0) + 1; }
+  /** Whether this position is already in, so that a caller can skip scoring it. */
+  has(placement: string, white: boolean) { return this.seen.has(`${placement}${white ? 'w' : 'b'}`); }
+
+  add(r: { feats: number[]; cp: number; white: boolean; depth: number; placement: string }) {
+    if (this.has(r.placement, r.white)) return this.drop('duplicate');
+    this.seen.add(`${r.placement}${r.white ? 'w' : 'b'}`);
+    const { seed, testFraction, valFraction } = this.o;
+    const name = groupOf(r.placement), u = unitHash(`${seed}:${name}`), group = parseInt(sha256Hex(name).slice(0, 8), 16);
+    const split: Split = u < testFraction ? 'test' : u < testFraction + valFraction ? 'val' : 'train';
+    const i = this.counts[split]++ % 4096;
+    if (i === 0) this.chunks[split].push(Buffer.alloc(4096 * RECORD));
+    packRecord(r, group, this.chunks[split].at(-1)!, i * RECORD);
+    this.groups[split].add(group); this.kept++;
+  }
+
+  finish(source: PackedManifest['source'], options: PackedManifest['options']): PackedManifest {
+    mkdirSync(this.dir, { recursive: true });
+    const files = {} as PackedManifest['files'], counts = {} as PackedManifest['counts'];
+    for (const s of SPLITS) {
+      const data = Buffer.concat(this.chunks[s]).subarray(0, this.counts[s] * RECORD);
+      writeFileSync(join(this.dir, `${s}.bin`), data);
+      files[s] = { file: `${s}.bin`, sha256: sha256Hex(data), bytes: data.length };
+      counts[s] = { samples: this.counts[s], groups: this.groups[s].size };
+    }
+    const body: Omit<PackedManifest, 'version'> = { format: 'ucrn-packed-dataset-1', source, options,
+      splitRule: 'split = sha256(seed:pawn structure) against test/val fractions; with fewer than three pawns, the pieces on the board are part of the structure',
+      counts, dropped: this.dropped, files };
+    const manifest: PackedManifest = { ...body, version: sha256Hex(JSON.stringify(body)) };
+    writeFileSync(join(this.dir, 'manifest.json'), `${JSON.stringify(manifest, null, 2)}\n`);
+    return manifest;
+  }
+}
+
 /** Reads evaluation files into a new packed dataset folder. */
 export async function importEvals(files: string[], dir: string, o: ImportOptions, note = '', log: (s: string) => void = () => {}): Promise<PackedManifest> {
-  if (existsSync(join(dir, 'manifest.json'))) throw new Error(`${dir} already holds a dataset; datasets are never overwritten. Choose a new directory.`);
-  const chunks: Record<Split, Buffer[]> = { train: [], val: [], test: [] }, counts: Record<Split, number> = { train: 0, val: 0, test: 0 };
-  const groups: Record<Split, Set<number>> = { train: new Set(), val: new Set(), test: new Set() };
-  const dropped: Record<string, number> = {}, source: PackedManifest['source'] = [], seen = new Set<string>();
-  let kept = 0, read = 0;
+  const w = new PackedWriter(dir, o), source: PackedManifest['source'] = [];
+  let read = 0;
   for (const file of files) {
-    if (o.max !== null && kept >= o.max) break;
+    if (o.max !== null && w.kept >= o.max) break;
     const { lines, report } = openLines(file);
     for await (const line of lines) {
       if (!line) continue;
-      if (++read % 500_000 === 0) log(`${read} positions read, ${kept} kept`);
+      if (++read % 500_000 === 0) log(`${read} positions read, ${w.kept} kept`);
       const r = importLine(line, o);
-      if ('drop' in r) { dropped[r.drop] = (dropped[r.drop] ?? 0) + 1; continue; }
-      const key = `${r.placement}${r.white ? 'w' : 'b'}`;
-      if (seen.has(key)) { dropped.duplicate = (dropped.duplicate ?? 0) + 1; continue; }
-      seen.add(key);
-      const name = groupOf(r.placement), u = unitHash(`${o.seed}:${name}`), group = parseInt(sha256Hex(name).slice(0, 8), 16);
-      const split: Split = u < o.testFraction ? 'test' : u < o.testFraction + o.valFraction ? 'val' : 'train';
-      const i = counts[split]++ % 4096;
-      if (i === 0) chunks[split].push(Buffer.alloc(4096 * RECORD));
-      packRecord(r, group, chunks[split].at(-1)!, i * RECORD);
-      groups[split].add(group);
-      if (++kept === o.max) break;
+      if ('drop' in r) { w.drop(r.drop); continue; }
+      w.add(r);
+      if (w.kept === o.max) break;
     }
     source.push({ file: basename(file), bytes: statSync(file).size, ...report(), note });
   }
-  mkdirSync(dir, { recursive: true });
-  const out = {} as PackedManifest['files'], tally = {} as PackedManifest['counts'];
-  for (const s of SPLITS) {
-    const data = Buffer.concat(chunks[s]).subarray(0, counts[s] * RECORD);
-    writeFileSync(join(dir, `${s}.bin`), data);
-    out[s] = { file: `${s}.bin`, sha256: sha256Hex(data), bytes: data.length };
-    tally[s] = { samples: counts[s], groups: groups[s].size };
-  }
-  const body: Omit<PackedManifest, 'version'> = { format: 'ucrn-packed-dataset-1', source, options: o,
-    splitRule: 'split = sha256(seed:pawn structure) against test/val fractions; with fewer than three pawns, the pieces on the board are part of the structure',
-    counts: tally, dropped, files: out };
-  const manifest: PackedManifest = { ...body, version: sha256Hex(JSON.stringify(body)) };
-  writeFileSync(join(dir, 'manifest.json'), `${JSON.stringify(manifest, null, 2)}\n`);
-  return manifest;
+  return w.finish(source, { ...o });
 }
 
 export const isPacked = (dir: string) => { try { return JSON.parse(readFileSync(join(dir, 'manifest.json'), 'utf8')).format === 'ucrn-packed-dataset-1'; } catch { return false; } };
+
+/** The piece-placement field of a FEN, from feature numbers. */
+export function placementOf(feats: ArrayLike<number>): string {
+  const at = new Array<string>(64).fill('');
+  for (let i = 0; i < feats.length; i++) { const f = feats[i]!, c = 'pnbrqk'[(f >> 6) % 6]!; at[f & 63] = f < 384 ? c.toUpperCase() : c; }
+  return Array.from({ length: 8 }, (_, r) => at.slice((7 - r) * 8, (8 - r) * 8).map(p => p || '1').join('').replace(/1+/g, m => String(m.length))).join('/');
+}
+
+/** Several sets of positions as one. */
+export function joinSets(sets: Encoded[]): Encoded {
+  if (sets.length === 1) return sets[0]!;
+  const n = sets.reduce((t, s) => t + s.n, 0), offsets = new Int32Array(n + 1);
+  const cat = <T extends Uint16Array | Uint8Array | Float64Array>(make: new (n: number) => T, get: (s: Encoded) => T) => {
+    const out = new make(sets.reduce((t, s) => t + get(s).length, 0)); let at = 0; for (const s of sets) { out.set(get(s), at); at += get(s).length; } return out; };
+  let i = 0, base = 0;
+  for (const s of sets) { for (let k = 0; k < s.n; k++) offsets[i++] = base + s.offsets[k]!; base += s.offsets[s.n]!; }
+  offsets[n] = base;
+  const target = cat(Float64Array, s => s.target), teacher = cat(Float64Array, s => s.teacher);
+  return { feats: cat(Uint16Array, s => s.feats), offsets, white: cat(Uint8Array, s => s.white), target, teacher, result: cat(Float64Array, s => s.result), n };
+}
 
 /** Loads one split after checking the manifest's version and the file's checksum. */
 export function loadPacked(dir: string, split: Split): { manifest: PackedManifest; data: Encoded } {

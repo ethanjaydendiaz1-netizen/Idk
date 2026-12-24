@@ -1,6 +1,6 @@
-// The board you play on: click a piece, then a square. Shows legal targets, the last move, fog, Crazyhouse pockets and promotion
+// The board you play on: drag a piece, or click it and then a square. Shows legal targets, a king in check, the last move, fog, Crazyhouse pockets and promotion
 // choices. Every square is a button with a spoken name, so the board works from the keyboard and with a screen reader.
-import { useState } from 'react';
+import { useRef, useState, type PointerEvent } from 'react';
 import { parseFen } from 'chessops/fen';
 import type { Equipped } from '../../shared/rewards.ts';
 import { boardClass, boardStyle, useCosmetics } from '../cosmetics.ts';
@@ -11,7 +11,7 @@ const NAMES: Record<string, string> = { p: 'pawn', n: 'knight', b: 'bishop', r: 
 
 export interface PlayBoardProps {
   fen: string; orientation: 'white' | 'black'; legal: string[]; onMove?: (uci: string) => void;
-  lastMove?: string | null; visible?: string[] | null; looks?: Equipped; stand3d?: boolean; label?: string;
+  lastMove?: string | null; visible?: string[] | null; looks?: Equipped; stand3d?: boolean; label?: string; /** The square of a king in check. */ check?: string | null;
 }
 
 function squaresOf(fen: string): Map<string, string> {
@@ -31,7 +31,7 @@ function pockets(fen: string): { white: Record<string, number>; black: Record<st
 }
 const ROLE_LETTER: Record<string, string> = { pawn: 'P', knight: 'N', bishop: 'B', rook: 'R', queen: 'Q' };
 
-export function PlayBoard({ fen, orientation, legal, onMove, lastMove, visible, looks, stand3d, label }: PlayBoardProps) {
+export function PlayBoard({ fen, orientation, legal, onMove, lastMove, visible, looks, stand3d, label, check }: PlayBoardProps) {
   const mine = useCosmetics().equipped;
   const e = looks ?? mine;
   const [from, setFrom] = useState<string | null>(null);
@@ -46,14 +46,54 @@ export function PlayBoard({ fen, orientation, legal, onMove, lastMove, visible, 
   const files = orientation === 'white' ? [...FILES] : [...FILES].reverse();
   const coords = e.mods.includes('mod-coordinates');
 
+  /** Moves from one square (or pocket) to another if that is legal; asks which piece when a pawn promotes. */
+  function go(a: string, sq: string): boolean {
+    const options = legal.filter(m => (a.includes('@') ? m === `${a}${sq}` : m.startsWith(`${a}${sq}`)));
+    if (!options.length) return false;
+    if (options.length > 1) { setFrom(a); setPromo({ from: a, to: sq, options }); return true; }
+    setFrom(null); onMove!(options[0]!);
+    return true;
+  }
+  const canStart = (sq: string) => !!onMove && legal.some(m => m.startsWith(sq));
   function click(sq: string) {
-    if (!onMove) return;
-    if (from && (drops ? drops.has(sq) : targets.has(sq))) {
-      const options = legal.filter(m => (drops ? m === `${from}${sq}` : m.startsWith(`${from}${sq}`)));
-      if (options.length > 1) { setPromo({ from, to: sq, options }); return; }
-      setFrom(null); onMove(options[0]!); return;
+    if (!onMove || dragged.current) { dragged.current = false; return; }
+    if (from && go(from, sq)) return;
+    setFrom(from === sq ? null : canStart(sq) ? sq : null);
+  }
+
+  // Dragging: the piece follows the pointer and the move is made where it is let go. Letting go anywhere else puts it back.
+  const board = useRef<HTMLDivElement>(null);
+  const drag = useRef<{ sq: string; piece: HTMLElement; x: number; y: number; moving: boolean; over: Element | null } | null>(null);
+  const dragged = useRef(false);
+  const squareAt = (e: PointerEvent) => document.elementsFromPoint(e.clientX, e.clientY).find(x => x instanceof HTMLElement && x.dataset.sq && board.current?.contains(x)) as HTMLElement | undefined;
+  function pointerDown(e: PointerEvent<HTMLButtonElement>, sq: string) {
+    dragged.current = false;
+    const piece = e.currentTarget.querySelector<HTMLElement>('.pc');
+    if (e.button === 0 && !promo && piece && canStart(sq)) drag.current = { sq, piece, x: e.clientX, y: e.clientY, moving: false, over: null };
+  }
+  function pointerMove(e: PointerEvent) {
+    const d = drag.current;
+    if (!d) return;
+    const dx = e.clientX - d.x, dy = e.clientY - d.y;
+    if (!d.moving) {
+      if (Math.hypot(dx, dy) < 6) return;
+      d.moving = true; setFrom(d.sq);
+      board.current?.setPointerCapture(e.pointerId);
+      d.piece.classList.add('dragging');
     }
-    setFrom(legal.some(m => m.startsWith(sq)) ? sq : null);
+    d.piece.style.transform = `translate(${dx}px, ${dy}px) scale(1.12)`;
+    const over = squareAt(e) ?? null;
+    if (over !== d.over) { d.over?.classList.remove('over'); over?.classList.add('over'); d.over = over; }
+  }
+  function pointerUp(e: PointerEvent, cancelled = false) {
+    const d = drag.current;
+    drag.current = null;
+    if (!d?.moving) return;
+    d.piece.style.transform = ''; d.piece.classList.remove('dragging'); d.over?.classList.remove('over');
+    dragged.current = !cancelled; // the click that follows a drag is not another choice of square
+    setTimeout(() => { dragged.current = false; });
+    const sq = cancelled ? undefined : squareAt(e)?.dataset.sq;
+    if (!sq || (sq !== d.sq && !go(d.sq, sq))) setFrom(null);
   }
   const pocket = pockets(fen);
   const Pocket = ({ color }: { color: 'white' | 'black' }) => pocket && <div className="pocket" aria-label={`${color} pocket`}>
@@ -68,15 +108,15 @@ export function PlayBoard({ fen, orientation, legal, onMove, lastMove, visible, 
   return (
     <div className={`playboard${stand3d ? ' stage3d' : ''}`}>
       <Pocket color={orientation === 'white' ? 'black' : 'white'} />
-      <div className={`board play ${boardClass(e)}${stand3d ? ' stand3d' : ''}`} style={boardStyle(e)} role="grid" aria-label={label ?? 'Chess board'}>
+      <div className={`board play ${boardClass(e)}${stand3d ? ' stand3d' : ''}`} style={boardStyle(e)} ref={board} onPointerMove={pointerMove} onPointerUp={e => pointerUp(e)} onPointerCancel={e => pointerUp(e, true)} role="grid" aria-label={label ?? 'Chess board'}>
         {ranks.map(rank => files.map(file => {
           const sq = `${file}${rank}`, p = pieces.get(sq);
           const dark = (FILES.indexOf(file) + rank) % 2 === 0;
           const hidden = fog && !fog.has(sq);
           const cls = [dark ? 'dark' : 'light', p ? (p === p.toUpperCase() ? 'white' : 'black') : '', last.includes(sq) ? 'last' : '', from === sq ? 'from' : '',
-            (drops ? drops.has(sq) : targets.has(sq)) ? (p ? 'target capture' : 'target') : '', hidden ? 'fog' : ''].filter(Boolean).join(' ');
-          const name = `${sq}${p ? `, ${p === p.toUpperCase() ? 'white' : 'black'} ${NAMES[p.toLowerCase()]}` : hidden ? ', hidden' : ''}`;
-          return <button key={sq} className={cls} onClick={() => click(sq)} aria-label={name} aria-pressed={from === sq} tabIndex={onMove ? 0 : -1}>
+            (drops ? drops.has(sq) : targets.has(sq)) ? (p ? 'target capture' : 'target') : '', hidden ? 'fog' : '', check === sq ? 'check' : '', canStart(sq) ? 'can-move' : ''].filter(Boolean).join(' ');
+          const name = `${sq}${p ? `, ${p === p.toUpperCase() ? 'white' : 'black'} ${NAMES[p.toLowerCase()]}` : hidden ? ', hidden' : ''}${check === sq ? ', in check' : ''}`;
+          return <button key={sq} data-sq={sq} className={cls} onPointerDown={e => pointerDown(e, sq)} onClick={() => click(sq)} aria-label={name} aria-pressed={from === sq} tabIndex={onMove ? 0 : -1}>
             {p && <span className="pc">{pieceContent(p, e)}</span>}
             {coords && rank === (orientation === 'white' ? 1 : 8) && <i className="cf" aria-hidden>{file}</i>}
             {coords && file === (orientation === 'white' ? 'a' : 'h') && <i className="cr" aria-hidden>{rank}</i>}

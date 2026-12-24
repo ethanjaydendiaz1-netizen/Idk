@@ -36,10 +36,24 @@ export function pgn(g: PgnGame, event: string, site: string, white: string, blac
     if (i === g.openingPlies - 1) words.push('{end of opening}');
   });
   words.push(`{${g.termination.replaceAll('_', ' ')}}`, g.result);
+  return `${tags.join('\n')}\n\n${wrap(words)}\n`;
+}
+
+function wrap(words: string[]): string {
   const lines = [''];
   for (const w of words) {
     if (lines.at(-1)!.length + w.length > 79) lines.push(w);
     else lines[lines.length - 1] += (lines.at(-1) ? ' ' : '') + w;
   }
-  return `${tags.join('\n')}\n\n${lines.join('\n')}\n`;
+  return lines.join('\n');
+}
+
+/** One game from the Play page. `san` is its moves as written by sanMoves; `variant` is the mode's name, left out for ordinary chess. */
+export function gamePgn(g: { event: string; site: string; white: string; black: string; result: string; variant: string | null; startFen: string; san: string[]; reason: string | null; at: number }): string {
+  const tags = [tag('Event', g.event), tag('Site', g.site), tag('Date', new Date(g.at).toISOString().slice(0, 10).replaceAll('-', '.')), tag('Round', '-'), tag('White', g.white), tag('Black', g.black), tag('Result', g.result)];
+  if (g.variant) tags.push(tag('Variant', g.variant));
+  if (g.startFen !== START_FEN) tags.push(tag('SetUp', '1'), tag('FEN', g.startFen));
+  const [, turn, , , , first] = g.startFen.split(' '), off = turn === 'b' ? 1 : 0, from = Number(first) || 1;
+  const words = g.san.flatMap((m, i) => { const n = from + Math.floor((i + off) / 2); return (i + off) % 2 === 0 ? [`${n}.`, m] : i === 0 ? [`${n}...`, m] : [m]; });
+  return `${tags.join('\n')}\n\n${wrap([...words, ...(g.reason ? [`{${g.reason.replace(/[{}]/g, '')}}`] : []), g.result])}\n`;
 }

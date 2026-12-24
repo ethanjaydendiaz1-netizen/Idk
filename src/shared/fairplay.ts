@@ -52,7 +52,7 @@ export const FAIRPLAY = {
 } as const;
 
 /** The engine's view of one position: best move and score for the side to move, at full depth and from a short search. */
-export interface PlyEval { best: string | null; cp: number; shallowBest: string | null; shallowCp: number; legal: number }
+export interface PlyEval { best: string | null; cp: number; /** The second-best move's score, if there is one. */ second?: number | null; shallowBest: string | null; shallowCp: number; legal: number }
 /** What the player's page reported about one of their moves. All optional; a move with none is recorded as "none sent". */
 export interface MoveSignal { blurMs?: number; blurs?: number; foreign?: number; untrusted?: boolean; automation?: boolean; engineTab?: boolean; tamper?: number }
 export interface SideFlags { untrusted: number; automation: number; engineTab: number; foreign: number; noClient: number; tamper?: number }

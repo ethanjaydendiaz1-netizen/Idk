@@ -225,12 +225,12 @@ describe('UciEngine.configure', () => {
   it('sends what changed, once, and waits until the engine is ready', async () => {
     const { e, sent } = await engine(both);
     await e.configure([['Threads', 2, 1], ['Hash', 64, 16]]);
-    expect(sent).toEqual(['setoption name Threads value 2', 'setoption name Hash value 64', 'isready']);
+    expect(sent).toEqual(['isready', 'setoption name Threads value 2', 'setoption name Hash value 64', 'isready']);
     sent.length = 0;
     await e.configure([['Threads', 2, 1], ['Hash', 64, 16]]);
     expect(sent).toEqual([]);
     await e.configure([['Threads', 1, 1], ['Hash', 64, 16]]);
-    expect(sent).toEqual(['setoption name Threads value 1', 'isready']);
+    expect(sent).toEqual(['isready', 'setoption name Threads value 1', 'isready']);
   });
 
   it('refuses a value outside what the build allows, rather than searching with something else', async () => {

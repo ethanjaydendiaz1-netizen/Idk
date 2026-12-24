@@ -56,7 +56,12 @@ describe('engine host', () => {
     await f.engine.init();
     expect(f.engine.idName).toBe('Fake');
     expect(await f.engine.analyse(req)).toMatchObject({ bestMove: 'g8f6', completion: 'complete' });
-    expect(f.sent.slice(2)).toEqual(['setoption name MultiPV value 1', 'ucinewgame', 'isready', `position fen ${FEN}`, 'go nodes 100']);
+    expect(f.sent.slice(2)).toEqual(['isready', 'setoption name MultiPV value 1', 'ucinewgame', 'isready', `position fen ${FEN}`, 'go nodes 100']);
+  });
+  it('asks whether the engine is ready before anything that follows a search', async () => {
+    const f = fake(); await f.engine.init(); f.sent.length = 0;
+    await f.engine.analyse({ ...req, keepState: true });
+    expect(f.sent).toEqual(['isready', 'setoption name MultiPV value 1', `position fen ${FEN}`, 'go nodes 100']);
   });
   it('refuses input that is not a legal position, move or limit', async () => {
     const f = fake(); await f.engine.init();

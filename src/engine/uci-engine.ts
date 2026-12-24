@@ -97,6 +97,7 @@ export class UciEngine {
       if (this.applied.get(name) !== value) changes.push([name, value]);
     }
     if (!changes.length) return;
+    await this.ready();
     for (const [name, value] of changes) { this.setOption(name, value); this.applied.set(name, value); }
     await this.waitFor('isready', /^readyok/, 60_000); // a large hash takes a moment to allocate
   }
@@ -106,10 +107,17 @@ export class UciEngine {
     this.send(`setoption name ${name} value ${value}`);
   }
 
+  /**
+   * Waits until the engine has put its last search away. An engine can print "bestmove" just before its search thread goes idle:
+   * pawnocchio loses a new game or a search that arrives in between, and never returns from a change of its thread count.
+   */
+  private ready = () => this.waitFor('isready', /^readyok/, 10_000);
+
   /** Clears the engine's memory of earlier searches. */
   async newGame(): Promise<void> {
+    await this.ready();
     this.send('ucinewgame');
-    await this.waitFor('isready', /^readyok/, 10_000);
+    await this.ready();
   }
 
   /** Always resolves with a completion status once the search has begun. Engine state is reset first. */
@@ -131,9 +139,10 @@ export class UciEngine {
     const rawLines: string[] = [];
     const started = Date.now();
     try {
+      await this.ready();
       if (this.options.some(x => x.name === 'MultiPV')) this.setOption('MultiPV', multipv);
       if (this.options.some(x => x.name === 'UCI_ShowWDL')) this.setOption('UCI_ShowWDL', true);
-      if (!req.keepState) await this.newGame();
+      if (!req.keepState) { this.send('ucinewgame'); await this.ready(); }
       this.send(`position fen ${fen}${history.length ? ` moves ${history.join(' ')}` : ''}`);
       if (o.signal?.aborted) return { bestMove: null, completion: 'stopped', rawLines, wallMs: 0 };
 

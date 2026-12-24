@@ -1,0 +1,22 @@
+import { describe, expect, it } from 'vitest';
+import { levelsOf, limitOf, type EngineKind } from '../src/web/play/levels.ts';
+
+describe('strengths on the Play page', () => {
+  it('gives every level of an engine its own search', () => {
+    for (const k of ['stockfish', 'pawnocchio', 'own', 'student', 'lc0'] as EngineKind[]) for (const gm of [false, true]) {
+      const limits = levelsOf(k, gm).map(l => JSON.stringify(limitOf(l)));
+      expect(new Set(limits).size, k).toBe(limits.length);
+    }
+  });
+  it('makes Grandmaster ten times the strongest free level', () => {
+    for (const k of ['stockfish', 'pawnocchio', 'student'] as EngineKind[]) {
+      const free = levelsOf(k, false), all = levelsOf(k, true);
+      expect(all.slice(0, -1)).toEqual(free);
+      expect(all.at(-1)!.name).toBe('Grandmaster');
+      const [strongest, gm] = [limitOf(free.at(-1)!), limitOf(all.at(-1)!)];
+      expect(gm.type).toBe(strongest.type);
+      expect(gm.value).toBe(10 * strongest.value);
+    }
+    for (const k of ['own', 'lc0', 'bot'] as EngineKind[]) expect(levelsOf(k, true)).toEqual(levelsOf(k, false));
+  });
+});

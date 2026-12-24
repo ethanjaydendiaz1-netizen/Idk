@@ -6,7 +6,11 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync
 const common = { bundle: true, minify: true, format: 'esm', target: 'es2022', write: false, define: { 'process.env.NODE_ENV': '"production"' }, legalComments: 'eof' };
 const [js] = (await build({ ...common, entryPoints: ['src/web/app.tsx'], jsx: 'automatic' })).outputFiles;
 const [css] = (await build({ ...common, entryPoints: ['src/web/styles.css'], loader: { '.svg': 'dataurl' } })).outputFiles;
-const html = '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>UCRN</title><link rel="icon" href="data:,"><link rel="stylesheet" href="/app.css"></head><body><div id="root"></div><script type="module" src="/app.js"></script></body></html>';
+const DESCRIPTION = 'Play chess against the computer or other people in ten variants, then review your games move by move. No account needed.';
+// __ORIGIN__ is the address the page is served from: previews of a shared link need a full address for the picture.
+const html = `<!doctype html><html lang="en" data-theme="dark"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>UCRN: play chess and review your games</title>
+<meta name="description" content="${DESCRIPTION}"><meta name="theme-color" content="#121519"><meta property="og:type" content="website"><meta property="og:site_name" content="UCRN"><meta property="og:title" content="Play chess and review your games"><meta property="og:description" content="${DESCRIPTION}"><meta property="og:url" content="__ORIGIN__/"><meta property="og:image" content="__ORIGIN__/site/share.png"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630"><meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="/site/icon.svg" type="image/svg+xml"><link rel="apple-touch-icon" href="/site/icon-180.png"><link rel="manifest" href="/site/manifest.webmanifest"><link rel="stylesheet" href="/app.css"></head><body><div id="root"><noscript>This site needs JavaScript: the board, the engines and the reviews all run in your browser.</noscript></div><script type="module" src="/app.js"></script></body></html>`;
 
 // Static assets: the pinned engine files, their licence and source link, and security headers.
 const releaseJs = (await build({ entryPoints: ['src/shared/release.ts'], bundle: true, format: 'esm', write: false })).outputFiles[0].text;
@@ -116,6 +120,13 @@ if (existsSync('src/cli/train.ts')) await build({
   entryPoints: ['src/cli/train.ts'], bundle: true, platform: 'node', format: 'esm', target: 'node22', outfile: 'dist/ucrn-train.mjs', legalComments: 'eof',
   banner: { js: '#!/usr/bin/env node\n// UCRN training and research tools - AGPL-3.0-or-later. Generated from src/ by build.mjs.' },
 });
+
+// Icons, the picture for shared links, and what a phone needs to add the site to its home screen.
+mkdirSync('public/site', { recursive: true });
+for (const f of ['icon.svg', 'icon-180.png', 'icon-192.png', 'icon-512.png', 'share.png']) writeFileSync(`public/site/${f}`, readFileSync(`assets/site/${f}`));
+writeFileSync('public/site/manifest.webmanifest', JSON.stringify({ name: 'UCRN', short_name: 'UCRN', description: DESCRIPTION, start_url: '/', scope: '/', display: 'standalone', background_color: '#121519', theme_color: '#121519',
+  icons: [192, 512].map(n => ({ src: `/site/icon-${n}.png`, sizes: `${n}x${n}`, type: 'image/png' })) }));
+writeFileSync('public/robots.txt', 'User-agent: *\nDisallow: /api/\n');
 
 const headersJs = (await build({ entryPoints: ['src/api/http.ts'], bundle: true, format: 'esm', write: false })).outputFiles[0].text;
 const { SECURITY_HEADERS } = await import(`data:text/javascript,${encodeURIComponent(headersJs)}`);

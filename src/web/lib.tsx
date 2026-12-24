@@ -75,14 +75,14 @@ export function pieceContent(p: string, e: Equipped): ReactNode {
   return (e.pieces === 'pieces-outline' ? HOLLOW : GLYPH)[p.toLowerCase()] + '\uFE0E';
 }
 
-export function Board({ fen, highlight = [], looks }: { fen: string; highlight?: string[]; looks?: Equipped }) {
+export function Board({ fen, highlight = [], looks, label }: { fen: string; highlight?: string[]; looks?: Equipped; label?: string }) {
   const mine = useCosmetics().equipped;
   const e = looks ?? mine; // a shop preview passes its own looks; everywhere else shows what this browser has equipped
   const squares = fen.split(' ')[0]!.split('/').flatMap(rank => [...rank].flatMap(c => (/\d/.test(c) ? Array<string>(Number(c)).fill('') : [c])));
   const letters = e.pieces === 'pieces-letters', hollow = e.pieces === 'pieces-outline', coords = e.mods.includes('mod-coordinates');
   const art = pieceSetOf(e.pieces); // a set of drawn pieces, served from /pieces/<set>/
   return (
-    <div className={`board ${boardClass(e)}`} style={boardStyle(e)} role="img" aria-label={`Chess position ${fen}`}>
+    <div className={`board ${boardClass(e)}`} style={boardStyle(e)} role="img" aria-label={label ?? `Chess position ${fen}`}>
       {squares.map((p, i) => {
         const file = 'abcdefgh'[i % 8]!, rank = 8 - Math.floor(i / 8);
         const piece = !p ? '' : art ? <img src={pieceFile(art.id, p)} alt={p} draggable={false} /> : letters ? p.toUpperCase() : (hollow ? HOLLOW : GLYPH)[p.toLowerCase()] + '\uFE0E';

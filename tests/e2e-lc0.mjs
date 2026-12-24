@@ -55,9 +55,10 @@ try {
   step(`Leela passes the self-test (${c.idName}) and is recorded as not exactly repeatable`);
 
   await page.goto(`${srv.url}/#/analyse`);
-  await page.getByLabel('Engine build').selectOption(builds.lc0.id);
+  await page.getByLabel(/^Engine/).selectOption(builds.lc0.id);
   assert.equal(await page.getByLabel('Limit value').inputValue(), '100');
   assert.equal(await page.getByLabel('Limit value').getAttribute('max'), '10000');
+  await page.getByText('About this build').click();
   await page.getByText('trained to predict the moves of human players').waitFor();
   await page.getByLabel('Position (FEN)').fill(ITALIAN);
   const go = page.getByRole('button', { name: 'Analyse', exact: true });

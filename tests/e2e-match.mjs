@@ -125,7 +125,7 @@ try {
   step('the downloaded PGN reads back as the same four games');
 
   await admin.goto(`${srv.url}/#/`);
-  await admin.getByText('Games played').waitFor();
+  await admin.getByText('Match games stored').waitFor();
   const phone = await open({ width: 375, height: 760 });
   await phone.goto(`${srv.url}/#/experiments/${id}`);
   await phone.getByRole('table', { name: 'Match score' }).waitFor();

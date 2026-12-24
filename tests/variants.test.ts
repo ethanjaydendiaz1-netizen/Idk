@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { chess960Fen, fogView, gameEnd, legalMoves, play, startFen, VARIANTS, type VariantId } from '../src/shared/variants.ts';
+import { captured, checkSquare, sanMoves, chess960Fen, fogView, gameEnd, legalMoves, play, startFen, VARIANTS, type VariantId } from '../src/shared/variants.ts';
 
 const run = (v: VariantId, moves: string[], from = startFen(v, 518)) => {
   const fens = [from];
@@ -89,4 +89,32 @@ describe('variant bot', () => {
       }
     }
   }, 120_000);
+});
+
+describe('what the board shows about a game', () => {
+  const START = startFen('standard');
+  it('writes moves the way players read them, castling and drops included', () => {
+    expect(sanMoves('standard', START, ['e2e4', 'e7e5', 'g1f3', 'b8c6', 'f1c4', 'g8f6', 'e1g1'])).toEqual(['e4', 'e5', 'Nf3', 'Nc6', 'Bc4', 'Nf6', 'O-O']);
+    const n960 = startFen('chess960', 518);
+    expect(sanMoves('chess960', n960, ['e2e4', 'e7e5', 'g1f3', 'b8c6', 'f1c4', 'g8f6', 'e1h1']).at(-1)).toBe('O-O');
+    expect(sanMoves('crazyhouse', startFen('crazyhouse'), ['e2e4', 'd7d5', 'e4d5', 'd8d5', 'P@e4']).at(-1)).toBe('P@e4');
+    expect(sanMoves('standard', START, ['f2f3', 'e7e5', 'g2g4', 'd8h4']).at(-1)).toBe('Qh4#');
+  });
+  it('leaves fog moves as squares, hidden ones hidden, and stops at a move it cannot follow', () => {
+    expect(sanMoves('fog', startFen('fog'), ['e2e4', null])).toEqual(['e2e4', null]);
+    expect(sanMoves('standard', START, ['e2e4', 'e2e4', 'g1f3'])).toEqual(['e4', 'e2e4', 'g1f3']);
+  });
+  it('finds the king in check, only where the mode has check', () => {
+    const fen = 'rnb1kbnr/pppp1ppp/8/4p3/6Pq/5P2/PPPPP2P/RNBQKBNR w KQkq - 1 3';
+    expect(checkSquare('standard', fen)).toBe('e1');
+    expect(checkSquare('standard', START)).toBeNull();
+    expect(checkSquare('fog', fen)).toBeNull();
+  });
+  it('lists what was taken and who is ahead, and does not take a promoted pawn for a captured one', () => {
+    expect(captured('standard', START)).toEqual({ byWhite: [], byBlack: [], lead: 0 });
+    expect(captured('standard', 'rnb1kbnr/pppp1ppp/8/4p3/8/8/PPPPP2P/RNBQKB1R w KQkq - 0 1')).toEqual({ byWhite: ['q'], byBlack: ['N', 'P', 'P'], lead: 4 });
+    // White has promoted: two queens and seven pawns, nothing taken.
+    expect(captured('standard', 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPP1/RNBQKBNQ w - - 0 1')).toEqual({ byWhite: [], byBlack: ['R'], lead: 3 });
+    expect(captured('atomic', START)).toBeNull();
+  });
 });

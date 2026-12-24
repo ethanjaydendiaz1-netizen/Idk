@@ -124,7 +124,12 @@ async function health(env: Env): Promise<Response> {
   try { schema = (await env.DB.prepare('SELECT version FROM schema_meta').first<{ version: number }>())?.version ?? null; }
   catch (e) { console.error(JSON.stringify({ event: 'storage.error', where: 'health', error: String(e) })); }
   const ok = schema === SCHEMA_VERSION;
-  return json({ status: ok ? 'ok' : 'degraded', db: schema === null ? 'unavailable or not migrated' : 'ok', schemaVersion: schema, release: env.RELEASE ?? 'unknown' }, ok ? 200 : 503);
+  return json({ status: ok ? 'ok' : 'degraded', db: schema === null ? 'unavailable or not migrated' : 'ok', schemaVersion: schema, release: env.RELEASE ?? 'unknown',
+    source: webAddress(env.SOURCE_URL), contact: webAddress(env.CONTACT) ?? (/^[^\s@:/?#]+@[^\s@:/?#]+\.[a-z]{2,}$/i.test(env.CONTACT ?? '') ? env.CONTACT : null) }, ok ? 200 : 503);
+}
+/** An owner's setting shown to visitors as a link: only a real https address is. */
+function webAddress(text: string | undefined): string | null {
+  try { const u = new URL(text ?? ''); return u.protocol === 'https:' ? u.href : null; } catch { return null; }
 }
 
 const asset = (body: string, type: string) => new Response(body, { headers: { ...SECURITY_HEADERS, 'content-type': `${type}; charset=utf-8`, 'cache-control': 'no-cache' } });
@@ -142,7 +147,7 @@ export default {
       if (req.method !== 'GET' && req.method !== 'HEAD') return new Response('Method not allowed', { status: 405, headers: SECURITY_HEADERS });
       if (url.pathname === '/app.js') return asset(APP_JS, 'text/javascript');
       if (url.pathname === '/app.css') return asset(APP_CSS, 'text/css');
-      if (url.pathname === '/') return asset(APP_HTML, 'text/html');
+      if (url.pathname === '/') return asset(APP_HTML.replaceAll('__ORIGIN__', url.origin), 'text/html');
       return new Response('Not found', { status: 404, headers: SECURITY_HEADERS });
     }
     try {

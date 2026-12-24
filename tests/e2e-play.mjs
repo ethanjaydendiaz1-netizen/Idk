@@ -80,9 +80,9 @@ try {
 
   await a.getByText('Your move.').waitFor();
   await sq(a, 'e2').click(); await sq(a, 'e4').click();
-  await b.waitForFunction(() => /e2e4/.test(document.querySelector('.movelist')?.textContent ?? ''));
+  await b.waitForFunction(() => /e4/.test(document.querySelector('.movelist')?.textContent ?? ''));
   await sq(b, 'e7').click(); await sq(b, 'e5').click();
-  await a.waitForFunction(() => /e7e5/.test(document.querySelector('.movelist')?.textContent ?? ''));
+  await a.waitForFunction(() => /e5/.test(document.querySelector('.movelist')?.textContent ?? ''));
   assert.match(await a.locator('.clock').first().textContent(), /^\d:\d\d$/);
   await a.getByRole('button', { name: 'Offer a draw' }).click();
   await b.getByText('Your opponent offers a draw.').waitFor();
@@ -110,7 +110,7 @@ try {
   await t.waitForSelector('.board3d[data-ready="1"]', { timeout: 30000 });
   const key = s => t.locator(`.board3d-access button[aria-label^="${s}"]`);
   await key('e2').focus(); await t.keyboard.press('Enter'); await key('e4').focus(); await t.keyboard.press('Enter');
-  await t.waitForFunction(() => /^1\. e2e4 \S+/.test(document.querySelector('.movelist div')?.textContent ?? ''), null, { timeout: 20000 });
+  await t.waitForFunction(() => /^1\. e4 \S+/.test(document.querySelector('.movelist div')?.textContent ?? ''), null, { timeout: 20000 });
   await t.evaluate(() => document.activeElement?.blur?.());
   await t.locator('.board3d').screenshot({ path: 'tests/shots/45-play-3d.png' });
   step('the 3D board draws with WebGL and is playable from the keyboard');
