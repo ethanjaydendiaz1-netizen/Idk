@@ -9,38 +9,45 @@ export class NavGrid {
     const N = this.nx * this.ny;
     this.clear = new Float32Array(N);
     this.pass = new Uint8Array(N);
-    const R = cfg.tankRadius;
+    const R = cfg.tankRadius, reach = R + res * 0.75 + 2;
+    // Walls bucketed by area: each cell only looks at walls that can matter to it. Clearance is capped at CAP
+    // (it only decides whether a tank fits, and picks the roomiest nearby cell), so far walls never count.
+    const CAP = 64, B = 48, bx = Math.ceil(maze.width / B) + 1, by = Math.ceil(maze.height / B) + 1;
+    const buckets = Array.from({ length: bx * by }, () => []);
+    for (const w of maze.walls) {
+      const i0 = Math.max(0, Math.floor((w.x0 - CAP) / B)), i1 = Math.min(bx - 1, Math.floor((w.x1 + CAP) / B));
+      const j0 = Math.max(0, Math.floor((w.y0 - CAP) / B)), j1 = Math.min(by - 1, Math.floor((w.y1 + CAP) / B));
+      for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) buckets[j * bx + i].push(w);
+    }
+    this.near = new Array(N);
+    const EMPTY = [];
     for (let j = 0; j < this.ny; j++) for (let i = 0; i < this.nx; i++) {
-      const k = j * this.nx + i;
-      const c = wallClearance((i + 0.5) * res, (j + 0.5) * res, maze.walls);
+      const k = j * this.nx + i, cx = (i + 0.5) * res, cy = (j + 0.5) * res;
+      const ws = buckets[Math.min(by - 1, Math.floor(cy / B)) * bx + Math.min(bx - 1, Math.floor(cx / B))];
+      let best = CAP * CAP, list = null;
+      for (let q = 0; q < ws.length; q++) {
+        const w = ws[q], qx = cx < w.x0 ? w.x0 : cx > w.x1 ? w.x1 : cx, qy = cy < w.y0 ? w.y0 : cy > w.y1 ? w.y1 : cy;
+        const d2 = (cx - qx) ** 2 + (cy - qy) ** 2;
+        if (d2 < best) best = d2;
+        if (d2 < reach * reach) (list || (list = [])).push(w);
+      }
+      const c = Math.sqrt(best);
       this.clear[k] = c;
       this.pass[k] = c >= R + 0.5 ? 1 : 0;
+      this.near[k] = list || EMPTY;
     }
+    // Openness: passable cells in a (2rad+1)^2 box, from a summed-area table.
     this.open = new Float32Array(N);
-    const rad = Math.ceil(30 / res);
+    const rad = Math.ceil(30 / res), W1 = this.nx + 1, sat = new Int32Array(W1 * (this.ny + 1));
+    for (let j = 0; j < this.ny; j++) for (let i = 0; i < this.nx; i++) sat[(j + 1) * W1 + i + 1] = this.pass[j * this.nx + i] + sat[j * W1 + i + 1] + sat[(j + 1) * W1 + i] - sat[j * W1 + i];
     let maxOpen = 1;
     for (let j = 0; j < this.ny; j++) for (let i = 0; i < this.nx; i++) {
-      let n = 0;
-      for (let dj = -rad; dj <= rad; dj++) for (let di = -rad; di <= rad; di++) {
-        const a = i + di, b = j + dj;
-        if (a >= 0 && b >= 0 && a < this.nx && b < this.ny && this.pass[b * this.nx + a]) n++;
-      }
+      const a0 = Math.max(0, i - rad), a1 = Math.min(this.nx - 1, i + rad) + 1, b0 = Math.max(0, j - rad), b1 = Math.min(this.ny - 1, j + rad) + 1;
+      const n = sat[b1 * W1 + a1] - sat[b0 * W1 + a1] - sat[b1 * W1 + a0] + sat[b0 * W1 + a0];
       this.open[j * this.nx + i] = n;
       if (n > maxOpen) maxOpen = n;
     }
     for (let k = 0; k < N; k++) this.open[k] /= maxOpen;
-    const reach = R + res * 0.75 + 2;
-    this.near = new Array(N);
-    const EMPTY = [];
-    for (let k = 0; k < N; k++) {
-      const cx = ((k % this.nx) + 0.5) * res, cy = (((k / this.nx) | 0) + 0.5) * res;
-      let list = null;
-      for (const w of maze.walls) {
-        const qx = cx < w.x0 ? w.x0 : cx > w.x1 ? w.x1 : cx, qy = cy < w.y0 ? w.y0 : cy > w.y1 ? w.y1 : cy;
-        if ((cx - qx) ** 2 + (cy - qy) ** 2 < reach * reach) (list || (list = [])).push(w);
-      }
-      this.near[k] = list || EMPTY;
-    }
     this.heap = new Int32Array(N * 8 + 16);
     this.heapKey = new Float32Array(N * 8 + 16);
   }
@@ -54,7 +61,21 @@ export class NavGrid {
   wallsNear(x, y) { return this.near[this.node(x, y)]; }
   opennessAt(x, y) { return this.open[this.node(x, y)]; }
 
+  // Fields are shared read-only between bots on the same maze: same source cells, same field. Most goals
+  // (an opponent's spot, a box, a hold spot) repeat within a few ticks, so this removes most rebuilds.
   field(sources, maxDist = Infinity) {
+    let key = maxDist + ':';
+    for (const s of sources) key += this.node(s.x, s.y) + ',' + (s.c || 0) + ';';
+    const fc = this.fcache || (this.fcache = new Map());
+    let f = fc.get(key);
+    if (f) { fc.delete(key); fc.set(key, f); return f; }
+    f = this.buildField(sources, maxDist);
+    fc.set(key, f);
+    if (fc.size > 96) fc.delete(fc.keys().next().value);
+    return f;
+  }
+
+  buildField(sources, maxDist = Infinity) {
     const N = this.nx * this.ny, nx = this.nx;
     const dist = new Float32Array(N).fill(Infinity);
     const H = this.heap, K = this.heapKey;

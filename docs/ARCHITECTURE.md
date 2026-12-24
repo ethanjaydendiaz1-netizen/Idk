@@ -496,3 +496,16 @@ Point-blank deaths came from fire around other tanks: shells are thickest next t
 - Measured (A/B vs no kill-box features, 5 runs × 8 matches, plain and frenzy): 144 kills / 125 deaths vs 111 /
   157, ahead in 4 of 5. Face the trapper alone: 104 / 107 vs 95 / 109. Rejected: stronger strike-first (kbStrike
   0.4: 42 / 52 vs 54 / 51), skipping enemies dueling someone else (22 / 28 vs 23 / 23).
+
+### Round 37: lag on 2-core machines
+
+- **Page:** the side panel was rewritten 60 times a second even when nothing changed, forcing layout and paint
+  every frame. HTML is now written only when it changes (`setHTML`). Headless Chrome with the page CPU throttled
+  6×: 30 → 59 fps.
+- **Navigation grid:** walls are bucketed by area, clearance is capped at 64 px (it only decides whether a tank
+  fits), and openness comes from a summed-area table. Output is identical on 70,000 cells; build time
+  134 → 15 ms over the same mazes.
+- **Shared distance fields:** NavGrid caches fields by source cell (96 entries, shared by all bots on a maze).
+- **Round start:** a bot with no plan waits a tick when the thinking budget is spent (nothing is flying yet), so
+  first thinks spread over several frames. Worst tick in the first 30 ticks of a round: about 160 ms → 9–21 ms
+  (48 ms in the very first round, JIT warm-up).

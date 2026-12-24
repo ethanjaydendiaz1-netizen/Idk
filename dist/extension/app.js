@@ -10,6 +10,9 @@ for (const C of [window.CanvasRenderingContext2D, window.Path2D]) {
   };
 }
 const $ = (id) => document.getElementById(id);
+// Write HTML only when it changed: rewriting the same markup 60 times a second forces layout and paint.
+const htmlCache = new Map();
+function setHTML(id, html) { if (htmlCache.get(id) === html) return; htmlCache.set(id, html); $(id).innerHTML = html; }
 const cv = $('cv'), ctx = cv.getContext('2d');
 const TEAM = ['#7fa2ff', '#ff9a6b'];
 const COLORS = ['#3d6df2', '#ff6a2b', '#d43c8f', '#e0a526', '#1fa3a3', '#a0663a', '#7a55d6', '#5f9e2f'];
@@ -548,9 +551,9 @@ function renderOverlay(s) {
   } else rs.hidden = true;
 }
 function renderSide(s) {
-  $('score').innerHTML = s.scores.map((v, i) => `<li><i style="background:${COLORS[i]}${s.teams ? ';outline:2px solid ' + TEAM[s.teams[i]] : ''}"></i>${esc(s.names[i])}${s.lives ? ` <small>${'♥'.repeat(Math.max(0, s.lives[i]))}</small>` : ''}<b>${v}</b></li>`).join('');
+  setHTML('score', s.scores.map((v, i) => `<li><i style="background:${COLORS[i]}${s.teams ? ';outline:2px solid ' + TEAM[s.teams[i]] : ''}"></i>${esc(s.names[i])}${s.lives ? ` <small>${'♥'.repeat(Math.max(0, s.lives[i]))}</small>` : ''}<b>${v}</b></li>`).join(''));
   const now = Date.now();
-  $('feed').innerHTML = s.feed.filter((f) => now - f.t < 9000).slice(-4).map((f) => `<p class="${f.who === 0 && s.humans === 1 ? 'you' : 'ai'}"${s.humans !== 1 && f.who >= 0 ? ` style="color:${COLORS[f.who]}"` : ''}>${esc(f.text)}</p>`).join('');
+  setHTML('feed', s.feed.filter((f) => now - f.t < 9000).slice(-4).map((f) => `<p class="${f.who === 0 && s.humans === 1 ? 'you' : 'ai'}"${s.humans !== 1 && f.who >= 0 ? ` style="color:${COLORS[f.who]}"` : ''}>${esc(f.text)}</p>`).join(''));
   const me = s.tanks[0], solo = s.humans === 1, chips = [`<span class="chip">Round <b>${s.round}</b></span>`];
   if (s.map) chips.push(`<span class="chip">Map <b>${esc(s.map)}</b></span>`);
   if (s.watch || s.humans > 1) chips.push(`<span class="chip">Alive <b>${s.tanks.filter((t) => t[3]).length} of ${s.n}</b></span>`);
@@ -566,7 +569,7 @@ function renderSide(s) {
   if (s.zone) chips.push('<span class="chip warn">Stay inside the circle</span>');
   if (s.teams) chips.push('<span class="chip"><b style="color:#7fa2ff">Blue</b> vs <b style="color:#ff9a6b">Orange</b></span>');
   if (s.banner) chips.push(`<span class="chip warn">${esc(s.banner)}</span>`);
-  $('hud').innerHTML = chips.join('');
+  setHTML('hud', chips.join(''));
 }
 
 let drawErr = 0;

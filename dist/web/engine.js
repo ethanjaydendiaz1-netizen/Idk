@@ -216,8 +216,11 @@ export class Match {
       const b = this.bots[i];
       const over = performance.now() - t0 > budget;
       const c = over && b.coast ? b.coast(w) : null;
-      if (c && firstCoast < 0) firstCoast = j;
-      acts[i] = c || b.act(w) || {};
+      // Round start: a bot with no plan yet waits a tick instead of piling its first think onto this one
+      // (nothing is flying yet), so the first thinks spread over a few frames instead of one long hitch.
+      const wait = over && !c && w.tick < 20 && !w.projectiles.length;
+      if ((c || wait) && firstCoast < 0) firstCoast = j;
+      acts[i] = wait ? {} : c || b.act(w) || {};
     }
     this.rr = start + (firstCoast >= 0 ? firstCoast : 1);
     this.adapt(remote ? remoteMs : performance.now() - t0);
