@@ -28,7 +28,7 @@ export function savedSettings(): Partial<ReviewSettings> {
 }
 export function saveSettings(s: ReviewSettings) { try { localStorage.setItem(SAVED, JSON.stringify(s)); } catch { /* storage off */ } }
 
-const STUDENT: ReviewChoice = { id: 'student', name: 'UCRN Student (material only, weak)', threaded: false, student: true, usable: true };
+const STUDENT: ReviewChoice = { id: 'student', name: 'UCRN Student (weaker than Stockfish)', threaded: false, student: true, usable: true };
 
 let builds: Promise<{ choices: ReviewChoice[]; items: BuildItem[] }> | null = null, fetchedAt = 0;
 /**

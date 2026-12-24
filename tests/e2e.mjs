@@ -229,7 +229,7 @@ try {
     await page.goto(`${srv.url}/#/${hash}`); await page.locator('h1').waitFor(); await page.waitForLoadState('networkidle'); await noSideScroll();
   }
   await page.goto(srv.url); await page.getByText('Italian Game replies').waitFor(); await shot('6-mobile-overview');
-  await page.getByText('Italian Game replies').click(); await page.locator('.board').waitFor(); await noSideScroll(); await shot('7-mobile-experiment');
+  await page.getByText('Italian Game replies').click(); await page.getByRole('heading', { level: 1, name: 'Italian Game replies' }).waitFor(); await page.locator('.board').waitFor(); await noSideScroll(); await shot('7-mobile-experiment');
   await page.goto(`${srv.url}/#/analyse`); await page.getByRole('button', { name: 'Analyse', exact: true }).click();
   await page.getByText('Reproduction details').waitFor({ timeout: 60_000 }); await noSideScroll(); await shot('10-mobile-analysis');
   assert.deepEqual(problems, [], 'console or CSP errors');

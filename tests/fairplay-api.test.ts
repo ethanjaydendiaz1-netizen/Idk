@@ -1,5 +1,5 @@
 // Fair play through the real server and the real analysis command: move times and page reports are recorded, the owner's run
-// analyses the finished rated game with the student engine and uploads reports, a case opens, and closing the account returns
+// analyses the finished rated game with the shipped Stockfish and uploads reports, a case opens, and closing the account returns
 // its winnings and the rating its opponent lost, once.
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
@@ -54,9 +54,12 @@ describe('fair play', () => {
     const cookie = (login.headers.get('set-cookie') ?? '').split(';')[0]!;
     expect((await call('/admin/fairplay/pending', undefined, undefined, cookie)).body.items.map((x: any) => x.id)).toEqual([g.id]);
 
-    // The owner's analysis run: the real command, with the student engine.
-    const { stdout, stderr } = await promisify(execFile)(process.execPath, ['dist/ucrn-train.mjs', 'fairplay', '--server', srv.url, '--deep', 'nodes:3000', '--shallow', 'nodes:300'],
-      { env: { ...process.env, UCRN_ADMIN_SECRET: SECRET }, timeout: 120_000 });
+    // The owner's analysis run: the real command. With another engine it says that the result will not be scored.
+    const run = (...more: string[]) => promisify(execFile)(process.execPath, ['dist/ucrn-train.mjs', 'fairplay', '--server', srv.url, ...more], { env: { ...process.env, UCRN_ADMIN_SECRET: SECRET }, timeout: 120_000 });
+    const trial = await run('--engine', 'mini', '--deep', 'nodes:300', '--shallow', 'nodes:30', '--dry-run');
+    expect(trial.stderr).toContain('not scored');
+    const { stdout, stderr } = await run();
+    expect(stderr).not.toContain('not scored');
     expect(JSON.parse(stdout.trim().split('\n').pop()!)).toMatchObject({ analysedGames: 1 });
     expect(stderr).toContain('case open');
     expect((await call('/admin/fairplay/pending', undefined, undefined, cookie)).body.items).toEqual([]);
@@ -71,7 +74,22 @@ describe('fair play', () => {
     expect(d.reports).toHaveLength(1);
     expect(d.reports[0]).toMatchObject({ gameId: g.id, color: 'black', moves: 15, flags: { automation: 15, untrusted: 15, noClient: 0 } });
     expect(d.reports[0].analysed).toBeGreaterThan(0);
-    expect(d.reports[0].engine).toContain('mini');
+    expect(d.reports[0]).toMatchObject({ scored: true }); expect(d.reports[0].engine).toMatch(/^shipped:stockfish-19-lite-single .* deep nodes:10000 shallow nodes:1000$/);
+    // The assessment: moves that count, what was expected of a new player, and too little play for the statistics to say anything.
+    const a = d.assessment;
+    expect(a).toMatchObject({ games: 1, scored: 1, moves: d.reports[0].analysed, hits: d.reports[0].matches, review: true });
+    expect(a.expectedHits).toBeGreaterThan(0); expect(a.expectedHits).toBeLessThan(a.moves); expect(a.byGame).toEqual([expect.objectContaining({ id: g.id, moves: a.moves })]);
+    expect(a.moves).toBeLessThan(60); expect(a.deviation).toBeGreaterThan(200); expect(a.deviation).toBeLessThan(350);
+    const read = (await call(`/admin/fairplay/games/${g.id}`, undefined, undefined, cookie)).body.moves.filter((m: any) => m.best);
+    expect(read.length).toBeGreaterThan(0); for (const m of read) { expect(m.chance).toBeGreaterThan(0); expect(m.chance).toBeLessThan(1); }
+    // Reports from before each move's difficulty was kept are still accepted, and shown without a score.
+    const stored = Object.fromEntries(sql(dir, `SELECT * FROM fairplay_reports WHERE game_id='${g.id}'`)[0].results.map((x: any) => [x.account_id === cat.acct ? 'black' : 'white', x]));
+    const side = (x: any, items: number) => ({ moves: x.moves, analysed: x.analysed, matches: x.matches, hard: x.hard, hardMatches: x.hard_matches, cplSum: x.cpl_sum, accuracy: x.accuracy, timeCv: x.time_cv, timeCorr: x.time_corr,
+      blurred: x.blurred, blurredMatches: x.blurred_matches, flags: JSON.parse(x.flags), perMove: JSON.parse(x.per_move).map((m: unknown[]) => m.slice(0, items)) });
+    const report = (items: number) => call('/admin/fairplay/reports', { engine: stored.black.engine, items: [{ gameId: g.id, white: side(stored.white, items), black: side(stored.black, items) }] }, undefined, cookie);
+    expect((await report(6)).body).toMatchObject({ stored: 2 });
+    expect((await call(`/admin/fairplay/accounts/${cat.acct}`, undefined, undefined, cookie)).body).toMatchObject({ reports: [{ scored: false }], assessment: { games: 1, scored: 0, moves: 0 } });
+    expect((await report(9)).body).toMatchObject({ stored: 2 });
     expect(d.context.sameNet).toBe(1);
     const white = (await call(`/admin/fairplay/accounts/${ada.acct}`, undefined, undefined, cookie)).body;
     expect(white.reports[0].flags).toMatchObject({ noClient: 15, automation: 0 });

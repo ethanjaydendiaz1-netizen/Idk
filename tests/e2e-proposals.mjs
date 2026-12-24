@@ -171,7 +171,7 @@ try {
   await visitor.goto(`${srv.url}/#/rewards`);
   const pts = visitor.getByRole('region', { name: 'Your points' });
   const text = await pts.textContent();
-  const balance = Number(/(\d+) points/.exec(text)[1]);
+  const balance = Number(/([\d,]+) points/.exec(text)[1].replaceAll(',', ''));
   await visitor.getByRole('link', { name: 'Earn points', exact: true }).click();
   const sums = await visitor.getByText(/from changes/).textContent();
   const fromResults = Number(/(\d+) from results/.exec(sums)[1]);
@@ -196,7 +196,7 @@ try {
   const coords = shop.getByRole('article', { name: 'Coordinates' });
   await coords.getByRole('button', { name: /Buy for/ }).click();
   await coords.getByRole('button', { name: 'Turn on' }).click();
-  await pts.getByRole('heading', { name: `${balance - 404} points` }).waitFor();
+  await pts.getByRole('heading', { name: `${(balance - 404).toLocaleString('en')} points` }).waitFor();
   // Piece finishes are their own purchase, filed by category: narrow to Metals, buy Bronze and wear it.
   await kind('Piece finishes');
   await shop.getByRole('group', { name: 'Piece finishes categories' }).getByRole('button', { name: /^Metals/ }).click();
@@ -205,7 +205,7 @@ try {
   await bronze.getByRole('button', { name: /^Buy for 383/ }).click();
   await bronze.getByRole('button', { name: 'Wear on both sides' }).click();
   await bronze.getByRole('button', { name: 'Take off both sides' }).waitFor();
-  await pts.getByRole('heading', { name: `${balance - 787} points` }).waitFor();
+  await pts.getByRole('heading', { name: `${(balance - 787).toLocaleString('en')} points` }).waitFor();
   // Trying on: a character board goes on the live board without being bought, and Reset takes it off again.
   await shop.getByRole('searchbox', { name: 'Search the shop' }).fill('kraken');
   await shop.getByRole('button', { name: /^Try .*Kraken.* board$/ }).click();
@@ -217,7 +217,7 @@ try {
   await tryOn.getByRole('button', { name: 'Reset' }).click();
   await tryOn.getByRole('heading', { name: 'What you wear' }).waitFor();
   assert.doesNotMatch(await tryOn.locator('.board').getAttribute('class'), /look-char/);
-  await pts.getByRole('heading', { name: `${balance - 787} points` }).waitFor();
+  await pts.getByRole('heading', { name: `${(balance - 787).toLocaleString('en')} points` }).waitFor();
   await visitor.goto(`${srv.url}/#/experiments/${p.screeningId}`);
   const board = visitor.locator('.board').first();
   await board.waitFor();

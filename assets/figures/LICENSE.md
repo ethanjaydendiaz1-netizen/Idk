@@ -7,4 +7,4 @@ with credit. `manifest.json` records each figure's artist, its page and the SHA-
 Icons made by Lorc, Delapouite, Cathelineau, Skoll and Caro Asercion.
 
 Changes made: at build time each figure is recoloured, given an engraved edge and enlarged across a chessboard (`build.mjs`).
-The credit is shown with each board in the shop and on the Documentation page. Keep it there if you change the site.
+The credit is shown with each board in the shop and on the Help page. Keep it there if you change the site.

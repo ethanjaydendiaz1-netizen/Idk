@@ -11,7 +11,7 @@
 
 .shop-tools { display:grid; gap:12px; }
 .kinds { display:flex; gap:6px; flex-wrap:wrap; }
-.kinds button { border-color:var(--line); background:var(--panel); color:var(--muted); } .kinds button small { opacity:.75; }
+.kinds button { border-color:var(--line); background:var(--panel); color:var(--muted); } .kinds button small { opacity:.92; }
 .kinds button[aria-pressed=true] { background:var(--brass-fill); border-color:var(--brass-fill); color:var(--brass-ink); font-weight:650; } .kinds button[aria-pressed=true] small { color:inherit; }
 .shop-filters { display:grid; grid-template-columns:minmax(0,1fr) 170px 180px; gap:8px; }
 .shop-layout { display:grid; grid-template-columns:minmax(0,1fr) 292px; gap:26px; align-items:start; margin-top:6px; }
@@ -33,7 +33,7 @@ button.card-preview:is(:hover, :focus-visible)::after { opacity:1; } button.card
 .shop .card .actions { margin-top:auto; padding-top:5px; gap:6px; } .shop .card .actions > :is(button, a.button) { flex:1 1 auto; justify-content:center; text-align:center; padding:6px 10px; font-size:13.5px; } .shop .card .actions p { margin:0; font-size:12.5px; }
 .shop .card.earned { border-color:var(--brass-line); } .shop .card.lock .board { filter:saturate(.45) brightness(.72); }
 .shop .buy { border-color:var(--brass-line); color:var(--brass); background:var(--brass-soft); font-weight:650; } .shop .buy:hover:not(:disabled) { background:var(--brass-fill) !important; color:var(--brass-ink); } .shop .buy:disabled { border-color:var(--line-strong); color:var(--muted); background:none; }
-.locked { font-size:12.5px; color:var(--brass); margin:0; } .shop button s { color:inherit; opacity:.6; font-weight:400; }
+.locked { font-size:12.5px; color:var(--brass); margin:0; } .shop button s { color:inherit; font-weight:400; }
 
 .looks { display:grid; grid-template-columns:repeat(auto-fill,minmax(172px,1fr)); gap:12px; margin:12px 0; }
 .look { display:flex; flex-direction:column; gap:2px; padding:12px; text-align:left; background:var(--panel); border-color:var(--line); border-radius:var(--radius); content-visibility:auto; contain-intrinsic-size:auto 270px; } .look .board { width:100%; margin-bottom:9px; } .look b { font-size:14.5px; }

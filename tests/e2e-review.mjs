@@ -40,7 +40,7 @@ try {
   await page.reload();
   const selects = page.locator('.review-settings select'), inputs = page.locator('.review-settings input');
   await page.waitForFunction(() => (document.querySelector('.review-settings select')?.options.length ?? 0) >= 4);
-  assert.deepEqual(await selects.nth(0).locator('option').allTextContents(), ['Automatic (Stockfish 19 (Lite, multi-threaded))', 'Stockfish 19 (Lite, multi-threaded)', 'Stockfish 19 (Lite, single thread)', 'UCRN Student (material only, weak)']);
+  assert.deepEqual(await selects.nth(0).locator('option').allTextContents(), ['Automatic (Stockfish 19 (Lite, multi-threaded))', 'Stockfish 19 (Lite, multi-threaded)', 'Stockfish 19 (Lite, single thread)', 'UCRN Student (weaker than Stockfish)']);
   await selects.nth(0).selectOption({ label: 'Stockfish 19 (Lite, single thread)' });
   assert.equal(await selects.nth(1).isDisabled(), true, 'a single-thread build cannot be given threads');
   await selects.nth(0).selectOption({ label: 'Stockfish 19 (Lite, multi-threaded)' });
@@ -72,7 +72,7 @@ try {
   // The student engine searches in its own thread: a deep search leaves the page working, and Stop ends it without an error.
   await page.getByText(/Reviewed by Stockfish 19 \(Lite, multi-threaded\) · depth 12/).waitFor();
   await page.getByRole('button', { name: 'Review again with other settings' }).click();
-  await selects.nth(0).selectOption({ label: 'UCRN Student (material only, weak)' });
+  await selects.nth(0).selectOption({ label: 'UCRN Student (weaker than Stockfish)' });
   await selects.nth(3).selectOption('depth');
   await inputs.nth(0).fill('20'); await inputs.nth(0).press('Tab');
   await page.getByRole('button', { name: 'Start review' }).click();

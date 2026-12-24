@@ -392,3 +392,58 @@ Bugs found while doing this, all fixed with tests:
 - A cycle could not resume with a different `--slots`.
 - Too small a hold-out was found only after labelling, and then blocked the folder for good.
 - The replay window kept the oldest label of a repeated position.
+
+## 2026-12-24: player ratings measured, larger models, positions from the engine's own search
+
+**Player ratings.** `rating-check` replays the January 2013 file of the Lichess open database (121,332 games, 60,666 scored). Log loss in bits: Glicko-2 with one rating 0.8923, by speed 0.8989, the old Elo rule 0.9124, Elo by speed 0.9169. The site moved to Glicko-2 with one rating. Method and intervals: `docs/RATINGS.md`.
+
+**A larger dataset.** `import-evals` turns the Lichess evaluation database (CC0) into a packed dataset. From the first 300 MiB: 1,973,646 training positions, dataset `5cd20b196f05…`. New model kinds `tapered` and `nnue` (see `docs/TRAINING.md`). Same data, same schedule, test loss and then games:
+
+| Model | Test loss |
+|---|---|
+| material values | 0.0396 |
+| `linear` `m-6fd242aa67f1` | 0.0287 |
+| `tapered` `m-99c26dc9c1ef` | 0.0273 |
+| `nnue`, 64 units `m-d64a011aeb50` | 0.0172 |
+| `nnue`, 128 units `m-24e07ac101d4` | 0.0163 |
+
+League, 360 games, 5,000 nodes, 6 random plies, seed 11:
+
+| Pairing | Elo |
+|---|---|
+| nnue 64 v nnue 128 | **+70 [+23, +121]** |
+| nnue 64 v tapered | +9 [−45, +63] |
+| nnue 128 v tapered | −17 [−69, +34] |
+
+The networks cut the loss by more than a third against the tables and were **not** measurably stronger, and the larger network, with the lowest loss of all, lost to the smaller one. Loss did not track strength here either.
+
+**Why.** An evaluation is asked about the positions a search visits, not about positions from games. Mean squared error in expected score against a 4,000-node Stockfish-lite search:
+
+| Model | Visited by the tapered model's search (720) | Visited by the 64-unit network's search (720) | Dataset test positions (698) |
+|---|---|---|---|
+| material | 0.0784 | 0.0735 | 0.0335 |
+| linear | 0.0774 | 0.0755 | 0.0250 |
+| tapered | 0.0760 | 0.0734 | 0.0243 |
+| nnue 64 | 0.0677 | 0.0604 | 0.0151 |
+| nnue 128 | 0.0683 | 0.0650 | 0.0154 |
+
+Errors are two to four times larger where the search actually looks, and most of what training gained on the test positions is gone there. The 128-unit network is worse than the 64-unit one on both sets of visited positions, as in the games.
+
+**The fix tried.** `visited` samples positions from the model's own searches and has a stronger engine score them, the idea of DAgger (Ross, Gordon and Bagnell, 2011, <https://arxiv.org/abs/1011.0686>). 12,537 searches of `m-d64a011aeb50`, 288,065 training positions scored by the shipped Stockfish lite at 1,000 nodes (dataset `4a3dc9bfd85b…`). A 64-unit network trained from scratch on both sets, same schedule: `m-525d1ef923fd`, test loss on the joined set 0.0222 (material 0.0449). Its loss on the first dataset alone was not the thing to look at, so it went straight to games, 240 a pairing, seed 21, decided before the match started:
+
+| `m-525d1ef923fd` against | Limit | Score | Elo |
+|---|---|---|---|
+| `m-d64a011aeb50` (same network, first dataset only) | 5,000 nodes | 55.6% | **+39 [+4, +75]** |
+| `m-99c26dc9c1ef` (tapered) | 5,000 nodes | 53.7% | +26 [−9, +62] |
+| material | 5,000 nodes | 66.2% | **+117 [+78, +159]** |
+| material | 100 ms, 120 games, seed 31 | 60.4% | **+73 [+25, +125]** |
+| `m-99c26dc9c1ef` (tapered) | 100 ms, 120 games, seed 31 | 47.1% | −20 [−73, +32] |
+
+Conclusions:
+- Training on positions from the engine's own search made the same network stronger, where a larger network and a lower loss had not. One round, one seed: a second round is worth trying, and so is a different seed.
+- The network searches about half as many positions a second as material values. That costs it part of its lead at equal time, and all of its lead over the tables. A faster network evaluation in `src/mini/model.ts` would be worth more here than a lower loss.
+- `m-525d1ef923fd` now plays as the UCRN Student in the browser (`engines/student/`). It beat the material values used until now at both limits. `mini` on the command line still starts from material, so earlier commands and experiments mean what they did.
+
+**Fair play measured.** The scoring now comes from 6,112 Lichess games of June 2025 instead of assumed distributions; method, figures and limits are in `docs/FAIR_PLAY.md`. Two mistakes found on the way:
+- The spread between players of one rating was first estimated by regression on the size of each account's sum. All accounts had about the same number of moves, so the estimate was unstable (negative for one test). Pairs of games by the same player give it directly.
+- One average over all moves hid an engine used only at the critical moments (2% caught after 24 games). Testing those moves alone as well finds 62%.

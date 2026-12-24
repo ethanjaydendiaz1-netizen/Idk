@@ -34,7 +34,7 @@ export async function availableOpponents(grandmaster = false): Promise<OpponentS
   // The ones people know first; the server lists builds in the order they were added.
   const rank: EngineKind[] = ['stockfish', 'pawnocchio', 'lc0', 'own'];
   out.sort((a, b) => rank.indexOf(a.kind) - rank.indexOf(b.kind));
-  out.push({ id: 'student', name: 'UCRN Student', tagline: 'The engine this network trains: alpha-beta search over a learned evaluation (here, material values).', kind: 'student', variants: ['standard'], levels: levelsOf('student', grandmaster) });
+  out.push({ id: 'student', name: 'UCRN Student', tagline: 'The engine this site trains: alpha-beta search over a small neural network.', kind: 'student', variants: ['standard'], levels: levelsOf('student', grandmaster) });
   out.push({ id: 'bot', name: 'Variant bot', tagline: 'A small search that knows every mode on this page, fog of war included, and never peeks through the fog.', kind: 'bot', variants: 'all', levels: levelsOf('bot', false) });
   return out;
 }

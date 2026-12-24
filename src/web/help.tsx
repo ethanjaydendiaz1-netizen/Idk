@@ -70,7 +70,7 @@ export function Help({ section }: { section?: string }) {
 
           <H id="fair-play" />
           <p>In an online game, use only your own head. While you play one, this site’s engines are switched off in every tab of your browser. The server times every move itself.</p>
-          <p>After a rated game an engine goes over the moves. The site compares how often you found its first choice, and what your mistakes cost, with what is normal for your rating, and looks at how your thinking time varied. Your page also reports whether it lost focus during a move and whether something other than you moved the pieces.</p>
+          <p>After a rated game an engine goes over the moves. The site compares how often you found its first choice, and what your mistakes cost, with what people of your rating do in positions as hard as yours. One brilliant game is not enough. Your page also reports whether it lost focus during a move and whether something other than you moved the pieces.</p>
           <p>None of this closes an account by itself. It decides which games a person looks at, and that person decides. If an account is closed for cheating, its opponents get back the rating they lost to it. You can ask for an opponent to be looked at when a game is over.</p>
 
           <H id="engines" />

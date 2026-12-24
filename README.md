@@ -30,6 +30,8 @@ npm run build && npx wrangler deploy
 | `SESSION_KEY` | secret | for sign-in | a different 24 or more random characters |
 | `RELEASE` | variable | no | `0.10.0` |
 | `ENVIRONMENT` | variable | no | `production` |
+| `SOURCE_URL` | variable | **before you go public** | an `https` link to the source of the version you run. The AGPL requires offering it to visitors; Help shows the link |
+| `CONTACT` | variable | no | an email address or `https` link shown on Help |
 
 A Cron trigger (every minute, set in `wrangler.jsonc`) returns abandoned jobs to the queue. `LEASE_SECONDS` and `REGISTER_PER_MINUTE` exist for tests and are ignored unless `ENVIRONMENT` is `development`; never set that in production.
 
@@ -232,7 +234,7 @@ Matchmaking is fair by rating. **Find a fair opponent** joins the open rated gam
 
 ### Fair play
 
-During a rated game the site's own engines are switched off in every tab of that browser. The server records its own think time for each move, and the page reports focus changes, synthetic input and page tampering. Those reports are only claims, so they can count only against the player who sent them. After games end, the owner runs `ucrn-train fairplay`. It compares each player's engine-match rate, hard-position matches, centipawn loss and time patterns with players of a similar rating, and opens cases for a person to review. Only that person can close an account. Closing returns the points and rating the account took from its opponents. A web page cannot see an engine running on another device. Detection rates have only been measured on simulated players. See OWNER_GUIDE.md, "Fair play".
+During a rated game the site's own engines are switched off in every tab of that browser. The server records its own think time for each move, and the page reports focus changes, synthetic input and page tampering. Those reports are only claims, so they can count only against the player who sent them. After games end, the owner runs `ucrn-train fairplay`. For every move it asks how likely a person with that rating was to find it in that position, using figures measured on real games, and it opens cases for a person to review. Only that person can close an account. Closing returns the points and rating the account took from its opponents. A web page cannot see an engine running on another device. [docs/FAIR_PLAY.md](docs/FAIR_PLAY.md) says how the scoring was measured, how often it finds engine use, and what it misses: someone who asks an engine now and then is mostly not found by it.
 
 Each player can wear one piece finish on White and a different one on Black (Rewards → Piece finishes → White pieces / Black pieces). In an online game your opponent sees the finish you wear for the colour you play. Each seat is labelled White or Black, and a banner says who moves first.
 
@@ -260,7 +262,7 @@ Points can also buy perks that are not looks.
 - the opening name and an evaluation graph;
 - for each move, a short explanation of what it does and what was better.
 
-The thresholds are this site's own rules. With no approved Stockfish build on the server, the review uses the student engine, which counts material only and misjudges positions.
+The thresholds are this site's own rules. With no approved Stockfish build on the server, the review uses the site's own student engine, which is far weaker than Stockfish and misjudges more positions.
 
 **Review engine settings.** The review page has an **Engine settings** panel, saved in your browser:
 

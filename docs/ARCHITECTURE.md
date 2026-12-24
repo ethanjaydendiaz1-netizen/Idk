@@ -146,7 +146,7 @@ Limits (from Cloudflare docs): 100,000 requests/day, 10 ms CPU per request, 50 D
 
 ## 13. Interface
 
-Sections as in the spec. A section appears in navigation only when it does something; later sections are listed in Documentation as planned, not as placeholder pages. Dark, dense, one accent colour; every number links to its source query or is labelled sample data; each view has loading, empty, error, offline and partial states.
+Sections as in the spec. A section appears in navigation only when it does something; later sections are listed in `docs/DEVELOPMENT_ROADMAP.md` as planned, not as placeholder pages. Dark, dense, one accent colour; every number links to its source query or is labelled sample data; each view has loading, empty, error, offline and partial states.
 
 ## 14. Observability
 

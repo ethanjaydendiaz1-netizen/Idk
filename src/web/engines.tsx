@@ -8,6 +8,7 @@ import { ENGINE_FILTERS, matchCards, type EngineFilter, type Where } from './lis
 import type { SearchLimit } from '../engine/limits.ts';
 import { CATEGORIES, ENVIRONMENTS } from '../shared/labels.ts';
 import { matchPackage, type ReleasePackage } from '../shared/release.ts';
+import { STUDENT_MODEL, STUDENT_RESULTS } from '../shared/student.ts';
 import { loadEngine } from '../engine/load.ts';
 import { selfTest } from '../engine/selftest.ts';
 import type { BuildItem } from './analyse.tsx';
@@ -69,7 +70,7 @@ function Approve({ build, onDone }: { build: BuildItem; onDone: () => void }) {
 }
 
 const BUILT_IN = {
-  student: { name: 'UCRN Student', by: 'This site', licence: 'AGPL-3.0-or-later', category: 'Alpha-beta', summary: 'The engine this site trains. A small alpha-beta search over a learned evaluation.' },
+  student: { name: 'UCRN Student', by: 'This site', licence: 'AGPL-3.0-or-later', category: 'Alpha-beta', summary: 'The engine this site trains. A small alpha-beta search over a small neural network.' },
   bot: { name: 'Variant bot', by: 'This site', licence: 'AGPL-3.0-or-later', category: 'Alpha-beta', summary: 'A small search that knows every game mode here, fog of war included.' },
 } as const;
 type BuiltInId = keyof typeof BUILT_IN;
@@ -226,6 +227,7 @@ function BuildForm({ engineId, onDone }: { engineId: string; onDone: () => void 
   );
 }
 
+const signed = (x: number) => `${x >= 0 ? '+' : '−'}${Math.abs(x)}`;
 /** The two engines that are part of the site's own code. */
 function BuiltInDetail({ id }: { id: BuiltInId }) {
   const e = BUILT_IN[id];
@@ -236,7 +238,16 @@ function BuiltInDetail({ id }: { id: BuiltInId }) {
         <div className="actions"><a className="button primary" href={`#/play?vs=${id}`} aria-label={`Play ${e.name}`}>Play</a></div></header>
       {id === 'student' ? <>
         <p>A small chess engine written for this site, so that its training pipeline has something to train. It searches with alpha-beta: iterative deepening, a transposition table, null-move pruning, and a capture search at the end of every line. What it thinks of a position comes from a separate evaluation model, which is the part training replaces.</p>
-        <p className="muted">How it is trained and tested: <code>docs/TRAINING.md</code> in the source.</p>
+        <section className="model-card" aria-labelledby="model-h">
+          <h2 id="model-h">The network it plays with</h2>
+          <p>A small neural network with {STUDENT_MODEL.weights.toLocaleString('en')} weights, trained for this site on {STUDENT_MODEL.positions.toLocaleString('en')} positions. Most are from the Lichess open database, scored by Stockfish. The rest are positions that came up inside the Student’s own search, which look little like positions from games; the Stockfish build this site ships scored those.</p>
+          <div className="scroll"><table aria-label="Match results of the network">
+            <thead><tr><th>Against, in the same search</th><th>Games</th><th>Points</th><th>Elo difference</th></tr></thead>
+            <tbody>{STUDENT_RESULTS.map(r => <tr key={r.against + r.limit}><td>{r.against}<small>{r.limit}</small></td><td>{r.games}</td><td>{(r.score * 100).toFixed(1)}%</td><td><b>{signed(r.elo)}</b><small>{signed(r.low)} to {signed(r.high)}</small></td></tr>)}</tbody>
+          </table></div>
+          <p className="muted">The smaller figures are the range the true difference is in, with 95% confidence; if it spans zero, the match did not show which is stronger. The network is slower to work out than the tables, so at equal time it loses its lead over them. These compare versions of this one engine with each other. They are not a rating, and the Student is much weaker than Stockfish.</p>
+        </section>
+        <p className="muted">How it is trained and tested: <code>docs/TRAINING.md</code> in the source. The model file: <code>engines/student/model.json</code>, {STUDENT_MODEL.id}.</p>
       </> : <p>A small search that follows the rules of every mode on the Play page: Chess960, King of the Hill, Three-check, Atomic, Antichess, Horde, Racing Kings, Crazyhouse and Fog of War. In fog it only ever sees what a player on its side would see.</p>}
       <dl className="facts"><dt>Architecture</dt><dd>{e.category}</dd><dt>Licence</dt><dd>{e.licence}</dd><dt>Runs</dt><dd>In your browser, with no download</dd></dl>
     </>

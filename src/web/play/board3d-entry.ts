@@ -11,7 +11,7 @@ import type { ModelSet, PieceCode } from '../../shared/models3d.ts';
 
 export interface Board3DProps {
   fen: string; orientation: 'white' | 'black'; legal: string[]; lastMove?: string | null; visible?: string[] | null;
-  selected?: string | null; onSquare?: (sq: string) => void;
+  selected?: string | null; /** The square of a king in check. */ check?: string | null; onSquare?: (sq: string) => void;
   board: string; pieces: string; modelSet: ModelSet | null; texture: string | null;
   /** Square colours chosen in the board designer; they replace the board's own. */
   colors?: { light: string; dark: string } | null;
@@ -151,7 +151,7 @@ export function mountBoard3D(container: HTMLElement, first: Board3DProps): Board
   frame.position.y = -0.2; frame.receiveShadow = true; boardGroup.add(frame);
   const table = new THREE.Mesh(new THREE.CircleGeometry(20, 64), new THREE.MeshStandardMaterial({ color: '#2a1d14', roughness: 0.85 }));
   table.rotation.x = -Math.PI / 2; table.position.y = -0.36; table.receiveShadow = true; scene.add(table);
-  // Markers: selected square, legal targets, last move.
+  // Markers: selected square, legal targets, last move, a king in check.
   const markMat = (c: string, o: number) => new THREE.MeshBasicMaterial({ color: c, transparent: true, opacity: o, depthWrite: false });
   const marks = new THREE.Group(); scene.add(marks);
   const dotGeo = new THREE.CircleGeometry(0.16, 24).rotateX(-Math.PI / 2), ringGeo = new THREE.RingGeometry(0.36, 0.46, 32).rotateX(-Math.PI / 2), squareGeo = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2);
@@ -241,6 +241,7 @@ export function mountBoard3D(container: HTMLElement, first: Board3DProps): Board
     marks.clear();
     const last = props.lastMove ? (props.lastMove.includes('@') ? [props.lastMove.slice(2, 4)] : [props.lastMove.slice(0, 2), props.lastMove.slice(2, 4)]) : [];
     for (const sq of last) { const m = new THREE.Mesh(squareGeo, markMat('#d3ad62', 0.35)); m.position.copy(sqPos(sq)).setY(0.005); marks.add(m); }
+    if (props.check) { const m = new THREE.Mesh(squareGeo, markMat('#e1281e', 0.7)); m.position.copy(sqPos(props.check)).setY(0.007); marks.add(m); }
     const from = props.selected;
     if (from) {
       const m = new THREE.Mesh(squareGeo, markMat('#78c8ff', 0.4)); m.position.copy(sqPos(from)).setY(0.006); marks.add(m);

@@ -115,7 +115,7 @@ function Card({ item, me, guest, onDone, side, pay, trying, onTry }: CardProps) 
         {!owned && item.unlock ? <p className="locked">🔒 {unlockText(item.unlock)}</p>
           : !owned && guest ? <a className="button" href="#/rewards/key">{num(price)} points</a>
           : !owned ? <><button className="buy" disabled={busy || me.balance < price} title={me.balance < price ? `${num(price - me.balance)} more points needed` : undefined} onClick={() => act(() => rewards<Me>('buy', { itemId: item.id }))}>
-            Buy for {price}{price < item.price && <> <s>{item.price}</s></>}</button>
+            Buy for {num(price)}{price < item.price && <> <s>{num(item.price)}</s></>}</button>
             {pay?.enabled && pay.prices[item.id] !== undefined && !NEVER_PAID.has(item.id) && <button disabled={busy} onClick={checkout}>Pay {money(pay.prices[item.id]!, pay.currency)}</button>}</>
           : guest || item.kind === 'badge' ? null
           : item.kind === 'feature' ? <p className="muted">{FEATURE_WHERE[item.id] ?? 'Yours.'}</p>

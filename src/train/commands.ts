@@ -20,6 +20,7 @@ import { EngineFactory } from './engines.ts';
 import { bench } from './bench.ts';
 import { runLeague } from './league.ts';
 import { analyseGame, type PendingGame } from './fairplay.ts';
+import { describeEngine, MEASURED, measuredWith } from '../shared/fairplay-model.ts';
 import { compareSystems, elo, glicko, printed, readRatedGames } from './ratings.ts';
 import { visitedPositions } from './visited.ts';
 
@@ -154,8 +155,8 @@ export const commands: Record<string, Command> = {
   fairplay: {
     help: '--server URL [--engine SPEC] [--deep nodes:N] [--shallow nodes:M] [--games N] [--dry-run]   analyse finished rated games for fair play (UCRN_ADMIN_SECRET)',
     async run(args) {
-      const { values: v } = parseArgs({ args, options: { server: { type: 'string' }, engine: { type: 'string', default: 'mini' }, deep: { type: 'string', default: 'nodes:200000' },
-        shallow: { type: 'string', default: 'nodes:2000' }, games: { type: 'string', default: '50' }, 'dry-run': { type: 'boolean' } } });
+      const { values: v } = parseArgs({ args, options: { server: { type: 'string' }, engine: { type: 'string', default: MEASURED.engine }, deep: { type: 'string', default: MEASURED.deep },
+        shallow: { type: 'string', default: MEASURED.shallow }, games: { type: 'string', default: '50' }, 'dry-run': { type: 'boolean' } } });
       if (!v.server) throw new Error('fairplay needs --server.');
       const secret = process.env.UCRN_ADMIN_SECRET;
       if (!secret) throw new Error('Set UCRN_ADMIN_SECRET to the administrator secret.');
@@ -174,7 +175,8 @@ export const commands: Record<string, Command> = {
       const factory = new EngineFactory();
       const engine = await factory.start(v.engine!);
       const id = factory.identity(v.engine!);
-      const engineText = `${v.engine} (${id?.idName ?? '?'}, sha256 ${id?.sha256?.slice(0, 16) ?? '?'}${id?.modelSha256 ? `, model ${id.modelSha256.slice(0, 16)}` : ''}) deep ${v.deep} shallow ${v.shallow}`;
+      const engineText = describeEngine(v.engine!, `(${id?.idName ?? '?'}, sha256 ${id?.sha256?.slice(0, 16) ?? '?'}${id?.modelSha256 ? `, model ${id.modelSha256.slice(0, 16)}` : ''})`, v.deep!, v.shallow!);
+      if (!measuredWith(engineText)) say(`The scoring was measured with ${MEASURED.engine}, deep ${MEASURED.deep}, shallow ${MEASURED.shallow}. Games analysed with anything else are stored for you to read, but not scored.`);
       let done = 0;
       try {
         while (done < want) {

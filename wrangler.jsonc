@@ -8,6 +8,7 @@
     // Replace database_id with the id from `wrangler d1 create ucrn` before deploying.
     { "binding": "DB", "database_name": "ucrn", "database_id": "00000000-0000-0000-0000-000000000000", "migrations_dir": "migrations" }
   ],
+  // Also set SOURCE_URL (where visitors can get this source, which the AGPL requires) and CONTACT before going public. See README.
   "vars": { "RELEASE": "0.10.0", "ENVIRONMENT": "production" },
   "triggers": { "crons": ["* * * * *"] },
   "observability": { "enabled": true }

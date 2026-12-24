@@ -25,7 +25,7 @@ afterAll(async () => { await srv?.stop(); remove(dir); });
 describe('API against the built worker and a local D1', () => {
   it('reports health', async () => {
     const r = await call('/health');
-    expect(r.status).toBe(200); expect(r.body).toMatchObject({ status: 'ok', schemaVersion: 17 });
+    expect(r.status).toBe(200); expect(r.body).toMatchObject({ status: 'ok', schemaVersion: 17, source: null, contact: null });
     expect(r.headers.get('cross-origin-embedder-policy')).toBe('require-corp');
   });
   it('starts empty, with no invented figures', async () => expect((await call('/overview')).body).toMatchObject({ engines: 0, experiments: 0, recentExperiments: [] }));
@@ -139,10 +139,11 @@ describe('API against the built worker and a local D1', () => {
   });
   it('reports storage failure clearly', async () => {
     const empty = newState();
-    const bare = await start(empty, 8792, {});
+    const bare = await start(empty, 8792, { SOURCE_URL: 'https://example.org/source', CONTACT: 'javascript:alert(1)' });
     try {
       const h = await fetch(`${bare.url}/api/health`);
-      expect(h.status).toBe(503); expect(((await h.json()) as any).status).toBe('degraded');
+      // The owner's link is passed on; something that is neither an https address nor an email address is not.
+      expect(h.status).toBe(503); expect(await h.json()).toMatchObject({ status: 'degraded', source: 'https://example.org/source', contact: null });
       const list = await fetch(`${bare.url}/api/engines`);
       expect(list.status).toBe(503); expect(((await list.json()) as any).error.code).toBe('storage_unavailable');
       const login = await fetch(`${bare.url}/api/admin/session`, { method: 'POST', headers: { origin: bare.url, 'content-type': 'application/json' }, body: '{"secret":"x"}' });

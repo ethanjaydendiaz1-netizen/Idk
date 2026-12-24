@@ -4,8 +4,9 @@
 // Each report updates the account's assessment (src/shared/fairplay.ts); an account whose play is unlike people of its rating is
 // put up for review. Only the administrator closes an account. Closing it ends its rated play, takes it off the rating list, and
 // returns what it won to the opponents who lost it: points and rating, once per opponent and game.
-import { assess, baseline, FAIRPLAY, resultsContext, type ReportRow } from '../shared/fairplay.ts';
-import { expectedScore, START_RATING } from '../shared/rating.ts';
+import { assess, chanceOf, FAIRPLAY, resultsContext, scorable, siteScale, type PerMove, type ReportRow } from '../shared/fairplay.ts';
+import { measuredWith } from '../shared/fairplay-model.ts';
+import { expectedScore, START_DEVIATION, START_RATING } from '../shared/rating.ts';
 import { fairplayDecisionInput, fairplayReportsInput } from '../shared/schemas.ts';
 import { ApiError, json, readBody, type Env } from './http.ts';
 import { mirrorSql } from './ratings.ts';
@@ -13,8 +14,12 @@ import { authAccount, state } from './rewards.ts';
 
 type Row = Record<string, any>;
 const parse = <T>(s: string | null | undefined, d: T): T => { try { return s ? JSON.parse(s) as T : d; } catch { return d; } };
-const toRow = (r: Row): ReportRow => ({ rating: r.rating, analysed: r.analysed, matches: r.matches, hard: r.hard, hardMatches: r.hard_matches, cplSum: r.cpl_sum,
-  timeCv: r.time_cv, timeCorr: r.time_corr, blurred: r.blurred, blurredMatches: r.blurred_matches, flags: parse(r.flags, {}), accuracy: r.accuracy, perMove: parse(r.per_move, []) });
+const toRow = (r: Row): ReportRow => ({ id: r.game_id, rating: r.rating, engine: r.engine, analysed: r.analysed, accuracy: r.accuracy, timeCv: r.time_cv, timeCorr: r.time_corr,
+  flags: parse(r.flags, {}), perMove: parse(r.per_move, []), awayPlies: parse<(Row | null)[]>(r.signals, []).flatMap((s, i) => (Number(s?.blurMs ?? 0) >= AWAY_MS ? [i] : [])) });
+/** A move counts as made after leaving the page when the page had lost focus for this long. */
+const AWAY_MS = 1000;
+/** Reports used to work out how this site's ratings compare with the measured scale. */
+const SCALE_REPORTS = 400;
 
 /** Finished rated games that have no report yet, oldest first, with what the analysis needs. */
 export async function pending(_req: Request, env: Env, url: URL) {
@@ -49,9 +54,9 @@ export async function submitReports(req: Request, env: Env) {
       touched.add(g[`${s}_account`]); stored++;
     }
   }
-  const cases = [];
-  for (const id of touched) cases.push(await recompute(env, id));
-  return json({ stored, cases: cases.map(c => ({ account: c.account, status: c.status, score: c.assessment.combined })) });
+  const cases = [], site = await siteReports(env);
+  for (const id of touched) cases.push(await recompute(env, id, site));
+  return json({ stored, cases: cases.map(c => ({ account: c.account, status: c.status, score: c.assessment.score })) });
 }
 
 /** Results and possible rating manipulation, for the reviewer: not part of the score. */
@@ -69,12 +74,18 @@ async function context(env: Env, id: string) {
   return { results, pairs: pairs.map(p => ({ opponent: p.opp, games: p.n, score: p.won, short: p.short })), sameNet, manipulation };
 }
 
-/** Works out an account's assessment from its reports and the other accounts' reports, and opens or updates its case. */
-export async function recompute(env: Env, id: string) {
-  const own = (await env.DB.prepare('SELECT * FROM fairplay_reports WHERE account_id=? ORDER BY created_at DESC LIMIT ?').bind(id, FAIRPLAY.maxGames).all<Row>()).results.map(toRow);
-  const others = (await env.DB.prepare(`SELECT r.* FROM fairplay_reports r JOIN reward_accounts a ON a.id=r.account_id WHERE a.fair_play='ok' AND r.account_id<>? ORDER BY r.created_at DESC LIMIT 5000`).bind(id).all<Row>()).results.map(toRow);
-  const acct = await env.DB.prepare('SELECT rating FROM reward_accounts WHERE id=?').bind(id).first<Row>();
-  const a = assess(own, baseline(others, own[0]?.rating ?? acct?.rating ?? START_RATING));
+/** The newest reports on accounts in good standing with no open case, for the site's rating scale. */
+async function siteReports(env: Env): Promise<ReportRow[]> {
+  return (await env.DB.prepare(`SELECT r.game_id, r.account_id, r.rating, r.engine, r.analysed, r.accuracy, r.per_move FROM fairplay_reports r JOIN reward_accounts a ON a.id=r.account_id
+    WHERE a.fair_play='ok' AND r.analysed>0 AND NOT EXISTS (SELECT 1 FROM fairplay_cases c WHERE c.account_id=a.id AND c.status='open') ORDER BY r.created_at DESC LIMIT ?`).bind(SCALE_REPORTS).all<Row>()).results.map(r => ({ ...toRow(r), account: r.account_id }));
+}
+
+/** Works out an account's assessment from its reports, its rating now and the site's rating scale, and opens or updates its case. */
+export async function recompute(env: Env, id: string, site?: ReportRow[]) {
+  const own = (await env.DB.prepare(`SELECT r.*, g.signals FROM fairplay_reports r JOIN play_games g ON g.id=r.game_id WHERE r.account_id=? ORDER BY g.updated_at DESC, r.created_at DESC LIMIT ?`)
+    .bind(id, FAIRPLAY.maxGames).all<Row>()).results.map(toRow);
+  const who = await env.DB.prepare(`SELECT COALESCE(p.rating, a.rating) rating, p.deviation FROM reward_accounts a LEFT JOIN player_ratings p ON p.account_id=a.id AND p.pool='chess' WHERE a.id=?`).bind(id).first<Row>();
+  const a = assess(own, { rating: who?.rating ?? START_RATING, deviation: who?.deviation ?? START_DEVIATION }, siteScale((site ?? await siteReports(env)).filter(r => r.account !== id)));
   const ctx = await context(env, id);
   // Opponents' reports ask for a look; one report alone keeps the case on watch, reports from two different players open it.
   const flagged = (await env.DB.prepare(`SELECT COUNT(*) n, COUNT(DISTINCT COALESCE(reporter_account, game_id || seat)) who FROM fairplay_flags WHERE reported_account=? AND at > ?`)
@@ -86,10 +97,10 @@ export async function recompute(env: Env, id: string) {
   let status: string = review ? 'open' : 'watch';
   if (prev?.status === 'closed') status = 'closed';
   else if (prev?.status === 'open') status = 'open';
-  else if (prev?.status === 'cleared') status = review && a.combined >= (prev.cleared_score ?? 0) + FAIRPLAY.reopenMargin ? 'open' : 'cleared';
+  else if (prev?.status === 'cleared') status = review && a.score >= (prev.cleared_score ?? 0) + FAIRPLAY.reopenMargin ? 'open' : 'cleared';
   await env.DB.prepare(`INSERT INTO fairplay_cases(account_id,status,score,reasons,evidence,updated_at) VALUES(?1,?2,?3,?4,?5,?6)
     ON CONFLICT(account_id) DO UPDATE SET status=?2, score=?3, reasons=?4, evidence=?5, updated_at=?6`)
-    .bind(id, status, a.combined, JSON.stringify(reasons), JSON.stringify({ assessment: a, context: ctx }), Date.now()).run();
+    .bind(id, status, a.score, JSON.stringify(reasons), JSON.stringify({ assessment: a, context: ctx }), Date.now()).run();
   return { account: id, status, assessment: a, context: ctx, reasons };
 }
 
@@ -120,8 +131,8 @@ export async function detail(_req: Request, env: Env, id: string) {
     case: { status: kase?.status ?? 'watch', note: kase?.note ?? null, decidedAt: kase?.decided_at ?? null, decidedBy: kase?.decided_by ?? null },
     assessment: c.assessment, context: c.context, reasons: c.reasons,
     reports: reports.map(r => ({ gameId: r.game_id, color: r.white ? 'white' : 'black', opponent: (r.white ? r.black_name : r.white_name) ?? null, result: r.result, reason: r.reason,
-      rating: Math.round(r.rating), engine: r.engine, moves: r.moves, analysed: r.analysed, matches: r.matches, hard: r.hard, hardMatches: r.hard_matches,
-      acpl: r.analysed ? Math.round(r.cpl_sum / r.analysed) : null, accuracy: r.accuracy, timeCv: r.time_cv, timeCorr: r.time_corr, flags: parse(r.flags, {}), perMove: parse(r.per_move, []) })),
+      rating: Math.round(r.rating), engine: r.engine, scored: scorable(toRow(r)), moves: r.moves, analysed: r.analysed, matches: r.matches, hard: r.hard, hardMatches: r.hard_matches,
+      acpl: r.analysed ? Math.round(r.cpl_sum / r.analysed) : null, accuracy: r.accuracy, timeCv: r.time_cv, timeCorr: r.time_corr, flags: parse(r.flags, {}) })),
   });
 }
 
@@ -137,7 +148,7 @@ export async function decide(req: Request, env: Env, id: string) {
   if (!a) throw new ApiError(404, 'not_found', 'There is no such account.');
   const now = Date.now();
   const c = await recompute(env, id);
-  const audit = env.DB.prepare('INSERT INTO audit_events(at,actor,action,target,detail) VALUES(?,?,?,?,?)').bind(now, 'admin', `fairplay.${decision}`, id, JSON.stringify({ score: c.assessment.combined, note: note ?? null }));
+  const audit = env.DB.prepare('INSERT INTO audit_events(at,actor,action,target,detail) VALUES(?,?,?,?,?)').bind(now, 'admin', `fairplay.${decision}`, id, JSON.stringify({ score: c.assessment.score, note: note ?? null }));
   if (decision === 'clear') {
     await env.DB.batch([
       env.DB.prepare(`UPDATE fairplay_cases SET status='cleared', cleared_score=score, decided_at=?2, decided_by='admin', note=?3 WHERE account_id=?1`).bind(id, now, note ?? null),
@@ -152,7 +163,7 @@ export async function decide(req: Request, env: Env, id: string) {
   const stmts = [
     env.DB.prepare(`UPDATE reward_accounts SET fair_play='closed' WHERE id=?`).bind(id),
     env.DB.prepare(`INSERT INTO fairplay_cases(account_id,status,score,updated_at,decided_at,decided_by,note) VALUES(?1,'closed',?2,?3,?3,'admin',?4)
-      ON CONFLICT(account_id) DO UPDATE SET status='closed', decided_at=?3, decided_by='admin', note=?4`).bind(id, c.assessment.combined, now, note ?? null),
+      ON CONFLICT(account_id) DO UPDATE SET status='closed', decided_at=?3, decided_by='admin', note=?4`).bind(id, c.assessment.score, now, note ?? null),
     audit,
   ];
   // Points for playing were paid for games the account may not have played fairly: all of them go, with the game milestones.
@@ -187,7 +198,7 @@ export async function accuracy(req: Request, env: Env) {
   const waiting = (await env.DB.prepare(`SELECT COUNT(*) n FROM play_games g WHERE rated=1 AND status='finished' AND (white_account=?1 OR black_account=?1)
     AND NOT EXISTS (SELECT 1 FROM fairplay_reports r WHERE r.game_id=g.id AND r.account_id=?1)`).bind(id).first<Row>())?.n ?? 0;
   return json({ waiting, items: rows.map(r => {
-    const pm = parse<[number, string, string | null, number, number, number | null][]>(r.per_move, []);
+    const pm = parse<PerMove[]>(r.per_move, []);
     return { gameId: r.game_id, variant: r.variant, color: r.white ? 'white' : 'black', opponent: r.opponent ?? null, result: r.result, analysed: r.analysed,
       accuracy: r.accuracy, acpl: r.analysed ? Math.round(r.cpl_sum / r.analysed) : null,
       inaccuracies: pm.filter(m => m[3] >= 50 && m[3] < 100).length, mistakes: pm.filter(m => m[3] >= 100 && m[3] < 300).length, blunders: pm.filter(m => m[3] >= 300).length,
@@ -195,32 +206,36 @@ export async function accuracy(req: Request, env: Env) {
   }) });
 }
 
+/** A move that fewer than this share of players of the same rating find. */
+const RARE = 0.25;
 /**
- * One game for a reviewer, move by move: server think time, the page's report, and (when analysed) the engine's choice, whether
- * the position was hard and the centipawns lost. Moves where several signs meet are marked, with the reason.
+ * One game for a reviewer, move by move: server think time, the page's report, and (when analysed) the engine's choice, how likely
+ * a player of that rating was to find it and the centipawns lost. Moves where several signs meet are marked, with the reason.
  */
 export async function gameDetail(_req: Request, env: Env, id: string) {
   const g = await env.DB.prepare('SELECT * FROM play_games WHERE id=?').bind(id).first<Row>();
   if (!g) throw new ApiError(404, 'not_found', 'There is no such game.');
   const moves = parse<string[]>(g.moves, []), times = parse<(number | null)[]>(g.times, []), signals = parse<(Record<string, unknown> | null)[]>(g.signals, []);
-  const reps = (await env.DB.prepare('SELECT account_id, engine, accuracy, analysed, matches, hard, hard_matches, per_move FROM fairplay_reports WHERE game_id=?').bind(id).all<Row>()).results;
-  const per = new Map<number, [number, string, string | null, number, number, number | null]>();
-  for (const r of reps) for (const m of parse<[number, string, string | null, number, number, number | null][]>(r.per_move, [])) per.set(m[0], m);
+  const reps = (await env.DB.prepare('SELECT account_id, rating, engine, accuracy, analysed, matches, hard, hard_matches, per_move FROM fairplay_reports WHERE game_id=?').bind(id).all<Row>()).results;
+  const { shift } = siteScale(await siteReports(env));
+  const per = new Map<number, { m: PerMove; chance: number | null }>();
+  for (const r of reps) for (const m of parse<PerMove[]>(r.per_move, [])) per.set(m[0], { m, chance: measuredWith(r.engine) ? chanceOf(m, r.rating + shift) : null });
   const flags = (await env.DB.prepare('SELECT seat, reason, at FROM fairplay_flags WHERE game_id=?').bind(id).all<Row>()).results;
   const startWhite = !g.start_fen || g.start_fen.split(' ')[1] !== 'b';
   const rows = moves.map((uci, ply) => {
-    const pm = per.get(ply), sig = signals[ply] ?? null, ms = times[ply] ?? null;
+    const at = per.get(ply), pm = at?.m, chance = at?.chance ?? null, sig = signals[ply] ?? null, ms = times[ply] ?? null;
     const match = pm ? pm[1] === pm[2] : null, hard = pm ? !!pm[4] : null;
     const why: string[] = [];
-    if (pm && match && hard) {
-      if (ms !== null && ms < FAIRPLAY.instantMs) why.push('hard position, engine move in under 1.5 s');
-      if (sig && Number(sig.blurMs ?? 0) >= 1000) why.push('hard position, engine move after leaving the page');
+    const rare = match && (chance === null ? hard : chance <= RARE);
+    if (rare) {
+      if (ms !== null && ms < FAIRPLAY.instantMs) why.push('rarely found, played in under 1.5 s');
+      if (Number(sig?.blurMs ?? 0) >= AWAY_MS) why.push('rarely found, played after leaving the page');
     }
     if (sig?.untrusted) why.push('move not made by a person’s click or key');
     if (sig?.automation) why.push('browser automation');
     if (Number(sig?.tamper ?? 0) > 0) why.push('modified page');
     if (Number(sig?.foreign ?? 0) > 0) why.push('something drew on the board');
-    return { ply, side: (ply % 2 === 0) === startWhite ? 'white' : 'black', uci, ms, best: pm?.[2] ?? null, match, hard, cpl: pm?.[3] ?? null, signal: sig, suspicious: why };
+    return { ply, side: (ply % 2 === 0) === startWhite ? 'white' : 'black', uci, ms, best: pm?.[2] ?? null, match, hard, chance, cpl: pm?.[3] ?? null, signal: sig, suspicious: why };
   });
   // The longest run of engine moves per side, among analysed moves.
   const run = { white: 0, black: 0 }, cur = { white: 0, black: 0 };

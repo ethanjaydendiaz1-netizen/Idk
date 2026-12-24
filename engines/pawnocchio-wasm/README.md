@@ -36,6 +36,13 @@ searches on the thread that reads commands, so it cannot be stopped part-way and
 nodes). Shared memory needs a cross-origin isolated page, which the site is; without it only the single-thread build runs, one
 search at a time (`src/engine/wasi.ts`). On Play the threaded build searches with the computer's cores but one, at most four.
 
+**Commands sent straight after "bestmove".** In the threaded build a new command can arrive after the engine has answered but
+before its search threads have gone back to waiting. The engine then overwrites it: `ucinewgame` may not clear the hash, a
+search may never answer, and a change of thread count can hang. This is how the engine's own thread pool works, not something
+the port adds. The site therefore sends `isready` and waits for `readyok` before every search, new game and option change
+(`ready()` in `src/engine/uci-engine.ts`). With that, 42 repeated searches under load gave the same result every time; without
+it, 4 to 9 of 14 differed.
+
 Measured in Node on this machine (4 cores), 3 seconds from one middlegame position, 64 MB hash:
 
 | Build | Threads | Positions a second | Depth |

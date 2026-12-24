@@ -29,6 +29,8 @@ The engine being improved is **ucrn-mini** (`src/mini/`), a small, deterministic
 | Extraction | `extract` | `data.ts` `extractPositions` | `positions.jsonl` |
 | Labelling | `label` | `stages.ts` `labelFile`, `data.ts` `labelPositions` | `labelled.jsonl` |
 | Dataset | `build` | `data.ts` `buildDataset` | `train/val/test.jsonl` + `manifest.json` |
+| Dataset from evaluated positions | `import-evals` | `packed.ts` `importEvals` | `train/val/test.bin` (32 bytes a position) + `manifest.json` |
+| Dataset from the engine's own search | `visited` | `visited.ts` `visitedPositions` | the same packed form |
 | Training | `train` | `stages.ts` `trainModel`, `trainer.ts` | checkpoint in the registry, metrics |
 | Gate | `gate` | `stages.ts` `gateModel`, `registry.ts` | decision recorded; champion changes only on H1 |
 | Whole loop | `cycle` | `cycle.ts` `runCycles` | `DIR/cycle.json`, `DIR/registry/`, one folder per cycle |
@@ -77,10 +79,36 @@ Labelling is resumable and can label a seeded subsample (`--max`). Positions the
 
 ### Training
 
-- Models (`src/mini/model.ts`): `linear` (768 piece-square weights + bias + side-to-move term; with only material values it is a plain material count) and `mlp` (768 sparse inputs → H clipped-ReLU units → 1, NNUE-style accumulation). Checkpoints are plain JSON, validated on load (shape, finite numbers).
+- Models (`src/mini/model.ts`), chosen with `--model`. Checkpoints are plain JSON, validated on load (shape, finite numbers).
+
+  | Kind | What it is |
+  |---|---|
+  | `linear` | 768 piece-square weights, a bias and a side-to-move term. With only material values it is a plain material count |
+  | `tapered` | Two piece-square tables, middlegame and endgame, mixed by the pieces left on the board |
+  | `mlp` | 768 sparse inputs → H clipped-ReLU units → 1 |
+  | `nnue` | As modern engines do it: each side's view of the board through one shared layer of `--hidden` units, updated move by move, then one of `--buckets` output layers by the number of pieces, plus a piece-square shortcut. Runs in whole numbers, so every machine gives the same score |
 - Loss: MSE between sigmoid(score·ln10/400) and `λ·teacher + (1−λ)·result`. Adam, seeded shuffling, early stopping on validation loss; the test split is only reported.
 - Optional weight decay (`--l2`) is decoupled (AdamW style: each step multiplies weights, not biases, by 1 − decay). Adding `l2·w` to the gradient was tried first and is wrong here: Adam normalises the gradient, and with weights in centipawns the decay term swamped the data and zeroed the model (see `docs/research/LOG.md`).
 - Reported with every model: train/val/test loss against the blended target, the teacher alone and the result alone, plus **reference losses** of the material model and of a constant 0.5, so a loss can be judged.
+
+### Many evaluated positions (`import-evals`)
+
+`import-evals --file FILE[,FILE] --out DIR` turns the Lichess evaluation database (public domain, CC0; https://database.lichess.org/#evals) into a packed dataset. It reads `.jsonl` or `.jsonl.zst`, and the first part of a download is enough: the database is many gigabytes, and a cut last block is left out and recorded.
+
+- It keeps positions with a score from depth 20 or more, not in check, not already decided, and whose best move neither captures nor promotes. Every dropped position is counted by reason in the manifest.
+- **Split by pawn structure**, because the database holds many positions from the same analysed game with nearly the same score. All positions that share a pawn structure go to one split.
+- These positions have no game results, so `--lambda` and `--select result` do not apply.
+
+### Positions the search itself visits (`visited`)
+
+`visited --data DIR --model FILE --out DIR2 --count N`, then `train --data DIR,DIR2`.
+
+A static evaluation is mostly asked about positions no game reaches: pieces left hanging, exchanges half way through, one side a rook up. A model trained only on positions from games meets those for the first time while playing. The larger the model, the more freely it can be wrong there, and a lower loss on game-like positions hides it. `visited` searches from positions of a dataset with the model as it is, samples the positions it was asked to evaluate, and has a stronger engine score them. Training on both sets together closes the gap. In imitation learning this is dataset aggregation, "DAgger" (Ross, Gordon and Bagnell, 2011, https://arxiv.org/abs/1011.0686). It can be repeated with the new model.
+
+- The split seed and fractions are taken from the source dataset, so a pawn structure is in the same split in both. `train` refuses sets that were split by different rules.
+- The teacher is the shipped Stockfish by default. It stops on a few odd positions; it is then started again and the position is left out and counted.
+
+What this measured is in `docs/research/LOG.md`, 2026-12-24.
 
 ### Registry and gate
 
@@ -136,7 +164,7 @@ Training is a new trust boundary: data and checkpoints may one day come from oth
 
 ## Fair-play analysis (`fairplay` command)
 
-`node dist/ucrn-train.mjs fairplay --server URL [--engine mini|catalog:<id>] [--deep nodes:200000|depth:N] [--shallow nodes:2000|depth:N] [--games 50] [--dry-run]` with `UCRN_ADMIN_SECRET` set. It signs in, fetches finished rated games that have no report, analyses them ten at a time and uploads the reports; lines starting `case open` on stderr name accounts that now need review. The last line on stdout is `{analysedGames, engine}`. See OWNER_GUIDE.md, "Fair play", for what is measured and how it is scored.
+`node dist/ucrn-train.mjs fairplay --server URL [--games 50] [--dry-run]` with `UCRN_ADMIN_SECRET` set. It signs in, fetches finished rated games that have no report, analyses them ten at a time and uploads the reports; lines starting `case open` on stderr name accounts that now need review. The last line on stdout is `{analysedGames, engine}`. See [OWNER_GUIDE.md](OWNER_GUIDE.md), "Fair play", for how to use it and [FAIR_PLAY.md](FAIR_PLAY.md) for how the scoring was measured. Keep the default engine and limits, or the reports are not scored.
 
 ## Speed of the student engine's search
 

@@ -18,5 +18,5 @@
 .match-names small { display:block; } .match-score { text-align:right; font-variant-numeric:tabular-nums; }
 .wdl { display:flex; height:22px; border-radius:5px; overflow:hidden; background:var(--raised); } .wdl i { font:600 11.5px/22px var(--sans); text-align:center; min-width:20px; color:#10140f; } .wdl .w { background:#7fcfa0; } .wdl .d { background:#a9b1bd; } .wdl .l { background:#e79a91; }
 .build summary { cursor:pointer; color:var(--muted); font-size:13.5px; }
-.model-card { padding:14px 18px; border:1px solid var(--line); border-radius:var(--radius); background:var(--panel); margin:14px 0; } .model-card h2 { margin-top:0; }
+.model-card { padding:14px 18px; border:1px solid var(--line); border-radius:var(--radius); background:var(--panel); margin:14px 0; } .model-card h2 { margin-top:0; } .model-card td small { display:block; color:var(--muted); } .model-card td:last-child { white-space:nowrap; }
 @media (max-width:720px) { .match-rows li { grid-template-columns:minmax(0,1fr) auto; } .match-rows .wdl { grid-column:1 / -1; grid-row:2; } .engine-tools input[type=search] { flex:1 1 100%; } }

@@ -192,7 +192,7 @@ function Wallet({ me }: { me: Me }) {
   const from = RANKS.find(r => r.id === me.rank.id)!.at;
   return (
     <section aria-label="Your points" className={`wallet rank-${me.rank.id}`}>
-      <div><h2>{me.balance} points</h2><p className="muted">to spend</p></div>
+      <div><h2>{me.balance.toLocaleString('en')} points</h2><p className="muted">to spend</p></div>
       <div className="wallet-rank"><p><span className="rank-name">{me.rank.name}</span> rank{me.rank.discount > 0 && <> · {me.rank.discount}% off everything</>}</p>
         {me.next ? <><progress max={me.next.at - from} value={me.lifetime - from} aria-label={`Progress to ${me.next.name}`} /><small>{(me.next.at - me.lifetime).toLocaleString('en')} more points to {me.next.name}</small></> : <small>The highest rank</small>}</div>
       <a className="wallet-rating" href="#/rewards/perks"><b>{me.rating.value}{me.rating.provisional && '?'}</b><small>{me.rating.games ? `${POOL_NAMES[me.rating.pool]} rating` : 'rating'}</small></a>

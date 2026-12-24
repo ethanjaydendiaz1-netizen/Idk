@@ -40,7 +40,7 @@ try {
   await page.getByText(/Free for everyone, always/).waitFor();
   await page.getByText(/Milestones \(0 of 7\)/).waitFor();
   await page.goto(`${off.url}/#/rewards`);
-  await page.getByRole('article', { name: 'Deep review' }).getByRole('button', { name: /^Buy for 25000/ }).waitFor();
+  await page.getByRole('article', { name: 'Deep review' }).getByRole('button', { name: /^Buy for 25,000/ }).waitFor();
   assert.equal(await page.getByRole('button', { name: /^Pay / }).count(), 0, 'no money buttons when payments are off');
   step('payments off: ways to earn, free vs perks, milestones; no money buttons');
 

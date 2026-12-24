@@ -16,7 +16,7 @@ const load = () => (mod ??= import(/* not bundled: a separate file */ (location.
 const NAMES: Record<string, string> = { q: 'queen', r: 'rook', b: 'bishop', n: 'knight', k: 'king' };
 
 export function Board3DView(props: PlayBoardProps) {
-  const { fen, orientation, legal, onMove, lastMove, visible, label } = props;
+  const { fen, orientation, legal, onMove, lastMove, visible, label, check } = props;
   const mine = useCosmetics().equipped, e = props.looks ?? mine;
   const host = useRef<HTMLDivElement>(null), board = useRef<Board3D | null>(null);
   const [failed, setFailed] = useState('');
@@ -33,7 +33,7 @@ export function Board3DView(props: PlayBoardProps) {
     }
     setFrom(legal.some(m => m.startsWith(sq)) ? sq : null);
   };
-  const p3: Board3DProps = { fen, orientation, legal, lastMove, visible, selected: from, onSquare: click, board: e.board, pieces: e.pieces, modelSet: modelSetOf(e.mods), texture: tex ? textureFile(tex.id) : null, colors: e.colors ?? null,
+  const p3: Board3DProps = { fen, orientation, legal, lastMove, check, visible, selected: from, onSquare: click, board: e.board, pieces: e.pieces, modelSet: modelSetOf(e.mods), texture: tex ? textureFile(tex.id) : null, colors: e.colors ?? null,
     character: char && { light: char.colors[0], dark: char.colors[1], lightMaterial: materialFile(char.light), darkMaterial: materialFile(char.dark), lightFigure: figureFile(char, 'light'), darkFigure: figureFile(char, 'dark'), frame: char.frame[0] } };
   const latest = useRef(p3); latest.current = p3;
   useEffect(() => {

@@ -1,20 +1,23 @@
-// Fair play: how a player's moves and think times compare with people of the same rating. Two halves, both pure functions:
+// Fair play: whether a player's moves are like those of people with their rating. Two halves, both pure functions:
 //
 //  - sideReport: one player's numbers in one game, from an engine's evaluation of every position (computed by the owner's
 //    analysis run, src/train/commands.ts "fairplay"), the server's move times and what the player's page reported.
-//  - assess: an account's evidence over its recent analysed games, as z-scores against the other players near its rating.
+//  - assess: an account's evidence over its recent analysed games.
 //
-// What is measured, per analysed move (not in the opening, not forced, the game not already decided):
-//  - whether it was the engine's first choice ("match"), overall and on "hard" positions, where a short search chose another
-//    move or a different score: people find those less often, an engine finds them as often as the easy ones;
-//  - centipawns lost, and an accuracy from the change in winning chances;
-//  - think time: its spread (people take longer on some moves than others) and its rank correlation with how hard the position
-//    was (people think longer when it is hard; a player relaying an engine often takes about the same time on every move);
-//  - whether the move followed the page losing focus, and how often those moves matched, compared with the player's other moves.
+// The question asked of every move that counts (not in the opening, not forced, the game not already decided) is how likely a
+// person of this rating was to find it here. src/shared/fairplay-model.ts answers it from real games: an obvious recapture says
+// nothing, a move few people find says a lot. Two tests add the moves up:
+//  - the engine test weighs each move by how much better an engine does there than people do;
+//  - the loss test compares the winning chances given away with what people of this rating give away.
+// Their average, the engine test counting double, finds an engine used on many moves. One used only when it matters is lost in that average, so the engine test is
+// also made on the critical moves alone. The score is the more unusual of the two, allowing for having looked twice: about one
+// honest account in 700 is above 3. How far honest people stray from their rating, and how well a newcomer's rating is known,
+// are part of that.
 //
-// Results against expectation and possible rating manipulation are shown to the reviewer as context and do not enter the score.
-// Nothing here closes an account: the score only opens a case for the administrator. A z-score assumes the baseline describes
-// honest players, which needs real games: until there are enough, the defaults below are used and are labelled as such.
+// Think times, long runs of engine moves and near-perfect games are shown to the reviewer but not scored: on real accounts they
+// did not tell closed accounts from others (docs/FAIR_PLAY.md). Results and possible rating manipulation are context too.
+// Nothing here closes an account: the score only opens a case for the administrator.
+import { expected, measuredWith, MEASURED, winChance } from './fairplay-model.ts';
 
 export const FAIRPLAY = {
   /** Plies from the start that are not analysed (book moves say nothing). */
@@ -23,32 +26,30 @@ export const FAIRPLAY = {
   decidedCp: 400,
   /** Evaluations are capped here, so one blunder in a lost position does not swamp the average. */
   capCp: 1000,
-  /** A move is on a hard position when a short search chose another move, or its score differed by this much. */
-  hardGapCp: 60,
-  /** Fewer analysed moves than this, over all recent games, and no case opens on statistics alone. */
+  /** Fewer scored moves than this, over all recent games, and no case opens on statistics alone. */
   minMoves: 60,
+  /** How much the engine test counts against the loss test in the average. It tells an engine from people better. */
+  engineWeight: 2,
+  /** Fewer critical moves than this, and they are not tested alone. */
+  minCritical: 20,
   /** Games used for an account's assessment, newest first. */
   maxGames: 50,
-  /** Moves of one game are not independent; variances are multiplied by this (a design effect). */
-  designEffect: 2,
-  /** Opens a case: the first-choice z-score alone, or the combined score with a first-choice or hard-position z of 2.5. */
-  reviewMatchZ: 3.5, reviewCombined: 4.5, supportingZ: 2.5,
+  /** Opens a case: the score alone, or a lower score with something else that points the same way. */
+  reviewScore: 3, supportedScore: 2.5,
+  /** From here on the statistics are strong by themselves. Below it they are a reason to look, not a finding. */
+  strongScore: 5,
+  /** What counts as pointing the same way: play that changed, or that is better after leaving the page. */
+  supportZ: 3,
   /** A case cleared by the administrator reopens only when the score rises this much above the cleared score. */
   reopenMargin: 1.5,
-  /** Baseline: the band of ratings used, and how many moves of prior the baseline rates are shrunk towards the defaults. */
-  band: 200, priorMoves: 200, minBandMoves: 500, minBandGames: 10,
-  /** Defaults until the site has its own data. Not measured on this site: placeholders, named as such in every assessment. */
-  defaults: { match: 0.45, hard: 0.3, acpl: 45, acplSd: 25, cv: 0.9, cvSd: 0.35, corr: 0.3, corrSd: 0.3, perfect: 0.03, instant: 0.05 },
-  /** Weights of the combined score (root of the weighted sum of squared positive z-scores). */
-  weights: { match: 1, hard: 1, acpl: 0.6, cv: 0.4, corr: 0.4, blur: 0.5, streak: 0.6, perfect: 0.5, instant: 0.6, jump: 0.5 } as Record<string, number>,
   /** A near-perfect game: at least this many analysed moves at this accuracy or better. */
   perfectMoves: 20, perfectAccuracy: 97,
   /** A hard position answered with the engine's move within this many milliseconds of server time. */
   instantMs: 1500,
-  /** Sudden improvement: the newest games compared with the older ones, when there are this many of each. */
-  jumpRecent: 10,
-  /** Prior weight (games, moves) shrinking the near-perfect and instant rates toward their defaults. */
-  priorGames: 30,
+  /** Sudden change: this many of the newest games compared with the older ones, when each part has enough moves. */
+  recentGames: 10, recentMoves: 100,
+  /** The site's own rating scale: how far it is likely to differ from the measured one, the most it may, and the most one account can say about it, in standard deviations. */
+  shiftSd: 200, maxShift: 500, shiftPull: 1.25,
 } as const;
 
 /** The engine's view of one position: best move and score for the side to move, at full depth and from a short search. */
@@ -59,12 +60,17 @@ export interface SideFlags { untrusted: number; automation: number; engineTab: n
 export interface SideReport {
   moves: number; analysed: number; matches: number; hard: number; hardMatches: number; cplSum: number; accuracy: number | null;
   timeCv: number | null; timeCorr: number | null; blurred: number; blurredMatches: number; flags: SideFlags;
-  perMove: [ply: number, played: string, best: string | null, cpl: number, hard: 0 | 1, ms: number | null][];
+  perMove: PerMove[];
 }
+/**
+ * One analysed move. The last three are the score for the player before the move, how much better the best move is than the next
+ * (null when the engine could not say), and the number of legal moves; reports from before they were kept do not have them.
+ */
+export type PerMove = [ply: number, played: string, best: string | null, cpl: number, hard: 0 | 1, ms: number | null, cp?: number, gap?: number | null, legal?: number];
 
 const clamp = (x: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, x));
 /** Winning chances (0 to 100) from a score in centipawns, as Lichess computes them. */
-export const winPercent = (cp: number) => 50 + 50 * (2 / (1 + Math.exp(-0.00368208 * cp)) - 1);
+export const winPercent = (cp: number) => 100 * winChance(cp);
 /** Accuracy of one move (0 to 100) from the winning chances before and after it (Lichess's published formula). */
 export const moveAccuracy = (before: number, after: number) => after >= before ? 100 : clamp(103.1668 * Math.exp(-0.04354 * (before - after)) - 3.1669, 0, 100);
 
@@ -122,7 +128,7 @@ export function sideReport(moves: string[], evals: PlyEval[], times: (number | n
     const before = cap(e.cp), now = cap(-after.cp); // the next position is scored for the opponent
     if (i < F.openingPlies || e.legal <= 1 || Math.abs(before) > F.decidedCp || e.best === null) continue;
     const played = moves[i]!, match = played === e.best;
-    const hard = e.shallowBest !== e.best || Math.abs(e.cp - e.shallowCp) >= F.hardGapCp;
+    const hard = e.shallowBest !== e.best;
     const cpl = Math.max(0, before - now);
     r.analysed++; r.cplSum += cpl;
     if (match) r.matches++;
@@ -131,7 +137,8 @@ export function sideReport(moves: string[], evals: PlyEval[], times: (number | n
     const ms = times[i] ?? null;
     if (ms != null) { tms.push(ms); diffs.push(Math.abs(e.cp - e.shallowCp) + (e.shallowBest !== e.best ? 80 : 0) + Math.min(40, e.legal)); }
     if (sig?.blurMs && sig.blurMs >= 1000) { r.blurred++; if (match) r.blurredMatches++; }
-    r.perMove.push([i, played, e.best, Math.round(cpl), hard ? 1 : 0, ms]);
+    const gap = e.second === undefined ? null : e.second === null ? F.capCp : Math.round(clamp(before - cap(e.second), 0, F.capCp));
+    r.perMove.push([i, played, e.best, Math.round(cpl), hard ? 1 : 0, ms, Math.round(before), gap, e.legal]);
   }
   if (acc.length) r.accuracy = Math.round(acc.reduce((s, x) => s + x, 0) / acc.length * 10) / 10;
   r.timeCv = cv(tms); r.timeCorr = spearman(tms, diffs);
@@ -140,25 +147,68 @@ export function sideReport(moves: string[], evals: PlyEval[], times: (number | n
 
 /** The parts of a stored report that the assessment uses. */
 export interface ReportRow {
-  rating: number; analysed: number; matches: number; hard: number; hardMatches: number; cplSum: number;
-  timeCv: number | null; timeCorr: number | null; blurred: number; blurredMatches: number; flags: Partial<SideFlags>;
-  /** Optional: the game's accuracy and per-move list, for streaks, near-perfect games and instant answers. */
-  accuracy?: number | null; perMove?: SideReport['perMove'];
+  id?: string; account?: string; rating: number; engine: string; analysed: number; accuracy: number | null;
+  timeCv: number | null; timeCorr: number | null; flags: Partial<SideFlags>; perMove: PerMove[];
+  /** Plies made after the page had lost focus for a second or more, as the page reported it. */
+  awayPlies?: number[];
 }
-export interface Baseline { match: number; hard: number; acpl: number; acplSd: number; cv: number; cvSd: number; corr: number; corrSd: number; perfect: number; instant: number; moves: number; games: number; defaults: string[] }
 
-/** Per-report figures derived from the per-move list: longest run of engine moves, and fast engine answers on hard positions. */
-export function derived(r: ReportRow) {
+/** Longest run of engine moves, fast engine answers on hard positions, and whether the game was near-perfect. */
+export function derived(r: Pick<ReportRow, 'perMove' | 'analysed' | 'accuracy'>) {
   let streak = 0, run = 0, hardTimed = 0, instant = 0;
-  for (const [, played, best, , hard, ms] of r.perMove ?? []) {
+  for (const [, played, best, , hard, ms] of r.perMove) {
     const match = played === best;
     run = match ? run + 1 : 0; streak = Math.max(streak, run);
     if (hard && ms != null) { hardTimed++; if (match && ms < FAIRPLAY.instantMs) instant++; }
   }
-  const perfect = r.analysed >= FAIRPLAY.perfectMoves && (r.accuracy ?? 0) >= FAIRPLAY.perfectAccuracy;
-  return { streak, hardTimed, instant, perfect };
+  return { streak, hardTimed, instant, perfect: r.analysed >= FAIRPLAY.perfectMoves && (r.accuracy ?? 0) >= FAIRPLAY.perfectAccuracy };
 }
 
+/** Whether a report can be scored: made with the measured engine and limits, by a version that kept each move's difficulty. */
+export const scorable = (r: Pick<ReportRow, 'engine' | 'perMove'>) => measuredWith(r.engine) && r.perMove.length > 0 && r.perMove.every(m => m[6] !== undefined && m[7] != null && m[8] !== undefined);
+
+/** Sums over moves for the tests: what happened less what was expected, what the model expects that to vary by, and how it moves with rating. */
+interface Sum { d: number; v: number; slope: number }
+const zero = (): Sum => ({ d: 0, v: 0, slope: 0 });
+const add = (a: Sum, b: Sum): Sum => ({ d: a.d + b.d, v: a.v + b.v, slope: a.slope + b.slope });
+interface Tally { moves: number; hits: number; expectedHits: number; hard: number; hardHits: number; expectedHard: number; lost: number; expectedLost: number; critical: number; criticalHits: number; expectedCritical: number; match: Sum; engine: Sum; loss: Sum; crit: Sum }
+const empty = (): Tally => ({ moves: 0, hits: 0, expectedHits: 0, hard: 0, hardHits: 0, expectedHard: 0, lost: 0, expectedLost: 0, critical: 0, criticalHits: 0, expectedCritical: 0, match: zero(), engine: zero(), loss: zero(), crit: zero() });
+
+function count(t: Tally, m: PerMove, rating: number) {
+  const [, played, best, cpl, hard] = m, cp = m[6]!, hit = played === best ? 1 : 0;
+  const x = expected(rating, { cp, gap: m[7]!, hard: hard === 1, legal: m[8]! }), p = x.match, pq = p * (1 - p);
+  const lost = Math.max(0, winChance(cp) - winChance(cp - cpl)), w = (x.engine - p) / pq;
+  t.moves++; t.hits += hit; t.expectedHits += p; t.lost += lost; t.expectedLost += x.loss;
+  if (hard) { t.hard++; t.hardHits += hit; t.expectedHard += p; }
+  t.match = add(t.match, { d: hit - p, v: pq, slope: x.perPoint.match });
+  const engine = { d: w * (hit - p), v: w * w * pq, slope: w * x.perPoint.match };
+  t.engine = add(t.engine, engine);
+  if (p <= MEASURED.critical.chance && m[7]! >= MEASURED.critical.gap) { t.critical++; t.criticalHits += hit; t.expectedCritical += p; t.crit = add(t.crit, engine); }
+  t.loss = add(t.loss, { d: x.loss - lost, v: x.loss, slope: x.perPoint.loss });
+}
+const merge = (ts: Tally[]): Tally => ts.reduce((a, b) => ({ moves: a.moves + b.moves, hits: a.hits + b.hits, expectedHits: a.expectedHits + b.expectedHits, hard: a.hard + b.hard, hardHits: a.hardHits + b.hardHits,
+  expectedHard: a.expectedHard + b.expectedHard, lost: a.lost + b.lost, expectedLost: a.expectedLost + b.expectedLost,
+  critical: a.critical + b.critical, criticalHits: a.criticalHits + b.criticalHits, expectedCritical: a.expectedCritical + b.expectedCritical, match: add(a.match, b.match), engine: add(a.engine, b.engine), loss: add(a.loss, b.loss), crit: add(a.crit, b.crit) }), empty());
+
+/** Standard score of a sum: its spread among honest accounts, and how well this player's rating is known. */
+const zOf = (s: Sum, [phi, tau2]: readonly [number, number], deviation: number) => s.v > 0 ? s.d / Math.sqrt(phi * s.v + tau2 * s.v ** 2 + (deviation * s.slope) ** 2) : 0;
+function scores(t: Tally, deviation: number) {
+  const S = MEASURED.spread, W = FAIRPLAY.engineWeight, match = zOf(t.match, S.match, deviation), engine = zOf(t.engine, S.engine, deviation), loss = zOf(t.loss, S.loss, deviation);
+  return { match, engine, loss, average: (W * engine + loss) / Math.sqrt(W * W + 1 + 2 * W * MEASURED.correlation), critical: t.critical >= FAIRPLAY.minCritical ? zOf(t.crit, S.critical, deviation) : null };
+}
+/** The more unusual of the two views of an account, allowing for having looked twice. Nothing unusual is 0. */
+const scoreOf = (s: { average: number; critical: number | null }) => s.critical === null ? Math.max(0, s.average) : zOfTail(2 * tail(Math.max(s.average, s.critical)));
+/** Whether two sets of moves by one player are of one standard, each compared with what was expected of it. */
+function difference(a: Sum, b: Sum): number | null {
+  return a.v > 0 && b.v > 0 ? (a.d / a.v - b.d / b.v) / Math.sqrt(MEASURED.spread.engine[0] * (1 / a.v + 1 / b.v)) : null;
+}
+
+/** Upper tail of the standard normal distribution, P(Z > z) (Abramowitz and Stegun 26.2.17, relative error small enough for a score). */
+export function tail(z: number): number {
+  if (z < 0) return 1 - tail(-z);
+  const t = 1 / (1 + 0.2316419 * z);
+  return Math.exp(-z * z / 2) / Math.sqrt(2 * Math.PI) * t * (0.31938153 + t * (-0.356563782 + t * (1.781477937 + t * (-1.821255978 + t * 1.330274429))));
+}
 /** Upper-tail normal quantile: the z with P(Z > z) = p (the tail branch of Acklam's approximation; accurate to about 1e-4 up to p = 0.5). */
 export function zOfTail(p: number): number {
   if (p >= 0.5) return 0;
@@ -169,139 +219,114 @@ export function zOfTail(p: number): number {
   return -(((((c[0]! * t + c[1]!) * t + c[2]!) * t + c[3]!) * t + c[4]!) * t + c[5]!) / ((((d[0]! * t + d[1]!) * t + d[2]!) * t + d[3]!) * t + 1);
 }
 
-function meanSd(xs: number[]): [number, number] | null {
-  if (xs.length < 2) return null;
-  const m = xs.reduce((s, x) => s + x, 0) / xs.length;
-  return [m, Math.sqrt(xs.reduce((s, x) => s + (x - m) ** 2, 0) / (xs.length - 1))];
+/** How this site's ratings compare with the measured scale: the rating points to add to them, and the accounts that say so. */
+export interface SiteScale { shift: number; accounts: number }
+/**
+ * Estimated from other accounts' reports. Every account counts once and with a limited pull, however far from the rest it is: a
+ * few engine users must not be able to move the scale that everyone, they included, is judged by.
+ */
+export function siteScale(rows: ReportRow[]): SiteScale {
+  const F = FAIRPLAY, by = new Map<string, ReportRow[]>();
+  for (const r of rows) if (scorable(r)) { const k = r.account ?? ''; by.set(k, [...by.get(k) ?? [], r]); }
+  let shift = 0;
+  for (let step = 0; step < 8; step++) {
+    let d = -shift / F.shiftSd ** 2, info = 1 / F.shiftSd ** 2;
+    for (const rs of by.values()) {
+      const t = empty();
+      for (const r of rs) for (const m of r.perMove) count(t, m, r.rating + shift);
+      const [phi, tau2] = MEASURED.spread.match, sd = Math.sqrt(phi * t.match.v + tau2 * t.match.v ** 2), pull = t.match.slope / sd;
+      d += pull * clamp(t.match.d / sd, -F.shiftPull, F.shiftPull); info += pull * pull;
+    }
+    const next = clamp(shift + d / info, -F.maxShift, F.maxShift), done = Math.abs(next - shift) < 0.5;
+    shift = next;
+    if (done) break;
+  }
+  return { shift: Math.round(shift), accounts: by.size };
 }
+
+export interface GameScore { id: string | null; moves: number; hits: number; expected: number; score: number }
+export interface Assessment {
+  /** Reports used, how many of those could be scored, and the moves that counted in them. */
+  games: number; scored: number; moves: number;
+  /** The rating the play was judged against, on the measured scale, and how uncertain it is. */
+  rating: number; deviation: number; scale: SiteScale;
+  hits: number; expectedHits: number; hard: number; hardHits: number; expectedHard: number;
+  /** Moves few people of this rating find that are clearly better than the next best. */
+  critical: number; criticalHits: number; expectedCritical: number;
+  /** Winning chances lost per move, in points out of 100: the player's, and what is expected. */
+  lost: number | null; expectedLost: number | null;
+  z: { match: number; engine: number; loss: number; average: number; critical: number | null; change: number | null; away: number | null };
+  score: number;
+  /** The most unusual game, after allowing for how many were played. */
+  best: (GameScore & { corrected: number }) | null;
+  byGame: GameScore[];
+  signs: { timeCv: number | null; timeCorr: number | null; streak: number; perfectGames: number; hardTimed: number; instant: number };
+  flags: SideFlags; reasons: string[]; review: boolean;
+}
+
+const round = (x: number, digits = 2) => { const k = 10 ** digits; return Math.round(x * k) / k; };
+const mean = (xs: (number | null)[]) => { const v = xs.filter((x): x is number => x !== null); return v.length ? v.reduce((s, x) => s + x, 0) / v.length : null; };
 
 /**
- * What honest play looks like near a rating, from other accounts' reports (the caller leaves out the account being assessed and
- * closed accounts). Uses the band of ratings around it if it has enough moves, else every report, and shrinks rates towards the
- * defaults by priorMoves. Spreads come from per-game values; with too few games the defaults are used and named.
+ * An account's evidence over its recent reports (newest first, at most maxGames used). `who` is the player's rating now: play is
+ * judged against that or the rating at the time, whichever is higher, so an honest player on the way up is not held to an old one.
  */
-export function baseline(rows: ReportRow[], rating: number): Baseline {
-  const F = FAIRPLAY, D = F.defaults;
-  const near = rows.filter(r => Math.abs(r.rating - rating) <= F.band);
-  const use = near.reduce((s, r) => s + r.analysed, 0) >= F.minBandMoves ? near : rows;
-  const n = use.reduce((s, r) => s + r.analysed, 0), k = use.reduce((s, r) => s + r.matches, 0);
-  const hn = use.reduce((s, r) => s + r.hard, 0), hk = use.reduce((s, r) => s + r.hardMatches, 0);
-  const defaults: string[] = [];
-  if (n < F.minBandMoves) defaults.push('first-choice rates');
-  const per = (f: (r: ReportRow) => number | null) => use.filter(r => r.analysed > 0).map(f).filter((x): x is number => x !== null);
-  const spread = (name: string, xs: number[], m: number, sd: number): [number, number] => {
-    const s = xs.length >= F.minBandGames ? meanSd(xs) : null;
-    if (!s || s[1] <= 0) { defaults.push(name); return [m, sd]; }
-    return s;
-  };
-  const [acpl, acplSd] = spread('centipawn loss', per(r => r.cplSum / r.analysed), D.acpl, D.acplSd);
-  const [cvm, cvSd] = spread('time spread', per(r => r.timeCv), D.cv, D.cvSd);
-  const [corr, corrSd] = spread('time and difficulty', per(r => r.timeCorr), D.corr, D.corrSd);
-  // Near-perfect games and instant hard answers, shrunk toward the defaults (these need per-move lists).
-  const withMoves = use.filter(r => r.perMove);
-  const eligible = withMoves.filter(r => r.analysed >= F.perfectMoves), d = withMoves.map(derived);
-  const perfectK = eligible.filter(r => derived(r).perfect).length;
-  const hardTimed = d.reduce((s, x) => s + x.hardTimed, 0), instantK = d.reduce((s, x) => s + x.instant, 0);
-  return {
-    match: (k + F.priorMoves * D.match) / (n + F.priorMoves), hard: (hk + F.priorMoves * D.hard) / (hn + F.priorMoves),
-    acpl, acplSd, cv: cvm, cvSd, corr, corrSd,
-    perfect: (perfectK + F.priorGames * D.perfect) / (eligible.length + F.priorGames),
-    instant: (instantK + F.priorMoves * D.instant) / (hardTimed + F.priorMoves),
-    moves: n, games: use.length, defaults,
-  };
-}
-
-export interface Assessment {
-  games: number; analysed: number; matchRate: number | null; expectedMatch: number; hardRate: number | null; expectedHard: number;
-  acpl: number | null; z: Record<'match' | 'hard' | 'acpl' | 'cv' | 'corr' | 'blur' | 'streak' | 'perfect' | 'instant' | 'jump', number | null>;
-  streak: number; perfectGames: number; instant: number;
-  combined: number; flags: SideFlags; reasons: string[]; review: boolean; baseline: Baseline;
-}
-
-/** Binomial z-score of k successes in n against rate p, with the design effect. */
-const zRate = (k: number, n: number, p: number) => n > 0 ? (k - n * p) / Math.sqrt(n * p * (1 - p) * FAIRPLAY.designEffect) : null;
-/** z-score of a mean of per-game values being lower than the baseline mean. */
-const analysedRs = (rs: ReportRow[]) => ({ n: rs.reduce((s, r) => s + r.analysed, 0), k: rs.reduce((s, r) => s + r.matches, 0) });
-const zLow = (xs: number[], m: number, sd: number) => xs.length ? (m - xs.reduce((s, x) => s + x, 0) / xs.length) / (sd / Math.sqrt(xs.length)) : null;
-
-/** An account's evidence over its recent reports (newest first, at most maxGames used) against a baseline. */
-export function assess(reports: ReportRow[], base: Baseline): Assessment {
+export function assess(reports: ReportRow[], who: { rating: number; deviation: number }, scale: SiteScale): Assessment {
   const F = FAIRPLAY;
   const rs = reports.slice(0, F.maxGames).filter(r => r.analysed > 0 || Object.values(r.flags).some(Boolean));
-  const sum = (f: (r: ReportRow) => number) => rs.reduce((s, r) => s + f(r), 0);
-  const n = sum(r => r.analysed), k = sum(r => r.matches), hn = sum(r => r.hard), hk = sum(r => r.hardMatches);
   const flags: SideFlags = { untrusted: 0, automation: 0, engineTab: 0, foreign: 0, noClient: 0, tamper: 0 };
-  for (const r of rs) for (const key of Object.keys(flags) as (keyof SideFlags)[]) flags[key] += r.flags[key] ?? 0;
-  const analysed = rs.filter(r => r.analysed > 0);
-  const z: Assessment['z'] = {
-    match: zRate(k, n, base.match), hard: zRate(hk, hn, base.hard),
-    acpl: zLow(analysed.map(r => r.cplSum / r.analysed), base.acpl, base.acplSd),
-    cv: zLow(rs.map(r => r.timeCv).filter((x): x is number => x !== null), base.cv, base.cvSd),
-    corr: zLow(rs.map(r => r.timeCorr).filter((x): x is number => x !== null), base.corr, base.corrSd),
-    blur: null, streak: null, perfect: null, instant: null, jump: null,
-  };
-  // Longest run of engine moves in one game: how unlikely, for a player who matches at the baseline rate (raised by a quarter,
-  // since moves in one game hang together), to have a run that long in that many moves; corrected for the number of games.
-  const withMoves = rs.filter(r => r.perMove && r.perMove.length);
-  const der = withMoves.map(r => ({ r, d: derived(r) }));
-  const pr = Math.min(0.9, base.match * 1.25);
-  let minP = 1, streak = 0;
-  for (const { r, d } of der) {
-    streak = Math.max(streak, d.streak);
-    if (d.streak < 6) continue;
-    const mu = pr ** d.streak * (1 + Math.max(0, r.perMove!.length - d.streak) * (1 - pr));
-    minP = Math.min(minP, 1 - Math.exp(-mu));
-  }
-  if (der.length) z.streak = zOfTail(Math.min(1, minP * der.length));
-  // Near-perfect games, against how often players near this rating have one.
-  const eligible = der.filter(x => x.r.analysed >= F.perfectMoves), perfectGames = eligible.filter(x => x.d.perfect).length;
-  if (eligible.length >= 3) z.perfect = zRate(perfectGames, eligible.length, base.perfect);
-  // Engine moves found within 1.5 s on hard positions: people rarely solve those at once; a relay from another device with
-  // pre-moves, or a script, does.
-  const hardTimed = der.reduce((s, x) => s + x.d.hardTimed, 0), instant = der.reduce((s, x) => s + x.d.instant, 0);
-  if (hardTimed >= 10) z.instant = zRate(instant, hardTimed, base.instant);
-  // Sudden improvement: the newest games against the account's own older ones (a borrowed or newly assisted account).
-  const recent = analysedRs(rs.slice(0, F.jumpRecent)), older = analysedRs(rs.slice(F.jumpRecent));
-  if (recent.n >= 100 && older.n >= 100) {
-    const p = (recent.k + older.k) / (recent.n + older.n), se = Math.sqrt(p * (1 - p) * (1 / recent.n + 1 / older.n) * F.designEffect);
-    z.jump = se > 0 ? (recent.k / recent.n - older.k / older.n) / se : null;
-  }
-  // Moves after losing focus against the player's own other moves: a two-proportion z-score.
-  const bn = sum(r => r.blurred), bk = sum(r => r.blurredMatches), on = n - bn, ok = k - bk;
-  if (bn >= 5 && on >= 5) {
-    const p = (bk + ok) / (bn + on), se = Math.sqrt(p * (1 - p) * (1 / bn + 1 / on) * F.designEffect);
-    z.blur = se > 0 ? (bk / bn - ok / on) / se : null;
-  }
-  for (const key of Object.keys(z) as (keyof typeof z)[]) if (z[key] !== null) z[key] = Math.round(z[key]! * 100) / 100;
-  const pos = (x: number | null) => Math.max(0, x ?? 0);
-  const wsum = Object.values(F.weights).reduce((s, w) => s + w, 0);
-  const combined = Math.round(Math.sqrt(Object.entries(F.weights).reduce((s, [key, w]) => s + w * pos(z[key as keyof typeof z]) ** 2, 0) * (Object.keys(F.weights).length / wsum)) * 100) / 100;
+  for (const r of rs) for (const key of Object.keys(flags) as (keyof SideFlags)[]) flags[key]! += r.flags[key] ?? 0;
+  const use = rs.filter(scorable);
+  const tallies = use.map(r => { const t = empty(); for (const m of r.perMove) count(t, m, Math.max(r.rating, who.rating) + scale.shift); return t; });
+  const all = merge(tallies), s = scores(all, who.deviation);
+
+  // Each game alone, and the chance of a game this unusual among as many as were played.
+  const byGame: GameScore[] = tallies.map((t, i) => ({ id: use[i]!.id ?? null, moves: t.moves, hits: t.hits, expected: round(t.expectedHits, 1), score: round(scores(t, who.deviation).average) }));
+  const eligible = byGame.filter(g => g.moves >= F.perfectMoves), top = eligible.reduce<GameScore | null>((a, g) => (!a || g.score > a.score ? g : a), null);
+  const best = top && { ...top, corrected: round(zOfTail(Math.min(1, tail(top.score) * eligible.length))) };
+
+  // Has the standard of play changed? The newest games against the account's own older ones, difficulty allowed for.
+  const recent = merge(tallies.slice(0, F.recentGames)), older = merge(tallies.slice(F.recentGames));
+  const change = recent.moves >= F.recentMoves && older.moves >= F.recentMoves ? difference(recent.engine, older.engine) : null;
+  // Is it better on moves made after leaving the page? The page reports that itself, so silence proves nothing.
+  const away = empty(), here = empty();
+  use.forEach(r => { for (const m of r.perMove) count(r.awayPlies?.includes(m[0]) ? away : here, m, Math.max(r.rating, who.rating) + scale.shift); });
+  const left = away.moves >= 10 && here.moves >= 10 ? difference(away.engine, here.engine) : null;
+
+  const d = rs.map(derived), signs = { timeCv: mean(rs.map(r => r.timeCv)), timeCorr: mean(rs.map(r => r.timeCorr)), streak: Math.max(0, ...d.map(x => x.streak)), perfectGames: d.filter(x => x.perfect).length,
+    hardTimed: d.reduce((n, x) => n + x.hardTimed, 0), instant: d.reduce((n, x) => n + x.instant, 0) };
+  const score = round(scoreOf(s)), n = all.moves, enough = n >= F.minMoves;
+  const pct = (x: number) => `${Math.round(x * 100)}%`, plural = (k: number, word: string) => `${k} ${word}${k === 1 ? '' : 's'}`;
+  const rating = Math.round(Math.max(who.rating, use[0]?.rating ?? 0));
+  const statistical = enough && score >= F.reviewScore, oneGame = !!best && best.corrected >= F.reviewScore;
+  const supported = enough && score >= F.supportedScore && ((change ?? 0) >= F.supportZ || (left ?? 0) >= F.supportZ || (flags.tamper ?? 0) >= 3);
 
   const reasons: string[] = [];
-  const enough = n >= F.minMoves;
-  const pct = (x: number) => `${Math.round(x * 100)}%`;
-  if (z.match !== null && z.match >= 2) reasons.push(`Engine first choice in ${pct(k / n)} of ${n} analysed moves; players near ${Math.round(rs[0]?.rating ?? 0)} average ${pct(base.match)} (z ${z.match}).`);
-  if (z.hard !== null && z.hard >= 2) reasons.push(`On hard positions, first choice in ${pct(hk / hn)} of ${hn}; expected ${pct(base.hard)} (z ${z.hard}).`);
-  if (z.acpl !== null && z.acpl >= 2) reasons.push(`Average centipawn loss ${Math.round(sum(r => r.cplSum) / Math.max(1, n))}, against ${Math.round(base.acpl)} near this rating (z ${z.acpl}).`);
-  if (z.cv !== null && z.cv >= 2) reasons.push(`Think times unusually even from move to move (z ${z.cv}).`);
-  if (z.corr !== null && z.corr >= 2) reasons.push(`Think time does not follow how hard the position was (z ${z.corr}).`);
-  if (z.blur !== null && z.blur >= 2) reasons.push(`Moves made after the page lost focus matched the engine more often than the player's other moves (z ${z.blur}).`);
-  if (z.streak !== null && z.streak >= 2) reasons.push(`A run of ${streak} engine first choices in a row in one game, unlikely at this level (z ${z.streak}).`);
-  if (z.perfect !== null && z.perfect >= 2) reasons.push(`${perfectGames} near-perfect game${perfectGames === 1 ? '' : 's'} (accuracy ${F.perfectAccuracy}+ over ${F.perfectMoves}+ moves); players near this rating have one in ${Math.round(1 / base.perfect)} (z ${z.perfect}).`);
-  if (z.instant !== null && z.instant >= 2) reasons.push(`${instant} hard positions answered with the engine’s move in under ${F.instantMs / 1000} s (z ${z.instant}).`);
-  if (z.jump !== null && z.jump >= 2) reasons.push(`Engine first choices rose sharply in the last ${F.jumpRecent} games compared with the account’s earlier games (z ${z.jump}).`);
-  if (flags.automation) reasons.push(`The page reported browser automation on ${flags.automation} move${flags.automation === 1 ? '' : 's'}.`);
-  if (flags.untrusted) reasons.push(`The page reported ${flags.untrusted} move${flags.untrusted === 1 ? '' : 's'} made by a script, not a person's click or key.`);
-  if (flags.tamper) reasons.push(`The page reported a modified page (patched browser functions, a userscript manager or a script the site did not serve) on ${flags.tamper} move${flags.tamper === 1 ? '' : 's'}.`);
-  if (flags.engineTab) reasons.push(`The site's own engines were running in another tab during ${flags.engineTab} move${flags.engineTab === 1 ? '' : 's'}.`);
-  if (base.defaults.length) reasons.push(`Baseline uses default values for: ${base.defaults.join(', ')} (not enough games on this site yet).`);
-  const statistical = enough && ((z.match ?? 0) >= F.reviewMatchZ || (combined >= F.reviewCombined && Math.max(z.match ?? 0, z.hard ?? 0) >= F.supportingZ));
-  // A modified page alone is not enough (some ordinary extensions wrap functions); with supporting statistics it opens a case.
-  const tampered = (flags.tamper ?? 0) >= 3 && Math.max(z.match ?? 0, z.hard ?? 0) >= 2;
-  const review = statistical || flags.automation > 0 || flags.untrusted >= 3 || tampered;
-  return { games: rs.length, analysed: n, matchRate: n ? k / n : null, expectedMatch: base.match, hardRate: hn ? hk / hn : null, expectedHard: base.hard,
-    acpl: n ? sum(r => r.cplSum) / n : null, z, combined, flags, reasons, review, baseline: base, streak, perfectGames, instant };
+  if (n && s.engine >= 2) reasons.push(`Played the engine’s first choice ${all.hits} times in ${n} moves. Someone rated ${rating} would be expected to in these positions about ${Math.round(all.expectedHits)} times (${pct(all.hits / n)} against ${pct(all.expectedHits / n)}).`);
+  if ((s.critical ?? 0) >= 2) reasons.push(`Found ${all.criticalHits} of ${all.critical} critical moves, the ones few people find and that clearly matter; about ${Math.round(all.expectedCritical)} expected.`);
+  if (n && s.loss >= 2) reasons.push(`Gave away ${round(100 * all.lost / n, 1)} points of winning chances a move, against ${round(100 * all.expectedLost / n, 1)} expected.`);
+  if (best && best.corrected >= 2.5) reasons.push(`One game stands out: ${best.hits} engine moves in ${best.moves}, about ${Math.round(best.expected)} expected, even allowing for ${plural(eligible.length, 'game')} played.`);
+  if (change !== null && change >= F.supportZ) reasons.push(`The last ${F.recentGames} games are much closer to an engine than this account’s earlier ones.`);
+  if (left !== null && left >= F.supportZ) reasons.push('Moves made after leaving the page are much closer to an engine than the player’s other moves.');
+  if (flags.automation) reasons.push(`The page reported browser automation on ${plural(flags.automation, 'move')}.`);
+  if (flags.untrusted) reasons.push(`The page reported ${plural(flags.untrusted, 'move')} made by a script, not a person’s click or key.`);
+  if (flags.tamper) reasons.push(`The page reported a modified page (patched browser functions, a userscript manager or a script the site did not serve) on ${plural(flags.tamper, 'move')}.`);
+  if (flags.engineTab) reasons.push(`The site’s own engines were running in another tab during ${plural(flags.engineTab, 'move')}.`);
+  const other = rs.filter(r => r.analysed > 0).length - use.length;
+  if (other > 0) reasons.push(`${plural(other, 'game')} not scored: analysed with another engine or other limits than the ones the scoring was measured with.`);
+
+  return { games: rs.length, scored: use.length, moves: n, rating: rating + scale.shift, deviation: Math.round(who.deviation), scale,
+    hits: all.hits, expectedHits: round(all.expectedHits, 1), hard: all.hard, hardHits: all.hardHits, expectedHard: round(all.expectedHard, 1),
+    critical: all.critical, criticalHits: all.criticalHits, expectedCritical: round(all.expectedCritical, 1),
+    lost: n ? round(100 * all.lost / n) : null, expectedLost: n ? round(100 * all.expectedLost / n) : null,
+    z: { match: round(s.match), engine: round(s.engine), loss: round(s.loss), average: round(s.average), critical: s.critical === null ? null : round(s.critical), change: change === null ? null : round(change), away: left === null ? null : round(left) },
+    score, best, byGame, signs, flags, reasons,
+    // A modified page alone is not enough (some ordinary extensions wrap functions); automation and scripted moves are.
+    review: statistical || oneGame || supported || flags.automation > 0 || flags.untrusted >= 3 };
 }
+
+/** One move for a reviewer: the chance that someone of this rating finds the engine's move there, or null if it cannot be said. */
+export const chanceOf = (m: PerMove, rating: number) => m[6] === undefined || m[7] == null || m[8] === undefined ? null : round(expected(rating, { cp: m[6], gap: m[7], hard: m[4] === 1, legal: m[8] }).match);
 
 /** Results against expectation, for context only: z of the score over the expected score of the games played. */
 export function resultsContext(games: { score: number; expected: number }[]) {

@@ -381,7 +381,9 @@ const sideReportInput = z.strictObject({
   accuracy: z.number().min(0).max(100).nullable(), timeCv: z.number().min(0).max(100).nullable(), timeCorr: z.number().min(-1).max(1).nullable(),
   blurred: z.number().int().min(0).max(1000), blurredMatches: z.number().int().min(0).max(1000),
   flags: z.strictObject({ untrusted: z.number().int().min(0), automation: z.number().int().min(0), engineTab: z.number().int().min(0), foreign: z.number().int().min(0), noClient: z.number().int().min(0), tamper: z.number().int().min(0).optional() }),
-  perMove: z.array(z.tuple([z.number().int().min(0).max(1000), uciMove, uciMove.nullable(), z.number().min(0).max(1e4), z.union([z.literal(0), z.literal(1)]), z.number().int().min(0).nullable()])).max(500),
+  perMove: z.array(z.tuple([z.number().int().min(0).max(1000), uciMove, uciMove.nullable(), z.number().min(0).max(1e4), z.union([z.literal(0), z.literal(1)]), z.number().int().min(0).nullable(),
+    // Reports made before these were kept have six items.
+    z.number().int().min(-1000).max(1000).optional(), z.number().int().min(0).max(1000).nullable().optional(), z.number().int().min(0).max(500).optional()])).max(500),
 });
 /** The owner's analysis run: one report per player per game (administrator only). */
 export const fairplayReportsInput = z.strictObject({
