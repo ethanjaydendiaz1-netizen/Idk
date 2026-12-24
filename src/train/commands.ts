@@ -1,4 +1,6 @@
 // Subcommands of dist/ucrn-train.mjs other than "match" (which lives in src/cli/train.ts).
+import { check, collectHuman, fit, modelSource, readHuman, sampleSides, tableOf } from './human.ts';
+import { buildPuzzles, DEFAULT_PUZZLES } from './puzzles.ts';
 import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
@@ -34,6 +36,7 @@ const limit = (text: string): SearchLimit => {
 };
 const json = (path: string, data: unknown) => { mkdirSync(dirname(resolve(path)), { recursive: true }); writeFileSync(path, `${JSON.stringify(data, null, 2)}\n`); };
 const say = (s: string) => console.error(s);
+const wholeNumber = (x: string, name: string) => { const n = Number(x); if (!Number.isInteger(n) || n < 1) throw new Error(`${name} must be a whole number of at least 1.`); return n; };
 
 export const commands: Record<string, Command> = {
   extract: {
@@ -95,6 +98,41 @@ export const commands: Record<string, Command> = {
       const m = await visitedPositions({ data: v.data, model: text ? validateModel(JSON.parse(text)) : materialModel(), modelId: text ? sha256Hex(text) : 'material', teacher: v.teacher!, teacherLimit: limit(v['teacher-limit']!),
         nodes: whole(v.nodes!, '--nodes'), perRoot: whole(v['per-search']!, '--per-search'), count: whole(v.count, '--count'), seed: Number(v.seed), note: v.note! }, v.out, s => console.error(s));
       console.log(JSON.stringify({ version: m.version, counts: m.counts, dropped: m.dropped, source: m.source }, null, 1));
+    },
+  },
+  puzzles: {
+    help: '--file lichess_db_puzzle.csv.zst --out DIR [--per-band 900] [--seed 1] [--min-plays 800] [--min-popularity 88] [--max-deviation 85]   the site’s puzzles from the Lichess puzzle database (CC0); part of a download works',
+    async run(args) {
+      const { values: v } = parseArgs({ args, options: { file: { type: 'string' }, out: { type: 'string' }, 'per-band': { type: 'string' }, seed: { type: 'string' }, 'min-plays': { type: 'string' }, 'min-popularity': { type: 'string' }, 'max-deviation': { type: 'string' } } });
+      if (!v.file || !v.out) throw new Error('puzzles needs --file and --out.');
+      const d = DEFAULT_PUZZLES, num = (x: string | undefined, y: number) => { const n = x === undefined ? y : Number(x); if (!Number.isFinite(n) || n < 0) throw new Error(`"${x}" is not a number of zero or more.`); return n; };
+      const m = await buildPuzzles(v.file, v.out, { ...d, perBand: num(v['per-band'], d.perBand), seed: num(v.seed, d.seed), minPlays: num(v['min-plays'], d.minPlays), minPopularity: num(v['min-popularity'], d.minPopularity), maxDeviation: num(v['max-deviation'], d.maxDeviation) });
+      console.log(JSON.stringify({ count: m.count, read: m.read, dropped: m.dropped, bands: m.bands.map(b => [b.band, b.count]), themes: m.themes }, null, 1));
+    },
+  },
+  'human-moves': {
+    help: '--pgn games.pgn[.zst] --out FILE.jsonl [--per-band 2400] [--seed 1] [--max-games N] [--leave-out names.txt] [--part K/N]   one scored choice from each sampled player in rated blitz and rapid games (Lichess open database format)',
+    async run(args) {
+      const { values: v } = parseArgs({ args, options: { pgn: { type: 'string' }, out: { type: 'string' }, 'per-band': { type: 'string', default: '2400' }, seed: { type: 'string', default: '1' }, 'max-games': { type: 'string' }, 'leave-out': { type: 'string' }, part: { type: 'string', default: '1/1' } } });
+      if (!v.pgn || !v.out) throw new Error('human-moves needs --pgn and --out.');
+      const seed = wholeNumber(v.seed!, '--seed'), part = /^(\d+)\/(\d+)$/.exec(v.part!), [k, n] = [Number(part?.[1]), Number(part?.[2])];
+      if (!(k >= 1 && k <= n)) throw new Error('--part is K/N, such as 2/3 for the second of three.');
+      const skip = new Set(v['leave-out'] ? readFileSync(v['leave-out'], 'utf8').split('\n').map(s => s.trim().toLowerCase()).filter(Boolean) : []);
+      const s = await sampleSides(v.pgn, wholeNumber(v['per-band']!, '--per-band'), seed, skip, v['max-games'] ? wholeNumber(v['max-games'], '--max-games') : Infinity);
+      console.error(`${s.sides.length} players' sides from ${s.games} games`);
+      const factory = new EngineFactory(), engine = await factory.start('shipped:stockfish-19-lite-single');
+      try { console.log(JSON.stringify({ pgn: s.sha256, bytes: s.bytes, games: s.games, ...await collectHuman(engine, s.sides.filter((_, i) => i % n === k - 1), v.out, seed, m => console.error(m)) })); }
+      finally { engine.dispose(); factory.dispose(); }
+    },
+  },
+  'human-fit': {
+    help: '--data FILE.jsonl[,FILE] [--out human-model.ts] [--from "in …"]   fits the practice partner to those choices, after checking it on players each fit has not seen',
+    async run(args) {
+      const { values: v } = parseArgs({ args, options: { data: { type: 'string' }, out: { type: 'string' }, from: { type: 'string', default: 'in rated games' } } });
+      if (!v.data) throw new Error('human-fit needs --data.');
+      const { rows, players } = readHuman(v.data.split(',')), table = tableOf(rows), report = { ...check(table), players };
+      if (v.out) writeFileSync(v.out, modelSource(fit(table), rows.length, players, v.from!));
+      console.log(JSON.stringify(report, (_, x) => (typeof x === 'number' ? Math.round(x * 1e4) / 1e4 : x), 1));
     },
   },
   'rating-check': {

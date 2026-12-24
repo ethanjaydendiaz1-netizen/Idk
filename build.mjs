@@ -6,7 +6,7 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync
 const common = { bundle: true, minify: true, format: 'esm', target: 'es2022', write: false, define: { 'process.env.NODE_ENV': '"production"' }, legalComments: 'eof' };
 const [js] = (await build({ ...common, entryPoints: ['src/web/app.tsx'], jsx: 'automatic' })).outputFiles;
 const [css] = (await build({ ...common, entryPoints: ['src/web/styles.css'], loader: { '.svg': 'dataurl' } })).outputFiles;
-const DESCRIPTION = 'Play chess against the computer or other people in ten variants, then review your games move by move. No account needed.';
+const DESCRIPTION = 'Play chess against the computer or other people in ten variants, solve puzzles, and review your games move by move. No account needed.';
 // __ORIGIN__ is the address the page is served from: previews of a shared link need a full address for the picture.
 const html = `<!doctype html><html lang="en" data-theme="dark"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>UCRN: play chess and review your games</title>
 <meta name="description" content="${DESCRIPTION}"><meta name="theme-color" content="#121519"><meta property="og:type" content="website"><meta property="og:site_name" content="UCRN"><meta property="og:title" content="Play chess and review your games"><meta property="og:description" content="${DESCRIPTION}"><meta property="og:url" content="__ORIGIN__/"><meta property="og:image" content="__ORIGIN__/site/share.png"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630"><meta name="twitter:card" content="summary_large_image">
@@ -79,6 +79,15 @@ for (const c of figures) {
   for (const m of [c.light, c.dark]) writeFileSync(`public/figures/materials/${m}.svg`, readFileSync(`src/web/looks/${m}.svg`));
 }
 writeFileSync('public/figures/LICENSE.md', readFileSync('assets/figures/LICENSE.md'));
+
+// Puzzles (src/shared/puzzles.ts), one file for each 100 rating points, each checked against the SHA-256 recorded when it was made.
+mkdirSync('public/puzzles', { recursive: true });
+for (const b of JSON.parse(readFileSync('assets/puzzles/manifest.json', 'utf8')).bands) {
+  if (!/^\d+\.txt$/.test(b.file)) throw new Error(`assets/puzzles/manifest.json: bad file ${b.file}`);
+  const bytes = readFileSync(`assets/puzzles/${b.file}`);
+  if (createHash('sha256').update(bytes).digest('hex') !== b.sha256) throw new Error(`assets/puzzles/${b.file} does not match assets/puzzles/manifest.json`);
+  writeFileSync(`public/puzzles/${b.file}`, bytes);
+}
 
 // The 3D board: three.js and the board, a separate file loaded only when someone turns the 3D board on.
 await build({ ...common, write: true, entryPoints: ['src/web/play/board3d-entry.ts'], outfile: 'public/board3d.js' });

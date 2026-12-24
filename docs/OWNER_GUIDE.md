@@ -81,7 +81,8 @@ You do not need to delete anything. Rejected and failed proposals stay as a reco
 
 ## The Play page
 
-- **Against the computer and computer vs computer** run entirely in the visitor's browser. Nothing is stored.
+- **Against the computer and computer vs computer** run entirely in the visitor's browser. Games against the computer are kept in that browser, so an unfinished one can be carried on. The server stores nothing.
+  - The practice partner, which plays like a person of a chosen rating, appears with the single-thread Stockfish 19 build. Approve that build first: it is the friendliest opponent for new visitors ([HUMAN_MODEL.md](HUMAN_MODEL.md)).
   - Opponents: the built-in Variant bot (every mode, weak to medium strength) and the UCRN Student (standard chess only).
   - Stockfish appears once you have approved a Stockfish browser build on the Engines page. It plays standard chess and Chess960. The multi-threaded build searches with up to four threads here.
   - Every engine’s card on the Engines page has a Play button that opens this page with it chosen. A mode the chosen opponent does not play switches to one that does.

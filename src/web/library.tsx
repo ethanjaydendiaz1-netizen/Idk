@@ -22,7 +22,8 @@ export function Library({ admin }: { admin: boolean }) {
         <Field label="Search"><input value={f.q} maxLength={100} onChange={e => setF({ ...f, q: e.target.value })} /></Field>
         <Field label="Tag"><input value={f.tag} maxLength={30} onChange={e => setF({ ...f, tag: e.target.value })} /></Field>
       </div>
-      <Loaded q={q}>{({ items }) => items.length === 0 ? <p className="empty">{qs ? 'Nothing matches.' : 'Nothing has been added yet.'}</p> : (
+      <Loaded q={q}>{({ items }) => items.length === 0 ? qs ? <p className="empty">Nothing matches.</p> : <div className="empty"><h2>Nothing is listed yet</h2><p>{admin ? 'Add the first entry below.'
+        : <>The site’s owner adds entries here as the research uses them. The engines this site runs, with their authors and licences, are on the <a href="#/engines">Engines</a> page; who made the pieces and boards is under <a href="#/docs/credits">Credits</a>.</>}</p></div> : (
         <div className="scroll"><table aria-label="Resources">
           <thead><tr><th>Name</th><th>Kind</th><th>Creator</th><th>Versions</th><th>Can be downloaded</th></tr></thead>
           <tbody>{items.map(r => <tr key={r.id}>

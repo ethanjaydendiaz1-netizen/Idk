@@ -1,0 +1,226 @@
+{
+ "source": "https://database.lichess.org/lichess_db_puzzle.csv.zst",
+ "license": "CC0-1.0",
+ "read": {
+  "bytes": 311006374,
+  "sha256": "5ca83388981ff2f480ebc2e18f532bef820ec89312ec0583cd5c19a9d52ef12a",
+  "complete": true,
+  "puzzles": 6217718
+ },
+ "options": {
+  "perBand": 900,
+  "perTheme": 14,
+  "maxDeviation": 85,
+  "minPopularity": 88,
+  "minPlays": 800,
+  "maxMoves": 12,
+  "seed": 1
+ },
+ "dropped": {
+  "played too little": 1188730,
+  "rating out of range": 127562,
+  "not liked enough": 1413926,
+  "rating unsure": 1702303,
+  "too long": 2659,
+  "more than needed": 1763074
+ },
+ "count": 19464,
+ "bands": [
+  {
+   "band": 500,
+   "file": "500.txt",
+   "count": 236,
+   "sha256": "e945f12922622ec4e3597e2c89e3c3768a7b9bcf96ec49c8fd5af10764c54d7a",
+   "bytes": 19263
+  },
+  {
+   "band": 600,
+   "file": "600.txt",
+   "count": 900,
+   "sha256": "4562ef5c2fa5b37cc7333d444fa5bc29d50c5ecafdf47e2f352f6cc35bd62792",
+   "bytes": 73006
+  },
+  {
+   "band": 700,
+   "file": "700.txt",
+   "count": 900,
+   "sha256": "a435a84a86ec3c5f3f12f2bc63f1b2e8a1f5f471e92a830af0e63bb4d11041bd",
+   "bytes": 74421
+  },
+  {
+   "band": 800,
+   "file": "800.txt",
+   "count": 900,
+   "sha256": "895c3b2d6c161b1ea8aa9acc94cf65080fbcca7e3987ccd9aae12b277c3c229c",
+   "bytes": 76220
+  },
+  {
+   "band": 900,
+   "file": "900.txt",
+   "count": 900,
+   "sha256": "fb51f048104081e2df3ee55c4647806ffb15c6caa5cf5759df2ae0a4181c7e99",
+   "bytes": 77299
+  },
+  {
+   "band": 1000,
+   "file": "1000.txt",
+   "count": 900,
+   "sha256": "34758c88edc4e16376cb13546b78280c300fd5227f8ea3e6868cb0ce2f357ac3",
+   "bytes": 80089
+  },
+  {
+   "band": 1100,
+   "file": "1100.txt",
+   "count": 900,
+   "sha256": "fb28cb28dc4daee5c2ef4c108d106fa709ca161fddacb04e13bf11af2b845d92",
+   "bytes": 79772
+  },
+  {
+   "band": 1200,
+   "file": "1200.txt",
+   "count": 900,
+   "sha256": "d37544e731af50aa9f035b41c03d1d766245e8ff62bddd4fc925287a2f64420f",
+   "bytes": 81105
+  },
+  {
+   "band": 1300,
+   "file": "1300.txt",
+   "count": 900,
+   "sha256": "f43b7ea2529087517bb991b1bd7bd476dbb5176967fb80039e27144587fbb1c1",
+   "bytes": 81376
+  },
+  {
+   "band": 1400,
+   "file": "1400.txt",
+   "count": 900,
+   "sha256": "afcf91854ac1293b6b73556958c87ec2bb88cdb788baa15ab1c534be35dc1bf9",
+   "bytes": 81714
+  },
+  {
+   "band": 1500,
+   "file": "1500.txt",
+   "count": 900,
+   "sha256": "99e530d3d63bfd2d2e358acb4a7421a96fb6c0e2ffc1407b686294b2808e37d1",
+   "bytes": 83477
+  },
+  {
+   "band": 1600,
+   "file": "1600.txt",
+   "count": 900,
+   "sha256": "7b7b6de83feb87ae62f1cab07ae5050823001b50dfe304de2346d7ca605b3687",
+   "bytes": 84033
+  },
+  {
+   "band": 1700,
+   "file": "1700.txt",
+   "count": 900,
+   "sha256": "82f7f1db761ded8574527f51a3b17f5a11b4b8fc0d35c1f8c90dc5ca520c2402",
+   "bytes": 83605
+  },
+  {
+   "band": 1800,
+   "file": "1800.txt",
+   "count": 900,
+   "sha256": "a47a20361c2e683ffaf3c3b8d64769effbcce1d3ba4ba5b9fecead32979c60f9",
+   "bytes": 84653
+  },
+  {
+   "band": 1900,
+   "file": "1900.txt",
+   "count": 900,
+   "sha256": "2a499c5bbf22c6f4352ff08c5c69bb7b594d7eb743bfd2b9005e3a9c8a4445e8",
+   "bytes": 85032
+  },
+  {
+   "band": 2000,
+   "file": "2000.txt",
+   "count": 900,
+   "sha256": "76104ffb568c3602deb4ca3b9ccb6a158a0d29f7d8436f207b9e0fcbb73368a5",
+   "bytes": 85759
+  },
+  {
+   "band": 2100,
+   "file": "2100.txt",
+   "count": 900,
+   "sha256": "233751c6049cb3a4ea986921413009c1c638ecc9fa1402235b5b367bc15e043a",
+   "bytes": 85996
+  },
+  {
+   "band": 2200,
+   "file": "2200.txt",
+   "count": 900,
+   "sha256": "c1780d8663e4fcedbc7344cdad7a644f11816ca921264fa80e7ccbfd2238fef4",
+   "bytes": 88094
+  },
+  {
+   "band": 2300,
+   "file": "2300.txt",
+   "count": 900,
+   "sha256": "d6e7c7b75fef67d7a13342887b3175244c35c1ea387ef7164bb72d7afd9c4de6",
+   "bytes": 88296
+  },
+  {
+   "band": 2400,
+   "file": "2400.txt",
+   "count": 900,
+   "sha256": "be4b7db11bc75957c43305b29ddd695611725d39f44c9fed62a347d987d3c258",
+   "bytes": 87986
+  },
+  {
+   "band": 2500,
+   "file": "2500.txt",
+   "count": 900,
+   "sha256": "93a8c102934a93305e33ba2a7687f7b8c757698a4c5679db335b4a3c64e4d347",
+   "bytes": 88483
+  },
+  {
+   "band": 2600,
+   "file": "2600.txt",
+   "count": 900,
+   "sha256": "f421de0c71b6a82aed5a575dc38dcbb30cac269d21cb31012aa213c19fc972ad",
+   "bytes": 88608
+  },
+  {
+   "band": 2700,
+   "file": "2700.txt",
+   "count": 328,
+   "sha256": "e48386a434dab85b8d3270d52d4f40bd644896ae258c276532caca54f4951f05",
+   "bytes": 32060
+  }
+ ],
+ "themes": {
+  "mateIn1": 2010,
+  "mateIn2": 2073,
+  "mateIn3": 755,
+  "mateIn4": 342,
+  "backRankMate": 454,
+  "smotheredMate": 220,
+  "fork": 2554,
+  "pin": 1367,
+  "skewer": 492,
+  "discoveredAttack": 1122,
+  "doubleCheck": 298,
+  "hangingPiece": 703,
+  "trappedPiece": 321,
+  "capturingDefender": 272,
+  "deflection": 967,
+  "attraction": 954,
+  "interference": 267,
+  "xRayAttack": 273,
+  "intermezzo": 325,
+  "clearance": 391,
+  "sacrifice": 2102,
+  "quietMove": 1098,
+  "defensiveMove": 1433,
+  "zugzwang": 391,
+  "exposedKing": 777,
+  "kingsideAttack": 1629,
+  "advancedPawn": 1400,
+  "promotion": 488,
+  "opening": 1084,
+  "middlegame": 8953,
+  "endgame": 9427,
+  "pawnEndgame": 966,
+  "rookEndgame": 1007
+ }
+}

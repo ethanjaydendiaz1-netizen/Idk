@@ -20,6 +20,8 @@ export type Completion = 'complete' | 'stopped' | 'timeout' | 'error';
 export interface RawSearch { bestMove: string | null; completion: Completion; rawLines: string[]; wallMs: number; error?: string }
 
 const MAX_RAW_LINES = 500;
+/** The most lines an engine can be asked for: one for every legal move in any position. Jobs and the pages allow fewer. */
+const MAX_LINES = 218;
 const STOP_GRACE_MS = 2000;
 
 export class EngineDead extends Error {}
@@ -125,7 +127,8 @@ export class UciEngine {
     if (this.busy) throw new Error('This engine is already searching.');
     if (!searchLimitValid(req.limit)) throw new Error('The search limit is out of range.');
     const multipv = req.multipv ?? 1;
-    if (!Number.isInteger(multipv) || multipv < 1 || multipv > 5) throw new Error('Lines must be between 1 and 5.');
+    if (!Number.isInteger(multipv) || multipv < 1 || multipv > MAX_LINES) throw new Error(`Lines must be between 1 and ${MAX_LINES}.`);
+    const keep = Math.max(MAX_RAW_LINES, multipv * 8);
     const fen = makeFen(positionFrom(req.fen).toSetup()); // parsed and re-serialised, never passed through
     for (const m of req.searchMoves ?? []) if (!replay(fen, [m]).complete) throw new Error(`${m} is not a legal move here.`);
     const history = req.moves ?? [];
@@ -168,7 +171,7 @@ export class UciEngine {
         this.onLine = line => {
           if (line.startsWith('info ')) {
             rawLines.push(line);
-            if (rawLines.length > MAX_RAW_LINES) rawLines.shift(); // keep the latest, which hold the final scores
+            if (rawLines.length > keep) rawLines.shift(); // keep the latest, which hold the final scores
             o.onInfo?.(rawLines);
           }
           const best = parseBestmove(line);

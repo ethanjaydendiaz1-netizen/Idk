@@ -28,7 +28,8 @@ export function Datasets({ admin }: { admin: boolean }) {
     <>
       <header className="page"><h1>Datasets</h1></header>
       <p className="muted">Sets of positions to reuse in experiments. Each position is stored once, however many datasets contain it. Freeze a dataset to give it a checksum that fixes its contents.</p>
-      <Loaded q={q}>{({ items }) => items.length === 0 ? <p className="empty">No datasets yet.{admin ? ' Create one below, or save the positions a disagreement-lab experiment ranked highest.' : ''}</p> : (
+      <Loaded q={q}>{({ items }) => items.length === 0 ? <div className="empty"><h2>No datasets yet</h2><p>{admin ? 'Create one below, or save the positions a disagreement-lab experiment ranked highest.'
+        : <>When the site’s owner saves a set of positions, it is listed here and, where its licence allows, you can download it. Until then, there are thousands of positions to solve on the <a href="#/puzzles">Puzzles</a> page.</>}</p></div> : (
         <div className="scroll"><table aria-label="Datasets">
           <thead><tr><th>Name</th><th>Positions</th><th>Licence</th><th>State</th><th>Export</th></tr></thead>
           <tbody>{items.map(d => <tr key={d.id}>

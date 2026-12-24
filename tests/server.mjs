@@ -13,10 +13,7 @@ export const migrate = dir => execFileSync(wrangler, ['d1', 'migrations', 'apply
 export const sql = (dir, command) => JSON.parse(execFileSync(wrangler, ['d1', 'execute', 'ucrn', '--local', '--persist-to', dir, '--json', '--command', command], { env, stdio: 'pipe' }).toString());
 
 export const SECRETS = { ADMIN_SECRET: SECRET, SESSION_KEY: 'test-session-key-0123456789abcdef' };
-/**
- * Stops a server and waits for it to exit. Local scheduled events are addressed by worker name, so a server still shutting
- * down could receive the next test file's events.
- */
+/** Stops a server and waits for it to exit. */
 function stop(child) {
   if (child.exitCode !== null || child.signalCode !== null) return Promise.resolve();
   const exited = new Promise(r => child.once('exit', r));
@@ -25,10 +22,11 @@ function stop(child) {
   return exited.finally(() => clearTimeout(timer));
 }
 
+/** Local scheduled events are addressed by worker name, so each server has its own registry and never receives another's. */
 export async function start(dir, port, vars = SECRETS, extra = []) {
   const args = ['dev', '--port', String(port), '--ip', '127.0.0.1', '--persist-to', dir, '--inspector-port', String(port + 1000), ...extra];
   for (const [k, v] of Object.entries(vars)) args.push('--var', `${k}:${v}`);
-  const child = spawn(wrangler, args, { env, detached: true, stdio: ['ignore', 'pipe', 'pipe'] });
+  const child = spawn(wrangler, args, { env: { ...env, WRANGLER_REGISTRY_PATH: join(dir, 'registry') }, detached: true, stdio: ['ignore', 'pipe', 'pipe'] });
   let log = '';
   child.stdout.on('data', d => (log += d)); child.stderr.on('data', d => (log += d));
   const url = `http://127.0.0.1:${port}`;

@@ -15,19 +15,20 @@ import { useMe } from './me.ts';
 import { PIECE_FILTERS } from './piece-filters.ts';
 import { Play } from './play.tsx';
 import { startPrefs } from './prefs.ts';
+import { Puzzles } from './puzzles.tsx';
 import { Rewards } from './rewards.tsx';
 import { GameReview } from './review.tsx';
 import { Settings, type Session } from './settings.tsx';
 
 const NAV_GROUPS = [
-  ['Chess', [['', 'Home'], ['play', 'Play'], ['review', 'Review'], ['analyse', 'Analyse']]],
+  ['Chess', [['', 'Home'], ['play', 'Play'], ['puzzles', 'Puzzles'], ['review', 'Review'], ['analyse', 'Analyse']]],
   ['You', [['rewards', 'Shop & rewards'], ['contribute', 'Contribute']]],
   ['Research', [['engines', 'Engines'], ['experiments', 'Experiments'], ['datasets', 'Datasets'], ['library', 'Library']]],
   ['Help', [['docs', 'Help'], ['settings', 'Settings']]],
 ] as const;
 const TITLES: Record<string, string> = Object.fromEntries(NAV_GROUPS.flatMap(g => g[1].map(([path, label]) => [path, label])));
 /** The bar at the bottom of a phone's screen; everything else is behind Menu. */
-const PHONE = [['', 'Home'], ['play', 'Play'], ['review', 'Review'], ['rewards', 'Shop']] as const;
+const PHONE = [['', 'Home'], ['play', 'Play'], ['puzzles', 'Puzzles'], ['rewards', 'Shop']] as const;
 
 /** Who is using the site: the administrator, a player with a reward key, or a guest. */
 function Who({ admin }: { admin: boolean }) {
@@ -38,7 +39,7 @@ function Who({ admin }: { admin: boolean }) {
 }
 
 function App() {
-  const read = () => location.hash.replace(/^#\/?/, '').split('?')[0]!.split('/');
+  const read = () => location.hash.replace(/^#\/?/, '').split('?')[0]!.replace(/^help(?=\/|$)/, 'docs').split('/');
   const [[section, id], setRoute] = useState(read);
   const [menu, setMenu] = useState(false);
   const [session, setSession] = useState<Session>({ configured: true, admin: false });
@@ -59,6 +60,7 @@ function App() {
   const page = !section ? <Home />
     : section === 'engines' ? (id ? <EngineDetail key={id} id={id} admin={session.admin} /> : <Engines admin={session.admin} />)
     : section === 'play' ? <Play key={id ?? ''} id={id} />
+    : section === 'puzzles' ? <Puzzles tab={id ?? ''} />
     : section === 'analyse' ? <Analyse admin={session.admin} />
     : section === 'review' ? <GameReview key={id ?? 'local'} id={id ?? 'local'} />
     : section === 'contribute' ? <Contribute admin={session.admin} />

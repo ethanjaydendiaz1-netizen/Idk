@@ -18,6 +18,8 @@ footer a { color:var(--muted); } footer a:hover { color:var(--text); }
 .hero h1 { font-size:clamp(28px,3.2vw,42px); line-height:1.12; } .hero-board { overflow:visible; box-shadow:none; border-radius:0; } .hero-board p { margin:10px 0 0; font-size:13.5px; color:var(--muted); text-align:center; }
 .my-games ul, .open-games { list-style:none; padding:0; margin:0; display:grid; gap:8px; }
 .my-games a, .open-games a { display:grid; grid-template-columns:minmax(0,1fr) auto auto; gap:14px; align-items:center; padding:11px 16px; border:1px solid var(--line); border-radius:var(--radius); background:var(--panel); color:var(--muted); text-decoration:none; }
+.played button:not(.link) { display:grid; grid-template-columns:minmax(0,1fr) auto auto; gap:14px; align-items:center; width:100%; padding:10px 16px; text-align:left; background:var(--panel); border-color:var(--line); color:var(--muted); font-weight:400; } .played button:not(.link):hover { border-color:var(--brass-line); } .played small { color:var(--muted); font-weight:500; } .outcome { display:inline-block; min-width:3.2em; font-style:normal; color:var(--muted); } .outcome.won { color:var(--good); } .outcome.lost { color:var(--bad); }
+.kept { display:flex; gap:8px; } .kept a { flex:1; min-width:0; } .kept > button { flex:none; width:44px; padding:0; font-size:20px; color:var(--muted); } .kept small { font-weight:500; color:var(--muted); }
 .open-games a { grid-template-columns:minmax(0,1.6fr) minmax(0,1fr) 6em 4em; } .my-games a:hover, .open-games a:hover { border-color:var(--brass-line); color:var(--muted); }
 .my-games b, .open-games b { color:var(--text); overflow-wrap:anywhere; } .my-games em, .open-games em { font-style:normal; font-size:13px; text-align:right; } .my-games .your-turn a { border-color:var(--brass-line); background:var(--brass-soft); } .my-games .your-turn em { color:var(--brass); font-weight:650; }
 .board-strip { list-style:none; padding:0; margin:0; display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:16px; } .board-strip a { display:block; color:var(--text); text-decoration:none; font-size:14px; } .board-strip b { display:block; margin-top:9px; font-weight:600; } .board-strip a:hover b { color:var(--brass); }
@@ -97,3 +99,5 @@ main > .tabs { width:max-content; max-width:100%; }
 .give-facts dl { margin:0; display:grid; grid-template-columns:6.5em minmax(0,1fr); } .give-facts dt, .give-facts dd { margin:0; padding:10px 0; border-top:1px solid var(--line); font-size:14.5px; } .give-facts dt { font-weight:600; } .give-facts dd { color:var(--muted); }
 .give-work { display:grid; grid-template-columns:minmax(0,300px) minmax(0,1fr); gap:28px; margin-top:26px; }
 @media (max-width:820px) { .give, .give-work { grid-template-columns:minmax(0,1fr); } }
+.played { margin-bottom:26px; }
+@media (max-width:600px) { .kept a, .played button:not(.link) { grid-template-columns:minmax(0,1fr) auto; gap:2px 12px; } .kept b, .played b { grid-column:1 / -1; } }

@@ -1,5 +1,5 @@
 // The Play page: play the computer, watch two engines play each other, or play another person online, in ten game modes.
-// Local games run entirely in this browser and are not saved. Online games are kept by the server, which checks every move.
+// Local games run entirely in this browser, which also keeps the ones you play (play/computer-games.ts). Online games are kept by the server, which checks every move.
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { checkSquare, fogView, gameEnd, legalMoves, play, sanMoves, sideToMove, startFen, VARIANTS, variantOf, type GameEnd, type VariantId } from '../shared/variants.ts';
 import { finishOf, rewardKey, useCosmetics } from './cosmetics.ts';
@@ -7,6 +7,7 @@ import { holdRatedLock, MoveMonitor, useRatedLock } from './fairplay.ts';
 import { EvalBar, reviewLocal } from './review.tsx';
 import { EngineIcon } from './engine-icon.tsx';
 import { savedSettings, startReviewEngine, type ReviewEngine } from './review-engine.ts';
+import { openingName } from '../shared/book.ts';
 import { LOSS, toCp, type PositionEval } from '../shared/review.ts';
 import { winPercent } from '../shared/fairplay.ts';
 import { replay } from '../shared/uci.ts';
@@ -20,6 +21,8 @@ import { playSound, useMoveSounds } from './sound.ts';
 import { PlayBoard, type PlayBoardProps } from './play/board.tsx';
 import { Board3DView } from './play/board3d.tsx';
 import { CopyPgn, MoveList, PlayerBar, Steps, Taken, useBrowse } from './play/parts.tsx';
+import { computerGames, dropGame, keepGame, positionsOf, useComputerGames, type ComputerGame } from './play/computer-games.ts';
+import { rememberLevel, usualLevel } from './play/levels.ts';
 import { useMyGames } from './play/my-games.ts';
 import { finishedGame, seatKey, tokenOf } from './play/seats.ts';
 
@@ -57,12 +60,13 @@ function use3d(): [boolean, boolean, (v: boolean) => void] {
 
 interface Side { kind: 'human' }
 type Seat = Side | { kind: 'engine'; spec: OpponentSpec; level: number };
-interface LocalSetup { variant: VariantId; white: Seat; black: Seat; n960?: number; /** A move already made, on the home page. */ first?: string }
+interface LocalSetup { variant: VariantId; white: Seat; black: Seat; n960?: number; /** Moves already made: one on the home page, or a game being carried on. */ moves?: string[]; /** The kept game this carries on. */ saved?: string }
 
 function LocalGame({ setup, onExit, onRematch }: { setup: LocalSetup; onExit: () => void; onRematch: () => void }) {
   const [begin] = useState(() => {
-    const start = startFen(setup.variant, setup.n960), after = setup.first ? play(setup.variant, start, setup.first) : null;
-    return after ? { fens: [start, after], moves: [setup.first!] } : { fens: [start], moves: [] };
+    const start = startFen(setup.variant, setup.n960), fens = [start], moves: string[] = [];
+    for (const m of setup.moves ?? []) { const next = play(setup.variant, fens.at(-1)!, m); if (!next) break; fens.push(next); moves.push(m); }
+    return { fens, moves, id: setup.saved ?? crypto.randomUUID() };
   });
   const [fens, setFens] = useState(begin.fens);
   const [moves, setMoves] = useState<string[]>(begin.moves);
@@ -81,6 +85,14 @@ function LocalGame({ setup, onExit, onRematch }: { setup: LocalSetup; onExit: ()
     white: setup.white.kind === 'human' ? 'You' : setup.white.spec.name,
     black: setup.black.kind === 'human' ? 'You' : setup.black.spec.name,
   };
+
+  // Your games are kept as they are played, so closing the page loses nothing.
+  useEffect(() => {
+    const seat = human && setup[other(human)];
+    if (!seat || seat.kind !== 'engine') return;
+    if (moves.length > (human === 'white' ? 0 : 1)) keepGame({ id: begin.id, variant: setup.variant, startFen: fens[0]!, n960: setup.n960 ?? null, moves, you: human, opponent: { id: seat.spec.id, name: seat.spec.name, level: seat.level, levelName: seat.spec.levels[seat.level]?.name ?? '' }, result: end?.result ?? null, reason: end?.reason ?? null, at: Date.now() });
+    else dropGame(begin.id);
+  }, [moves, end]);
 
   // Load both engines once for the game; unload them when it ends.
   useEffect(() => {
@@ -186,6 +198,7 @@ function LocalGame({ setup, onExit, onRematch }: { setup: LocalSetup; onExit: ()
     const played = replay(fens[lastPly]!, [moves[lastPly]!]).plies[0]?.san ?? moves[lastPly];
     return `${played}: ${word.toLowerCase()}.${best && loss >= LOSS.good ? ` ${best} was better.` : ''}`;
   })();
+  const opening = setup.variant === 'standard' ? openingName(moves.slice(0, at)) : null;
   const hintSan = here?.best && turn === human ? replay(fen, [here.best]).plies[0]?.san : null;
   const bar = (c: Color) => {
     const seat = setup[c];
@@ -207,7 +220,7 @@ function LocalGame({ setup, onExit, onRematch }: { setup: LocalSetup; onExit: ()
       </div>
       <aside>
         <h2>{variantOf(setup.variant)!.name}</h2>
-        <p className="muted">{variantOf(setup.variant)!.description}</p>
+        <p className="muted">{opening ? <>Opening: <b>{opening}</b></> : variantOf(setup.variant)!.description}</p>
         {error && <p className="notice bad" role="alert">{error}</p>}
         {!movers && !error && <p className="muted" role="status">Starting the engines…</p>}
         {end ? <div className="gameover" role="status"><p><b>{end.result}</b> {resultText(end, names)}</p>
@@ -231,7 +244,7 @@ function LocalGame({ setup, onExit, onRematch }: { setup: LocalSetup; onExit: ()
           <button className={end ? undefined : 'primary'} onClick={onExit}>New game</button>
         </p>
         {setup.variant === 'chess960' && <p className="muted">Starting position {setup.n960 ?? 'random'}.</p>}
-        <p className="muted">This game is played in your browser and is not saved.</p>
+        <p className="muted">{human ? end ? 'This game is in your list on the Review page.' : 'Kept in this browser as you play: you can close the page and carry on later.' : 'Played in your browser.'}</p>
       </aside>
     </div>
   );
@@ -246,8 +259,8 @@ function OpponentPicker({ list, value, onChange, label }: { list: OpponentSpec[]
 }
 
 function LevelPicker({ o, value, onChange, label }: { o: OpponentSpec; value: number; onChange: (i: number) => void; label: string }) {
-  return <Field label={label}><select value={value} onChange={e => onChange(Number(e.target.value))}>
-    {o.levels.map((l, i) => <option key={i} value={i}>{l.name} ({l.detail})</option>)}
+  return <Field label={label} hint={o.levels[value]?.detail}><select value={value} onChange={e => { rememberLevel(o.kind, Number(e.target.value)); onChange(Number(e.target.value)); }}>
+    {o.levels.map((l, i) => <option key={i} value={i}>{l.name}</option>)}
   </select></Field>;
 }
 
@@ -281,22 +294,23 @@ function VsComputer({ onStart }: { onStart: (s: LocalSetup) => void }) {
   const [chosen, setPick] = useState<number | null>(null);
   const [all, setAll] = useState(!wanted);
   const [switched, setSwitched] = useState('');
-  const [level, setLevel] = useState(1);
+  const [level, setLevel] = useState<number | null>(null);
   const [color, setColor] = useState<'white' | 'black' | 'random'>('white');
   const [pos, setPos] = useState('');
   if (!list) return <p className="muted" role="status">Finding opponents…</p>;
   const pick = chosen ?? Math.max(0, list.findIndex(x => x.id === wanted));
   const o = list[pick]!;
-  const lv = Math.min(level, o.levels.length - 1);
-  const choose = (i: number) => { setPick(i); setLevel(Math.min(1, list[i]!.levels.length - 1)); };
+  const lv = Math.min(level ?? usualLevel(o.kind, o.levels), o.levels.length - 1);
+  const choose = (i: number) => { setPick(i); setLevel(null); };
   const shown = all ? list : [o];
   return (
     <>
+      <Unfinished />
       <h2>Opponent</h2>
       <OpponentPicker list={shown} value={all ? pick : 0} onChange={i => { if (!all) return; setSwitched(''); choose(i); if (!plays(list[i]!, variant)) setVariant('standard'); }} label="Opponent" />
       {!all && <p><button type="button" onClick={() => setAll(true)}>Choose another opponent</button></p>}
       <MyEngines list={list} onChange={() => { setPick(0); reload(); }} />
-      {!list.some(x => x.kind === 'stockfish') && <p className="muted">Stockfish appears here once the site owner has approved a browser build of it (Engines page). Leela appears when its network file is installed.</p>}
+      {!list.some(x => x.kind === 'stockfish') && <p className="muted">Stockfish and the practice partner appear here once the site owner has approved the browser build of Stockfish on the Engines page.</p>}
       <h2>Game mode</h2>
       <VariantPicker value={variant} onChange={v => {
         setVariant(v); setSwitched('');
@@ -413,11 +427,19 @@ function RatingTable() {
 
 /** Games of yours that are still open, so that closing the page does not lose them. */
 export function MyGames() {
-  const games = useMyGames();
-  if (!games.length) return null;
+  const games = useMyGames(), kept = useComputerGames().filter(g => !g.result);
+  if (!games.length && !kept.length) return null;
   return <section aria-label="Your games" className="my-games"><h2>Your games</h2><ul>{games.map(g => <li key={g.id} className={g.yourTurn ? 'your-turn' : ''}>
     <a href={`#/play/${g.id}`}><b>{g.status === 'open' ? 'Waiting for an opponent' : `Against ${g.opponent ?? 'Anonymous'}`}</b><span>{variantOf(g.variant)?.name}{g.rated ? ', rated' : ''}</span>
-      <em>{g.status === 'open' ? 'Open' : g.yourTurn ? 'Your move' : 'Their move'}</em></a></li>)}</ul></section>;
+      <em>{g.status === 'open' ? 'Open' : g.yourTurn ? 'Your move' : 'Their move'}</em></a></li>)}{kept.map(g => <KeptGame key={g.id} g={g} />)}</ul></section>;
+}
+/** A game against the computer that is not over. */
+const KeptGame = ({ g }: { g: ComputerGame }) => <li className="kept">
+  <a href={`#/play?resume=${g.id}`}><b>Against {g.opponent.name}{g.opponent.levelName && <small> {g.opponent.levelName}</small>}</b><span>{variantOf(g.variant)?.name}, {Math.ceil(g.moves.length / 2)} {g.moves.length < 3 ? 'move' : 'moves'}</span><em>Carry on</em></a>
+  <button type="button" aria-label={`Remove the game against ${g.opponent.name}`} title="Remove" onClick={() => { if (confirm('Remove this unfinished game?')) dropGame(g.id); }}>×</button></li>;
+function Unfinished() {
+  const kept = useComputerGames().filter(g => !g.result);
+  return kept.length ? <section aria-label="Unfinished games" className="my-games"><h2>Carry on</h2><ul>{kept.map(g => <KeptGame key={g.id} g={g} />)}</ul></section> : null;
 }
 
 const PACES = [[1, 0], [3, 2], [5, 3], [10, 5], [15, 10], [30, 20], [0, 0]] as const;
@@ -704,9 +726,24 @@ function FirstMove({ move, onStart }: { move: string; onStart: (s: LocalSetup | 
     if (!list) return;
     const spec = list[0]!;
     history.replaceState(null, '', '#/play');
-    onStart(legalMoves('standard', startFen('standard')).includes(move) ? { variant: 'standard', first: move, white: { kind: 'human' }, black: { kind: 'engine', spec, level: Math.min(1, spec.levels.length - 1) } } : null);
+    onStart(legalMoves('standard', startFen('standard')).includes(move) ? { variant: 'standard', moves: [move], white: { kind: 'human' }, black: { kind: 'engine', spec, level: usualLevel(spec.kind, spec.levels) } } : null);
   }, [list]);
   return <p className="muted" role="status">Finding an opponent…</p>;
+}
+
+/** Carries on a kept game (#/play?resume=ID) against the opponent it was begun with. */
+function Resume({ id, onStart, onLeave }: { id: string; onStart: (s: LocalSetup) => void; onLeave: () => void }) {
+  const [list] = useOpponents();
+  const [g] = useState(() => computerGames().find(x => x.id === id && !x.result));
+  const spec = g && list?.find(x => x.id === g.opponent.id), whole = useMemo(() => !!g && !!positionsOf(g), [g]);
+  useEffect(() => {
+    if (!g || !spec || !whole) return;
+    history.replaceState(null, '', '#/play');
+    const engine: Seat = { kind: 'engine', spec, level: Math.min(g.opponent.level, spec.levels.length - 1) };
+    onStart({ variant: g.variant, moves: g.moves, saved: g.id, white: g.you === 'white' ? { kind: 'human' } : engine, black: g.you === 'black' ? { kind: 'human' } : engine, n960: g.n960 ?? undefined });
+  }, [spec]);
+  const why = !g ? 'That game is not kept in this browser any more.' : !whole ? 'That game could not be read.' : list && !spec ? `${g.opponent.name} is not available here at the moment, so this game cannot go on. It stays in your list.` : null;
+  return why ? <div className="notice" role="status"><p>{why}</p><button onClick={() => { history.replaceState(null, '', '#/play'); onLeave(); }}>Choose an opponent</button></div> : <p className="muted" role="status">Setting up your game…</p>;
 }
 
 export function Play({ id }: { id?: string }) {
@@ -717,13 +754,19 @@ export function Play({ id }: { id?: string }) {
   });
   const [game, setGame] = useState<LocalSetup | null>(null);
   const [first, setFirst] = useState(() => (id ? null : asked('first')));
+  const [resume, setResume] = useState(() => (id ? null : asked('resume')));
   const [n, setN] = useState(0);
+  // The same page is already open when a game is picked from its list.
+  useEffect(() => { const f = () => { const r = asked('resume'); if (r) { setGame(null); setResume(r); } }; addEventListener('hashchange', f); return () => removeEventListener('hashchange', f); }, []);
+  // A game against the computer has the address of this page, so a link to Play has to leave it itself. Yours are kept.
+  useEffect(() => { const f = (e: MouseEvent) => { if ((e.target as Element).closest?.('a[href="#/play"]')) setGame(null); }; addEventListener('click', f); return () => removeEventListener('click', f); }, []);
   const choose = (t: Tab) => { sessionStorage.setItem('ucrn-play-tab', t); setTab(t); };
   const start = (s: LocalSetup) => { setGame(s); setN(x => x + 1); };
   const tabs = useMemo(() => [['computer', 'Against the computer'], ['engines', 'Computer vs computer'], ['online', 'Online']] as const, []);
   if (id) return <><h1 className="sr-only">Online game</h1><OnlineGame key={id} id={id} /></>;
   if (first) return <><h1 className="sr-only">Play</h1><FirstMove move={first} onStart={s => { setFirst(null); if (s) start(s); }} /></>;
-  const again = () => { if (game) start({ ...game, first: undefined, white: game.black, black: game.white }); };
+  if (resume) return <><h1 className="sr-only">Play</h1><Resume key={resume} id={resume} onStart={s => { setResume(null); start(s); }} onLeave={() => setResume(null)} /></>;
+  const again = () => { if (game) start({ ...game, moves: undefined, saved: undefined, white: game.black, black: game.white }); };
   if (game) return <><h1 className="sr-only">Play</h1><LocalGame key={n} setup={game} onExit={() => setGame(null)} onRematch={again} /></>;
   return (
     <>

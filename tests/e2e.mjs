@@ -102,7 +102,8 @@ try {
   await opponents.first().waitFor();
   assert.deepEqual([await opponents.count(), await opponents.first().getAttribute('aria-pressed')], [1, 'true'], 'the engine asked for is chosen');
   await page.getByRole('button', { name: 'Choose another opponent' }).click();
-  assert.equal(await opponents.count(), 3);
+  assert.equal(await opponents.count(), 4);
+  assert.match(await opponents.first().textContent(), /^Practice partner/, 'the approved Stockfish build also runs the practice partner');
   await page.getByRole('navigation').getByRole('link', { name: 'Engines' }).click();
   await page.getByRole('link', { name: 'Analyse with Stockfish' }).waitFor();
   assert.equal(await page.locator('.engine-card h3').count(), 3, 'one registered engine and the two built in');

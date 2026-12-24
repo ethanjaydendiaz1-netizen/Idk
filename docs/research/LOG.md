@@ -447,3 +447,8 @@ Conclusions:
 **Fair play measured.** The scoring now comes from 6,112 Lichess games of June 2025 instead of assumed distributions; method, figures and limits are in `docs/FAIR_PLAY.md`. Two mistakes found on the way:
 - The spread between players of one rating was first estimated by regression on the size of each account's sum. All accounts had about the same number of moves, so the estimate was unstable (negative for one test). Pairs of games by the same player give it directly.
 - One average over all moves hid an engine used only at the critical moments (2% caught after 24 games). Testing those moves alone as well finds 62%.
+
+**An opponent that errs like people.** The practice partner is fitted to 21,749 moves by Lichess players rated 600 to 2600; method, figures and limits are in `docs/HUMAN_MODEL.md`. Noted on the way:
+- With win chance alone, every move in a won position scores the same and the partner wandered for hundreds of moves. Adding how much of the lead a move keeps, in pawns, fixed most of it. Games are still long.
+- Newton's method diverged on the first fit. Halving any step that does not improve the likelihood is enough.
+- The higher of two settings 400 points apart scored 65% to 74% over 42 games a pair, where the rating formula expects 91% between people. The setting is whose choices are copied, not a strength.

@@ -11,7 +11,7 @@ const NAMES: Record<string, string> = { p: 'pawn', n: 'knight', b: 'bishop', r: 
 
 export interface PlayBoardProps {
   fen: string; orientation: 'white' | 'black'; legal: string[]; onMove?: (uci: string) => void;
-  lastMove?: string | null; visible?: string[] | null; looks?: Equipped; stand3d?: boolean; label?: string; /** The square of a king in check. */ check?: string | null;
+  lastMove?: string | null; visible?: string[] | null; looks?: Equipped; stand3d?: boolean; label?: string; /** The square of a king in check. */ check?: string | null; /** A square to point out. */ hint?: string | null;
 }
 
 function squaresOf(fen: string): Map<string, string> {
@@ -31,7 +31,7 @@ function pockets(fen: string): { white: Record<string, number>; black: Record<st
 }
 const ROLE_LETTER: Record<string, string> = { pawn: 'P', knight: 'N', bishop: 'B', rook: 'R', queen: 'Q' };
 
-export function PlayBoard({ fen, orientation, legal, onMove, lastMove, visible, looks, stand3d, label, check }: PlayBoardProps) {
+export function PlayBoard({ fen, orientation, legal, onMove, lastMove, visible, looks, stand3d, label, check, hint }: PlayBoardProps) {
   const mine = useCosmetics().equipped;
   const e = looks ?? mine;
   const [from, setFrom] = useState<string | null>(null);
@@ -114,8 +114,8 @@ export function PlayBoard({ fen, orientation, legal, onMove, lastMove, visible, 
           const dark = (FILES.indexOf(file) + rank) % 2 === 0;
           const hidden = fog && !fog.has(sq);
           const cls = [dark ? 'dark' : 'light', p ? (p === p.toUpperCase() ? 'white' : 'black') : '', last.includes(sq) ? 'last' : '', from === sq ? 'from' : '',
-            (drops ? drops.has(sq) : targets.has(sq)) ? (p ? 'target capture' : 'target') : '', hidden ? 'fog' : '', check === sq ? 'check' : '', canStart(sq) ? 'can-move' : ''].filter(Boolean).join(' ');
-          const name = `${sq}${p ? `, ${p === p.toUpperCase() ? 'white' : 'black'} ${NAMES[p.toLowerCase()]}` : hidden ? ', hidden' : ''}${check === sq ? ', in check' : ''}`;
+            (drops ? drops.has(sq) : targets.has(sq)) ? (p ? 'target capture' : 'target') : '', hidden ? 'fog' : '', check === sq ? 'check' : '', hint === sq ? 'hinted' : '', canStart(sq) ? 'can-move' : ''].filter(Boolean).join(' ');
+          const name = `${sq}${p ? `, ${p === p.toUpperCase() ? 'white' : 'black'} ${NAMES[p.toLowerCase()]}` : hidden ? ', hidden' : ''}${check === sq ? ', in check' : ''}${hint === sq ? ', hint: move this piece' : ''}`;
           return <button key={sq} data-sq={sq} className={cls} onPointerDown={e => pointerDown(e, sq)} onClick={() => click(sq)} aria-label={name} aria-pressed={from === sq} tabIndex={onMove ? 0 : -1}>
             {p && <span className="pc">{pieceContent(p, e)}</span>}
             {coords && rank === (orientation === 'white' ? 1 : 8) && <i className="cf" aria-hidden>{file}</i>}

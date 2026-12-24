@@ -75,7 +75,7 @@ export function pieceContent(p: string, e: Equipped): ReactNode {
   return (e.pieces === 'pieces-outline' ? HOLLOW : GLYPH)[p.toLowerCase()] + '\uFE0E';
 }
 
-export function Board({ fen, highlight = [], looks, label }: { fen: string; highlight?: string[]; looks?: Equipped; label?: string }) {
+export function Board({ fen, highlight = [], looks, label, flipped }: { fen: string; highlight?: string[]; looks?: Equipped; label?: string; /** From Black's side. */ flipped?: boolean }) {
   const mine = useCosmetics().equipped;
   const e = looks ?? mine; // a shop preview passes its own looks; everywhere else shows what this browser has equipped
   const squares = fen.split(' ')[0]!.split('/').flatMap(rank => [...rank].flatMap(c => (/\d/.test(c) ? Array<string>(Number(c)).fill('') : [c])));
@@ -83,11 +83,11 @@ export function Board({ fen, highlight = [], looks, label }: { fen: string; high
   const art = pieceSetOf(e.pieces); // a set of drawn pieces, served from /pieces/<set>/
   return (
     <div className={`board ${boardClass(e)}`} style={boardStyle(e)} role="img" aria-label={label ?? `Chess position ${fen}`}>
-      {squares.map((p, i) => {
-        const file = 'abcdefgh'[i % 8]!, rank = 8 - Math.floor(i / 8);
+      {squares.map((_, k) => {
+        const i = flipped ? 63 - k : k, p = squares[i]!, file = 'abcdefgh'[i % 8]!, rank = 8 - Math.floor(i / 8);
         const piece = !p ? '' : art ? <img src={pieceFile(art.id, p)} alt={p} draggable={false} /> : letters ? p.toUpperCase() : (hollow ? HOLLOW : GLYPH)[p.toLowerCase()] + '\uFE0E';
         return <span key={i} className={`${(i + Math.floor(i / 8)) % 2 ? 'dark' : 'light'} ${p && (p === p.toUpperCase() ? 'white' : 'black')} ${highlight.includes(file + rank) ? 'hl' : ''}`}>
-          {piece}{coords && rank === 1 && <i className="cf" aria-hidden>{file}</i>}{coords && file === 'a' && <i className="cr" aria-hidden>{rank}</i>}</span>;
+          {piece}{coords && k >= 56 && <i className="cf" aria-hidden>{file}</i>}{coords && k % 8 === 0 && <i className="cr" aria-hidden>{rank}</i>}</span>;
       })}
     </div>
   );

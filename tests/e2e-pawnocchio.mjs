@@ -65,7 +65,7 @@ try {
   assert.equal(isolated, true, 'the Play page is cross-origin isolated, so it can share memory with engine threads');
   const threads = Math.max(1, Math.min(4, (cores || 2) - 1));
   await v.getByRole('tab', { name: 'Against the computer' }).waitFor();
-  await v.getByRole('button', { name: /^pawnocchio 2\.0\.1 An NNUE/ }).click();
+  await v.getByRole('button', { name: /^pawnocchio 2\.0\.1 (?!\(one thread)/ }).click();
   await v.getByText(`Searches with ${threads} thread`).first().waitFor();
   await v.getByRole('button', { name: /^Standard/ }).click();
   await v.getByLabel('Strength').selectOption({ index: 2 });

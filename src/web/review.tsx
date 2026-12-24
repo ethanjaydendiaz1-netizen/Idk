@@ -6,6 +6,7 @@ import { replay } from '../shared/uci.ts';
 import { legalMoves } from '../shared/variants.ts';
 import { winPercent } from '../shared/fairplay.ts';
 import { EnginesLocked, useRatedLock } from './fairplay.ts';
+import { useComputerGames, type ComputerGame } from './play/computer-games.ts';
 import { api } from './lib.tsx';
 import { PlayBoard } from './play/board.tsx';
 import { useOwned } from './play.tsx';
@@ -107,6 +108,22 @@ function PasteGame({ onGame }: { onGame: (g: GameForReview) => void }) {
   );
 }
 
+/** Your finished games against the computer that a review can cover. */
+function YourGames({ onGame }: { onGame: (g: GameForReview) => void }) {
+  const games = useComputerGames().filter(g => g.result && g.moves.length > 1 && (g.variant === 'standard' || g.variant === 'chess960'));
+  const [all, setAll] = useState(false);
+  if (!games.length) return null;
+  const word = (g: ComputerGame) => (g.result === '1/2-1/2' ? 'Draw' : (g.result === '1-0') === (g.you === 'white') ? 'Won' : 'Lost');
+  const open = (g: ComputerGame) => { const n = g.opponent.levelName ? `${g.opponent.name} (${g.opponent.levelName})` : g.opponent.name; onGame({ id: 'local', startFen: g.startFen, moves: g.moves, white: g.you === 'white' ? 'You' : n, black: g.you === 'black' ? 'You' : n, result: g.result, you: g.you }); };
+  return (
+    <section aria-label="Your games against the computer" className="my-games played">
+      <h2>Your games against the computer</h2>
+      <ul>{games.slice(0, all ? undefined : 6).map(g => <li key={g.id}><button type="button" onClick={() => open(g)}><b><i className={`outcome ${word(g).toLowerCase()}`}>{word(g)}</i> {g.opponent.name}{g.opponent.levelName && <small> {g.opponent.levelName}</small>}</b><span>{Math.ceil(g.moves.length / 2)} {g.moves.length < 3 ? 'move' : 'moves'}, {new Date(g.at).toLocaleDateString()}</span><em>Review</em></button></li>)}</ul>
+      {games.length > 6 && !all && <p><button type="button" className="link" onClick={() => setAll(true)}>All {games.length}</button></p>}
+    </section>
+  );
+}
+
 export function GameReview({ id }: { id: string }) {
   const [game, setGame] = useState<GameForReview | null>(null);
   const [error, setError] = useState('');
@@ -134,7 +151,7 @@ export function GameReview({ id }: { id: string }) {
   return (
     <>
       <header className="page"><h1>Game review</h1>{game && !pasting && <p><button type="button" className="link" onClick={() => setPasting(true)}>Review another game (paste PGN)</button></p>}</header>
-      {pasting ? <PasteGame onGame={pasted} /> : error ? <p className="notice bad" role="alert">{error}</p> : !game ? <p className="muted">Loading the game…</p> : <Reviewer key={`${game.id}:${contentKey(game)}:${game.you}`} game={game} />}
+      {pasting ? <><YourGames onGame={pasted} /><PasteGame onGame={pasted} /></> : error ? <p className="notice bad" role="alert">{error}</p> : !game ? <p className="muted">Loading the game…</p> : <Reviewer key={`${game.id}:${contentKey(game)}:${game.you}`} game={game} />}
     </>
   );
 }
@@ -274,7 +291,7 @@ function Reviewer({ game }: { game: GameForReview }) {
     return () => removeEventListener('keydown', key);
   }, [review, game.moves.length]);
 
-  const head = <p className="muted">{game.white} (White) against {game.black} (Black){game.result ? ` · ${game.result}` : ''} · {game.moves.length} moves</p>;
+  const head = <p className="muted">{game.white} (White) against {game.black} (Black){game.result ? ` · ${game.result}` : ''} · {Math.ceil(game.moves.length / 2)} {game.moves.length < 3 ? 'move' : 'moves'}</p>;
   if (!review) return (
     <section className="panel">
       {head}

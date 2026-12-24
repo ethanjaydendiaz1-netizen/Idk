@@ -21,8 +21,8 @@ The stack is a Cloudflare Worker with D1 (SQLite), a React 19 single-page app, T
 
 All numbers below come from runs on one 4-core Linux machine, against a local Cloudflare runtime (wrangler with local D1) and headless Chromium.
 
-- **Unit and server tests (vitest):** 35 files. The server tests start the real built Worker (`dist/worker.js`) against a fresh local D1 and call it over HTTP. Tests that need something absent on the test machine (a real Stripe test key, a Leela network, native engines) are marked skipped and are never counted as passed.
-- **Browser tests (Playwright):** 15 scripts (`tests/e2e*.mjs`) drive the built site in Chromium: playing, reviewing, rewards and payment flows, contributing, matches, datasets and the library.
+- **Unit and server tests (vitest):** 49 files. The server tests start the real built Worker (`dist/worker.js`) against a fresh local D1 and call it over HTTP. Tests that need something absent on the test machine (a real Stripe test key, a Leela network, native engines) are marked skipped and are never counted as passed.
+- **Browser tests (Playwright):** 19 scripts (`tests/e2e*.mjs`; two need native engines) drive the built site in Chromium: playing, puzzles, reviewing, rewards and payment flows, contributing, matches, datasets and the library.
 - **Type checking:** `npm run typecheck` covers the Worker, the web app and the Node tools.
 - **Engine correctness:** the student engine's move generator is checked by perft and against chessops at every position of 600 random games.
 - **Statistics:** SPRT and Elo intervals are tested against known values (`tests/sprt*.test.ts`).
@@ -62,6 +62,8 @@ A buyer should treat these as open until checked on their side:
 | pawnocchio 2.0.1 WebAssembly build with threads (`public/engines/pawnocchio-2.0.1-wasm-threads/`) | As above; plus Zig's standard library, MIT, patched by `zig-std-threads.patch` | Same obligations as the single-thread build; the site serves both patches with it. Zig's standard library is compiled into both builds under its MIT licence, as with any Zig program. |
 | Engine logos under `assets/brand/` (Stockfish icon by Klein Maetschke; Leela Chess Zero logo; Triumviratus mark; pawnocchio logo) | None stated for Stockfish and Leela; Triumviratus: the repository's GPL-3.0; pawnocchio: CC BY-ND 4.0 (credit required, no adaptations; ours is scaled only) | Copied from each project's website to identify the engine (`assets/brand/README.md`). A logo can be a trademark and its artwork is copyrighted apart from the code. **Get written permission from each project before commercial use**, or delete the files: the site then shows a lettered tile. |
 | The UCRN Student's network (`engines/student/model.json`) | AGPL-3.0-or-later, trained for this site | Training data: the Lichess evaluation database (CC0) and positions scored by the shipped Stockfish build. No other engine's network went into it. `engines/student/README.md` has hashes and settings. |
+| 19,464 puzzles (`assets/puzzles/`) | CC0 | From the Lichess puzzle database, chosen by a command in this repository. No credit is required; Help gives it. `assets/puzzles/manifest.json` has the source file's hash and every file's. |
+| The practice partner's weights (`src/shared/human-model.ts`) | AGPL-3.0-or-later, fitted for this site | From games in the Lichess open database (CC0). The repository holds only the weights and summary figures, no names or games. `docs/HUMAN_MODEL.md` has the method and the commands. |
 | Piece sets under `public/pieces/` | GPL-2.0+, GPL-3.0+, AGPL-3.0+, Apache-2.0, MIT, CC BY 4.0, CC BY-SA 4.0, CC0 | Authors and licences per set in `public/pieces/LICENSES.md`. Sets under non-commercial or unclear licences were left out on purpose. |
 | Board textures and 3D models | Generated in code (CSS, SVG, three.js) | No outside image assets are needed for the defaults. |
 

@@ -1,6 +1,7 @@
 // Help: how to play here, how ratings, points and fair play work, what is stored about you, and who made what.
 import { useEffect } from 'react';
 import { CHARACTER_BOARDS } from '../shared/characters.ts';
+import { HUMAN_MOVES } from '../shared/human-model.ts';
 import { MODEL_SETS } from '../shared/models3d.ts';
 import { PIECE_SETS } from '../shared/piece-sets.ts';
 import { ESTABLISHED } from '../shared/rating.ts';
@@ -11,7 +12,7 @@ import { VARIANTS } from '../shared/variants.ts';
 import { useLoad } from './lib.tsx';
 
 const SECTIONS = [
-  ['playing', 'Playing'], ['ratings', 'Ratings'], ['review', 'Game review'], ['points', 'Points and the shop'], ['fair-play', 'Fair play'], ['engines', 'Your own engine'],
+  ['playing', 'Playing'], ['puzzles', 'Puzzles'], ['ratings', 'Ratings'], ['review', 'Game review'], ['points', 'Points and the shop'], ['fair-play', 'Fair play'], ['engines', 'Your own engine'],
   ['contributing', 'Contributing'], ['research', 'Research terms'], ['privacy', 'Privacy'], ['credits', 'Credits and licences'],
 ] as const;
 
@@ -22,6 +23,8 @@ function Credits() {
   const artists = [...new Map(CHARACTER_BOARDS.map(c => [c.art.author, c.art.authorUrl])).entries()];
   return (
     <>
+      <h3>Puzzles and people’s moves</h3>
+      <p>The puzzles are from the <Out href="https://database.lichess.org/#puzzles">Lichess puzzle database</Out>, and the practice partner was made from games in the <Out href="https://database.lichess.org/">Lichess game database</Out>. Both are in the public domain (CC0). This site is not connected with Lichess.</p>
       <h3>Board figures</h3>
       <p>The figures on the character boards are from <Out href="https://game-icons.net">Game-icons.net</Out>, used under <Out href="https://creativecommons.org/licenses/by/3.0/">CC BY 3.0</Out> and recoloured, engraved and enlarged for this site.
         Icons made by {artists.map(([name, url], i) => <span key={name}>{i > 0 && (i === artists.length - 1 ? ' and ' : ', ')}<Out href={url}>{name}</Out></span>)}.</p>
@@ -54,6 +57,13 @@ export function Help({ section }: { section?: string }) {
           <p>On the <a href="#/play">Play</a> page you can play the computer, watch two engines play each other, or play another person. There are no accounts. An online game belongs to the browser that opened or joined it: you can close the page and come back to it there, but not from another device.</p>
           <p>Move a piece by dragging it, or click it and then its square. The arrow keys step back and forward through the game, and so do the buttons under the board. Sounds, colours and a step to confirm each online move are under <a href="#/settings">Settings</a>.</p>
           <details><summary>The {VARIANTS.length} kinds of chess</summary><dl className="facts">{VARIANTS.map(v => <div className="pair" key={v.id}><dt>{v.name}</dt><dd>{v.description}</dd></div>)}</dl></details>
+
+          <p>Games against the computer are kept in this browser while you play. Close the page whenever you like: an unfinished game waits under “Carry on”, and finished ones are listed on the <a href="#/review">Review</a> page.</p>
+          <p>The <b>practice partner</b> chooses its moves the way people of a given rating do. It was made from {HUMAN_MOVES.toLocaleString('en')} moves people played in rated games on Lichess: an engine scores every legal move, and the partner then picks one with about the chance that a person of that rating would. So it finds the easy moves, misses some hard ones, and is not the same twice. Its rating says whose choices it copies. It is not a measured strength.</p>
+
+          <H id="puzzles" />
+          <p>Every <a href="#/puzzles">puzzle</a> comes from a real game. Your opponent makes the first move, then you find the best answer. If there is more than one checkmate, any of them counts.</p>
+          <p>Your puzzle rating starts at 1500. It goes up when you solve a rated puzzle at the first try, and down after a wrong move, a hint or the solution. Today’s puzzle, themes and runs do not change it. It is separate from your playing ratings, and earns no points, because the solutions are sent to your browser along with the puzzles.</p>
 
           <H id="ratings" />
           <p>Rated online games use Glicko-2. You start at 1500 and your rating moves quickly at first, because little is known about you. A question mark means it is still provisional: the site cannot yet place you within about {2 * ESTABLISHED} points. Ordinary chess has one rating at every speed, and each other kind of chess has its own.</p>
@@ -92,7 +102,7 @@ export function Help({ section }: { section?: string }) {
           <H id="privacy" />
           <p>The site sets no advertising or tracking cookies and loads nothing from other companies. A cookie is set only when an administrator signs in.</p>
           <dl className="facts">
-            <dt>Playing the computer, reviewing, analysing</dt><dd>Happens on your device. The games and positions are not sent to the server.</dd>
+            <dt>Playing the computer, puzzles, reviewing, analysing</dt><dd>Happens on your device. The games, your puzzle results and the positions are not sent to the server.</dd>
             <dt>Online games</dt><dd>The server keeps the moves, the time of each, the result and the name you typed, and shows them to anyone with the link. The names and ratings of rated players are on the public rating list. For rated games it also keeps a scrambled form of the network you played from, to notice one person on both sides, and what your page reported for fair play.</dd>
             <dt>Reward keys</dt><dd>The server keeps a scrambled form of the key with your points, items and ratings. It does not know who you are.</dd>
             <dt>Contributing</dt><dd>The server keeps a random worker number, your browser family, the results and their timing, and a name only if you type one.</dd>

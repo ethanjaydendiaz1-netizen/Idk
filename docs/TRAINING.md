@@ -166,6 +166,13 @@ Training is a new trust boundary: data and checkpoints may one day come from oth
 
 `node dist/ucrn-train.mjs fairplay --server URL [--games 50] [--dry-run]` with `UCRN_ADMIN_SECRET` set. It signs in, fetches finished rated games that have no report, analyses them ten at a time and uploads the reports; lines starting `case open` on stderr name accounts that now need review. The last line on stdout is `{analysedGames, engine}`. See [OWNER_GUIDE.md](OWNER_GUIDE.md), "Fair play", for how to use it and [FAIR_PLAY.md](FAIR_PLAY.md) for how the scoring was measured. Keep the default engine and limits, or the reports are not scored.
 
+## Puzzles and the practice partner (`puzzles`, `human-moves`, `human-fit`)
+
+These make two things for the Play side of the site, not for the student engine.
+
+- `puzzles --file lichess_db_puzzle.csv.zst --out DIR` chooses the site's puzzles from the Lichess puzzle database. See [PUZZLES.md](PUZZLES.md).
+- `human-moves --pgn games.pgn.zst --out moves.jsonl [--part K/N]` samples one choice from each player in rated blitz and rapid games and scores every legal move with the shipped Stockfish. Names are replaced by a hash. `human-fit --data moves.jsonl [--out FILE]` checks the model on players each fit has not seen, prints the report and writes the weights. See [HUMAN_MODEL.md](HUMAN_MODEL.md).
+
 ## Speed of the student engine's search
 
 Most moves no longer need a make-and-test legality check. Move generation finds pinned pieces once per position. It then tests only king moves, en passant, moves made while in check, and moves of pinned pieces. Every other move cannot expose the king. Quiescence generates captures directly instead of filtering a full move list. The search also passes its own check status down, so it is not computed twice.

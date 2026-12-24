@@ -9,6 +9,7 @@ import { ExperimentTable, type Experiment } from './experiments.tsx';
 import { Icon } from './icons.tsx';
 import { api, Board, Loaded, useLoad } from './lib.tsx';
 import { MyGames } from './play.tsx';
+import { DailyCard } from './puzzles.tsx';
 import { PlayBoard } from './play/board.tsx';
 
 const START = startFen('standard'), FIRST = legalMoves('standard', START), EMPTY = '8/8/8/8/8/8/8/8 w - - 0 1';
@@ -56,6 +57,7 @@ export function Home() {
         </div>
       </section>
       <MyGames />
+      <DailyCard />
       <ul className="start" aria-label="Start here">
         {WAYS.map(([href, icon, title, text]) => <li key={href}><a href={href}><span className="ic"><Icon name={icon} /></span><b>{title}</b><span>{text}</span></a></li>)}
       </ul>

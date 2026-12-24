@@ -1,4 +1,6 @@
 // Settings: how the site looks and sounds in this browser, what it keeps here, and the owner's part.
+import { useComputerGames } from './play/computer-games.ts';
+import { usePuzzleRecord } from './puzzle-store.ts';
 import { useEffect, useState, type FormEvent } from 'react';
 import { rewardKey, useCosmetics } from './cosmetics.ts';
 import { FairPlayReview } from './fairplay-admin.tsx';
@@ -37,7 +39,7 @@ function Preferences() {
 const count = (prefix: string) => Object.keys(localStorage).filter(k => k.startsWith(prefix)).length;
 /** What this site has stored in this browser, and a way to remove all of it. */
 function Stored() {
-  const { key } = useCosmetics();
+  const { key } = useCosmetics(), games = useComputerGames(), puzzles = usePuzzleRecord();
   const [engines, setEngines] = useState<{ id: string; name: string; sizeBytes: number }[]>([]);
   const [gone, setGone] = useState(false);
   useEffect(() => { void listMyEngines().then(setEngines); }, []);
@@ -55,6 +57,8 @@ function Stored() {
       <dl className="facts">
         <dt>Reward key</dt><dd>{key ? <>One key. <a href="#/rewards/key">Copy it somewhere safe</a>: nobody can recover it.</> : <>None. <a href="#/rewards/key">Make one</a> to keep a rating and points.</>}</dd>
         <dt>Online games</dt><dd>{seats ? `The seat keys of ${seats} game${seats === 1 ? '' : 's'}, which prove that you are the player` : 'None'}</dd>
+        <dt>Computer games</dt><dd>{games.length ? `${games.length} game${games.length === 1 ? '' : 's'}, to carry on or review` : 'None'}</dd>
+        <dt>Puzzles</dt><dd>{puzzles.tried ? `Your puzzle rating and the results of ${puzzles.tried.toLocaleString('en')} puzzles` : 'None'}</dd>
         <dt>Your engines</dt><dd>{engines.length ? engines.map(e => `${e.name} (${(e.sizeBytes / 1e6).toFixed(1)} MB)`).join(', ') : 'None'}</dd>
         <dt>Other</dt><dd>The settings above, the name you play under, your board and pieces, review settings, and mistakes saved for practice</dd>
       </dl>

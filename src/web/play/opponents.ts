@@ -2,6 +2,7 @@
 // played; an engine that answers with an illegal move or fails loses the game rather than having its move "fixed".
 import { loadEngine } from '../../engine/load.ts';
 import type { UciEngine } from '../../engine/uci-engine.ts';
+import { playHuman } from '../../engine/human-player.ts';
 import { matchPackage } from '../../shared/release.ts';
 import { BOT_LEVELS, botMove } from '../../shared/variant-bot.ts';
 import { legalMoves, type VariantId } from '../../shared/variants.ts';
@@ -24,18 +25,20 @@ export async function availableOpponents(grandmaster = false): Promise<OpponentS
       if (b.status !== 'approved' || !b.runtime) continue;
       const pkg = matchPackage(b.runtime.files);
       if (!pkg) continue;
-      if (pkg.family === 'stockfish-js') out.push({ id: b.id, name: `Stockfish ${b.version}${pkg.threaded ? ' (multi-threaded)' : ''}`, tagline: `Alpha-beta search with an NNUE network: millions of positions, pruned to a handful of lines.${pkg.threaded ? ` Searches with ${playThreads()} thread${playThreads() === 1 ? '' : 's'} on this computer.` : ''}`, kind: 'stockfish', variants: ['standard', 'chess960'], levels: levelsOf('stockfish', grandmaster), build: b });
+      if (pkg.family === 'stockfish-js') out.push({ id: b.id, name: `Stockfish ${b.version}${pkg.threaded ? ' (multi-threaded)' : ''}`, tagline: `The best-known chess engine, in a small build for browsers.${pkg.threaded ? ` Searches with ${playThreads()} thread${playThreads() === 1 ? '' : 's'} on this computer.` : ''}`, kind: 'stockfish', variants: ['standard', 'chess960'], levels: levelsOf('stockfish', grandmaster), build: b });
+      // The practice partner was measured with this Stockfish build, so it plays only where that build is approved.
+      if (pkg.id === 'stockfish-19-lite-single') out.push({ id: 'partner', name: 'Practice partner', tagline: 'Plays like a person of the rating you choose, with the good moves and the mistakes that go with it.', kind: 'human', variants: ['standard'], levels: levelsOf('human', false), build: b });
       if (pkg.family === 'wasi-uci') out.push({ id: b.id, name: `pawnocchio ${b.version}${pkg.threaded ? '' : ' (one thread)'}`, kind: 'pawnocchio', variants: ['standard', 'chess960'], levels: levelsOf('pawnocchio', grandmaster), build: b,
-        tagline: `An NNUE engine written in Zig, its network trained from zero on its own games.${pkg.threaded ? ` Searches with ${playThreads()} thread${playThreads() === 1 ? '' : 's'} on this computer.` : ''} A 41 MB download the first time.` });
-      if (pkg.family === 'zerofish') out.push({ id: b.id, name: 'Leela (Maia 1500 network)', tagline: 'A neural network trained on human games, guiding a tree search.', kind: 'lc0', variants: ['standard'], levels: levelsOf('lc0', false), build: b });
+        tagline: `A strong engine that learned from nothing but its own games.${pkg.threaded ? ` Searches with ${playThreads()} thread${playThreads() === 1 ? '' : 's'} on this computer.` : ''} A 41 MB download the first time.` });
+      if (pkg.family === 'zerofish') out.push({ id: b.id, name: 'Leela (Maia 1500 network)', tagline: 'A neural network that learned from people’s games, and plays like them.', kind: 'lc0', variants: ['standard'], levels: levelsOf('lc0', false), build: b });
     }
   } catch { /* offline or no server: the built-in opponents still work */ }
   for (const m of await listMyEngines()) out.push({ id: `own:${m.id}`, name: m.name, tagline: `Your engine, from ${m.fileName}${m.threads ? `, searching with ${playThreads()} thread${playThreads() === 1 ? '' : 's'}` : ''}. Saved in this browser only; nobody else can see it.`, kind: 'own', variants: m.chess960 ? ['standard', 'chess960'] : ['standard'], levels: levelsOf('own', false), own: m });
   // The ones people know first; the server lists builds in the order they were added.
-  const rank: EngineKind[] = ['stockfish', 'pawnocchio', 'lc0', 'own'];
+  const rank: EngineKind[] = ['human', 'stockfish', 'pawnocchio', 'lc0', 'own'];
   out.sort((a, b) => rank.indexOf(a.kind) - rank.indexOf(b.kind));
-  out.push({ id: 'student', name: 'UCRN Student', tagline: 'The engine this site trains: alpha-beta search over a small neural network.', kind: 'student', variants: ['standard'], levels: levelsOf('student', grandmaster) });
-  out.push({ id: 'bot', name: 'Variant bot', tagline: 'A small search that knows every mode on this page, fog of war included, and never peeks through the fog.', kind: 'bot', variants: 'all', levels: levelsOf('bot', false) });
+  out.push({ id: 'student', name: 'UCRN Student', tagline: 'The engine this site trains, with help from visitors’ computers.', kind: 'student', variants: ['standard'], levels: levelsOf('student', grandmaster) });
+  out.push({ id: 'bot', name: 'Variant bot', tagline: 'Plays every mode on this page. In fog of war it sees only what you would see in its place.', kind: 'bot', variants: 'all', levels: levelsOf('bot', false) });
   return out;
 }
 
@@ -62,7 +65,18 @@ async function startMover(o: OpponentSpec, level: number): Promise<Mover> {
       dispose() {},
     };
   }
-  const limit = limitOf(o.levels[level] ?? o.levels[0]!);
+  const chosen = o.levels[level] ?? o.levels[0]!;
+  if (chosen.rating !== undefined) {
+    const engine = await loadEngine(o.build!.runtime!), rating = chosen.rating;
+    return {
+      async move(_v, _s, moves, fen, signal) {
+        const [uci] = await Promise.all([playHuman(engine, rating, fen, moves, Math.random, signal), new Promise(r => setTimeout(r, 400))]);
+        return uci;
+      },
+      dispose() { engine.dispose(); },
+    };
+  }
+  const limit = limitOf(chosen);
   if (o.id === 'student') {
     const thread = studentThread();
     return {

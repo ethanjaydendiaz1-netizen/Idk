@@ -193,6 +193,7 @@ There are ten modes: standard chess, Chess960, King of the Hill, Three-check, At
 
 The opponents:
 
+- **The practice partner** plays like a person of the rating you choose, from 600 to 2400, mistakes included. It appears once Stockfish 19 (Lite, single thread) is approved, and plays standard chess only. [docs/HUMAN_MODEL.md](docs/HUMAN_MODEL.md) says how it was measured. Its rating is not a playing strength.
 - **The Variant bot** plays every mode. It is a small alpha-beta search at depth 1 to 4, so it is weak to medium strength. In fog, it searches only what its own side can see.
 - **The UCRN Student** plays standard chess only.
 - **Stockfish** appears after a Stockfish browser build is approved. It plays standard chess and Chess960.
@@ -200,7 +201,13 @@ The opponents:
 - **pawnocchio** appears after its browser build is approved. There are two builds: one with WebAssembly threads (it searches with the visitor's cores but one, at most four, and can be stopped mid-search; approve this one) and a single-thread one, listed as "(one thread)". Both play standard chess and Chess960, and visitors download about 41 MB the first time. Both are made from the official source: `node scripts/build-pawnocchio-wasm.mjs` writes `engines/pawnocchio-wasm/out/`, which must be present when you run `npm run build` (see `engines/pawnocchio-wasm/README.md`).
 - **Your engines:** a visitor can add their own engine under "Your engines" on the Play page. It must be a UCI engine built as WebAssembly for WASI (wasm32-wasi, with or without wasi-threads; `.wasm` or `.wasm.gz`, at most 300 MB). It is checked (format, UCI handshake, a legal move), saved in that browser only and never uploaded, so nobody else can see or play it. It then appears with the other opponents, also in computer vs computer. An engine built with threads searches with up to four of them (one Web Worker each, on shared memory) and can be stopped mid-search; one without threads cannot. Its levels are times per move (0.2 to 10 seconds).
 
-Every move an engine returns is checked. An illegal move or an engine failure loses the game. Local games are not saved.
+Every move an engine returns is checked. An illegal move or an engine failure loses the game.
+
+Games you play against the computer are kept in your own browser (never on the server): up to six unfinished ones, which wait under "Carry on" on the Play page and on the front page, and the last 60 finished ones, listed on the Review page. Games between two engines are not kept.
+
+### Puzzles
+
+The **Puzzles** page has 19,464 puzzles from the Lichess database (public domain, CC0): rated ones near the visitor's level, one a day for everyone, practice on 33 themes, and two kinds of run. The puzzles are files of the site and progress stays in the visitor's browser, so the page costs the server nothing but static files. [docs/PUZZLES.md](docs/PUZZLES.md) has the rules, how they were chosen, and the command that makes a new set.
 
 The shop sells:
 
