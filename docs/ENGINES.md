@@ -416,3 +416,21 @@ Pre-registered confirmation vs `policy_v2` on fresh tracks 700149-700212:
 - The current default ranked first, so the new seeds are not better.
 - Selection picked the default itself, so the "confirmation" compared it with itself (+0.00 s): that comparison is invalid.
 - `runs/campaign/round.py` now excludes the current default from selection and stops with KEEP when the default ranks first.
+
+## Campaign round tmnf_r4: best of 4 runs of the 300-generation recipe (sim; nothing promoted)
+Selection on the 21 test tracks:
+- new seeds 2 and 3: 21/21 finished at 24.36 s, and 20/21 at 23.66 s;
+- v3 seed 0: 21/21 at 23.60 s;
+- **v3 seed 1: 21/21 at 23.56 s, picked.**
+
+Confirmation vs `policy_v2` on fresh tracks 700341-700404:
+
+| condition | candidate - v2 | 95% CI | DNF only cand/v2 |
+|---|---|---|---|
+| nominal | -0.16 s | [-0.44, +0.08] | 0/0 |
+| harsh walls | -0.20 s | [-1.58, +1.10] | 1/1 |
+| latency | -0.15 s | [-0.43, +0.10] | 0/0 |
+
+- Not significant anywhere, so KEEP `policy_v2`.
+- Together with TMNF v3: 300 generations give at most about 0.2 s over `policy_v2` (150 generations). Same-size
+  networks look close to a plateau. The next round tests whether network size is the limit.
