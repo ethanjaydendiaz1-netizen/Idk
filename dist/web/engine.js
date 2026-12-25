@@ -208,8 +208,13 @@ export class Match {
     const budget = remote ? Infinity : this.budget ?? this.dev.budget ?? Infinity, start = (this.rr || 0) % this.n;
     let firstCoast = -1;
     for (let i = 0; i < this.n; i++) acts.push({});
+    // Danger first: when time runs short it is the calm bots that coast. Rotation breaks ties (stable sort).
+    const order = this.order || (this.order = []);
+    order.length = 0;
+    for (let j = 0; j < this.n; j++) order.push((start + j) % this.n);
+    if (budget < Infinity) order.sort((a, b) => ((this.bots[b] && this.bots[b].danger) || 0) - ((this.bots[a] && this.bots[a].danger) || 0));
     for (let j = 0; j < this.n; j++) {
-      const i = (start + j) % this.n;
+      const i = order[j];
       if (i < this.humans) { acts[i] = inputs[i] || {}; continue; }
       if (!w.tanks[i].alive) continue;
       if (remote) { acts[i] = remote[i] || {}; continue; }
@@ -219,7 +224,7 @@ export class Match {
       // Round start: a bot with no plan yet waits a tick instead of piling its first think onto this one
       // (nothing is flying yet), so the first thinks spread over a few frames instead of one long hitch.
       const wait = over && !c && w.tick < 20 && !w.projectiles.length;
-      if ((c || wait) && firstCoast < 0) firstCoast = j;
+      if ((c || wait) && firstCoast < 0) firstCoast = (i - start + this.n) % this.n;
       acts[i] = wait ? {} : c || b.act(w) || {};
     }
     this.rr = start + (firstCoast >= 0 ? firstCoast : 1);

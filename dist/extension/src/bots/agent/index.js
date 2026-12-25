@@ -169,8 +169,13 @@ export class Agent {
   // Returns null when a full think is required.
   coast(world) {
     const me = world.tanks[this.id], pl = this.planner;
-    if (!me.alive || world.fog || me.rcId >= 0 || (this.coasted || 0) >= 2 || !pl || !pl.seq || !pl.last || pl.lastTick !== world.tick - 1 || this.maze !== world.maze) return null;
+    // Calm bots may ride their plan up to 4 ticks, endangered ones 1, and nobody coasts past a shell fired
+    // nearby since its last think (that shell is not in the plan).
+    const cap = this.danger >= 3 ? 1 : this.danger >= 2 ? 2 : 4;
+    if (!me.alive || world.fog || me.rcId >= 0 || (this.coasted || 0) >= cap || !pl || !pl.seq || !pl.last || pl.lastTick !== world.tick - 1 || this.maze !== world.maze) return null;
     if (pl.cfg !== world.cfg) return null;
+    const fresh = ((this.coasted || 0) + 1) * world.cfg.dt + 1e-6;
+    for (const p of world.projectiles) if (p.age <= fresh && p.owner !== this.id && Math.abs(p.x - me.x) < 260 && Math.abs(p.y - me.y) < 260) return null;
     this.coasted = (this.coasted || 0) + 1;
     const plan = pl.follow();
     pl.lastTick = world.tick;
@@ -370,6 +375,11 @@ export class Agent {
       hazards: world.mines.length ? world.mines.map((m) => ({ x: m.x, y: m.y, r: cfg.tankRadius + cfg.mineRadius + 1.5 })) : null,
     });
     this.planner.lastTick = world.tick;
+    // How much this bot needs to think next tick (the engine's budget serves the most endangered first):
+    // 3 = no clean escape, 2 = shell within ~1 s of driving, 1 = shells around, 0 = calm.
+    let near = 0;
+    for (const t of tracks) { const k = Math.max(0, t.lethalFrom); if (k <= t.end && Math.abs(t.xs[k] - me.x) < 170 && Math.abs(t.ys[k] - me.y) < 170) { near = 1; break; } }
+    this.danger = plan.cost >= C_COLL || plan.coll >= 0 ? 3 : near ? 2 : tracks.length ? 1 : 0;
     const ctrl = plan.tail && plan.k1 < 1 ? CONTROLS[plan.tail[0]] : CONTROLS[plan.i1];
     const out = { drive: ctrl[0], turn: ctrl[1], fire: false };
 

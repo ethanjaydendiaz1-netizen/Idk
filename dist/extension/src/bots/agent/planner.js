@@ -56,13 +56,16 @@ export class Planner {
   }
 
   tickCost(x, y, k, tracks) {
-    const R = this.cfg.tankRadius, comfort = this.P.comfort, wc = this.P.wClear;
+    const R = this.cfg.tankRadius, comfort = this.P.comfort, wc = this.P.wClear, safety = this.P.safety, cm = comfort > 0 ? comfort : 0;
     let c = 0;
     for (let i = 0; i < tracks.length; i++) {
       const t = tracks[i];
       if (k > t.end || k < t.lethalFrom) continue;
-      const rr = R + t.r + t.grow * k + this.P.safety;
-      const d2 = segPointDist2(t.xs[k - 1], t.ys[k - 1], t.xs[k], t.ys[k], x, y);
+      const rr = R + t.r + t.grow * k + safety;
+      // Box test first: a shell further than its hit radius plus the comfort band adds nothing (same result, far cheaper).
+      const ax = t.xs[k - 1], ay = t.ys[k - 1], bx = t.xs[k], by = t.ys[k], e = rr + cm;
+      if ((x < ax - e && x < bx - e) || (x > ax + e && x > bx + e) || (y < ay - e && y < by - e) || (y > ay + e && y > by + e)) continue;
+      const d2 = segPointDist2(ax, ay, bx, by, x, y);
       if (d2 < rr * rr) { if (t.soft) { c += t.soft; continue; } return -1; }
       const d = Math.sqrt(d2) - rr;
       if (d < comfort) c += wc * (comfort - d) * (comfort - d);
