@@ -452,3 +452,44 @@ Confirmation vs `policy_v3` (64x64) on fresh tracks 700405-700468:
 - With twice the width, the result is no better than the same-size retraining runs: network size is not what limits
   TM2020 here.
 - What limits it is more likely the simulator and its features (what the car can sense) than training effort.
+
+## Campaign round tmnf_wide: 128x128 network (sim; nothing promoted)
+Selection on the 21 test tracks:
+- **seed 0: 21/21 finished at 23.66 s, picked;**
+- seed 1: 21/21 at 23.69 s.
+
+Confirmation vs `policy_v2` on fresh tracks 700277-700340:
+
+| condition | candidate - v2 | 95% CI | DNF only cand/v2 |
+|---|---|---|---|
+| nominal | +0.16 s | [-0.05, +0.38] | 1/0 |
+| harsh walls | -0.22 s | [-1.46, +1.09] | 1/0 |
+| latency | +0.20 s | [-0.01, +0.40] | 1/0 |
+
+KEEP `policy_v2`. The wide network trained 2.5x slower and is, if anything, slightly slower.
+
+## 24-hour campaign summary (Dec 24-25; simulator only)
+Five pre-registered rounds, each confirmed on its own 64 fresh tracks. **No promotion:**
+
+| round | idea | best result vs default |
+|---|---|---|
+| tmnf_v3 | 300 generations | -0.22 / -1.55 / -0.27 s, not significant |
+| tm2020_r4 | best of 4 seeds | the default ranked first |
+| tmnf_r4 | best of 4 seeds | -0.16 / -0.20 / -0.15 s, not significant |
+| tm2020_wide | 128x128 | -0.11 / -0.40 / +0.35 s, not significant |
+| tmnf_wide | 128x128 | +0.16 / -0.22 / +0.20 s, not significant |
+
+Conclusion:
+- In this simulator, the current defaults are at a plateau. More generations, more seeds and a bigger network all move
+  lap times by less than about 0.3 s.
+- Further gains in the simulator would need new information for the policy, not more of the same training:
+  - what the car can sense (features);
+  - map geometry for real maps;
+  - a better simulator.
+- The largest expected gain is in the real game:
+  - `real-finetune` / `real-pipeline` on TMNF learn directly from exact game laps;
+  - real laps can calibrate the simulator.
+
+Lesson recorded: round 2 compared the default with itself; `round.py` now excludes it.
+Resumability was tested for real: a container restart killed tmnf_r4, and the queue resumed it with nothing lost
+except its first minutes.
