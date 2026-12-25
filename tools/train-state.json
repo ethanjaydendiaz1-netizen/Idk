@@ -1,12 +1,14 @@
 {
  "best": {
-  "mul": {},
+  "mul": {
+   "wExposureRetreat": 0.85
+  },
   "set": {
    "phantomMax": 2
   }
  },
- "seed": 817,
- "tried": 41,
+ "seed": 1585,
+ "tried": 76,
  "accepted": [
   {
    "d": {
@@ -18,7 +20,18 @@
    "s2": 14,
    "s3": 8,
    "at": 19
+  },
+  {
+   "d": {
+    "mul": {
+     "wExposureRetreat": 0.85
+    }
+   },
+   "s1": 9,
+   "s2": 13,
+   "s3": 12,
+   "at": 44
   }
  ],
- "rejected": 40
+ "rejected": 74
 }
