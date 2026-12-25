@@ -509,3 +509,20 @@ Point-blank deaths came from fire around other tanks: shells are thickest next t
 - **Round start:** a bot with no plan waits a tick when the thinking budget is spent (nothing is flying yet), so
   first thinks spread over several frames. Worst tick in the first 30 ticks of a round: about 160 ms → 9–21 ms
   (48 ms in the very first round, JIT warm-up).
+
+## Round 38: Untouchable in chaos, danger-first thinking
+
+Diagnosis (Untouchable, 8 tanks, chaos roulette, 12 matches): 2 of 75 deaths came without warning. In most, the
+bot's planner had already found no clean escape 20-60 ticks earlier: arenas packed with long-life, many-bounce
+shells (longlife, swarm, frenzy, glacier and momentum mixes). On a 2-core laptop there is a second cause: the
+thinking budget. Simulated at 1/2.5 of this machine's speed, 57% of bot ticks were spent coasting on an old plan,
+handed out by plain rotation, so a bot with a shell inches away coasted as often as a calm one.
+
+- Danger-first budget (engine step + Agent.danger): bots think in order of danger (3 no clean escape, 2 shell near,
+  1 shells around, 0 calm); calm bots coast up to 4 ticks, shell-near 2, doomed 1, and no bot coasts past a shell
+  fired near it since its last think. Deterministic slow-laptop clock, 9 matches: 62 -> 49 deaths (-21%),
+  about the same as unlimited thinking.
+- tickCost box test before the segment distance: identical results, about 12% less planner time in packed arenas.
+- Tried and dropped: a work cap on the long-escape search (no reliable CPU saving: it changes the game it
+  measures) and chaos fire restraint (maxClutter 5 / maxOwnNear 2 won 16 matches, lost the next 24; 85/94 vs 99/101
+  overall). Self-play trainer (tools/train.mjs): 80 one-setting changes, none beat the original under validation.
