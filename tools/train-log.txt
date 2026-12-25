@@ -79,3 +79,4 @@
 2026-12-25T01:08 try 75 {"mul":{"wClutter":1.2}} stage1 2 (39/42 vs 29/34) rejected
 2026-12-25T01:11 try 76 {"set":{"trapAim":0}} stage1 -14 (34/45 vs 37/34) rejected
 2026-12-25T01:11 done
+2026-12-25T01:27 VALIDATE trained {phantomMax 2, wExposureRetreat x0.85} vs original (64 matches): 120/150 vs 146/155 -> -21. Both changes dropped (lucky streaks). Trainer now: 32-match stages and a 64-match gate vs the original settings.

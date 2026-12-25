@@ -10,7 +10,7 @@ import { dirname, join } from 'node:path';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const STATE = join(here, 'train-state.json'), LOG = join(here, 'train-log.txt');
-const HOURS = +(process.argv[2] || 20), PROCS = +(process.env.PROCS || 4), PER = +(process.env.PER || 4);
+const HOURS = +(process.argv[2] || 20), PROCS = +(process.env.PROCS || 4), PER = +(process.env.PER || 8);
 const MODS = ['', 'frenzy', 'fast', 'roulette'];
 
 // Dodging, spacing, aiming and firing settings. Nothing that buys skill with more search (no lag creep).
@@ -52,18 +52,22 @@ while (Date.now() < end) {
   const cand = merge(st.best, d);
   st.tried++;
   const s1 = await batch(cand, st.best);
-  if (s1.score <= 6) { st.rejected++; save(); log(`try ${st.tried} ${JSON.stringify(d)} stage1 ${s1.score} (${fmt(s1.T)}) rejected`); continue; }
+  if (s1.score <= 8) { st.rejected++; save(); log(`try ${st.tried} ${JSON.stringify(d)} stage1 ${s1.score} (${fmt(s1.T)}) rejected`); continue; }
   const s2 = await batch(cand, st.best);
   const tot = s1.score + s2.score;
   // Third look before keeping it: noise is large (a few kills per match), so a change has to win three times.
-  const s3 = s2.score > 0 && tot > 14 ? await batch(cand, st.best) : null;
-  if (s3 && s3.score > 0 && tot + s3.score > 20) {
+  const s3 = s2.score > 0 && tot > 18 ? await batch(cand, st.best) : null;
+  // Final gate: the new best must also beat the ORIGINAL settings on 64 fresh matches. Lucky streaks over many
+  // tries pass three batches against the current best surprisingly often; this catches them.
+  let gate = null;
+  if (s3 && s3.score > 0 && tot + s3.score > 28) { const g1 = await batch(cand, { mul: {}, set: {} }), g2 = await batch(cand, { mul: {}, set: {} }); gate = { score: g1.score + g2.score, T: [g1.T, g2.T] }; }
+  if (gate && gate.score > 0) {
     st.best = cand; st.accepted.push({ d, s1: s1.score, s2: s2.score, s3: s3.score, at: st.tried }); save();
-    log(`try ${st.tried} ${JSON.stringify(d)} ACCEPTED ${s1.score}+${s2.score}+${s3.score} (${fmt(s1.T)}; ${fmt(s2.T)}; ${fmt(s3.T)}) -> best ${JSON.stringify(st.best)}`);
+    log(`try ${st.tried} ${JSON.stringify(d)} ACCEPTED ${s1.score}+${s2.score}+${s3.score}, vs original +${gate.score} (${fmt(s1.T)}; ${fmt(s2.T)}; ${fmt(s3.T)}) -> best ${JSON.stringify(st.best)}`);
     if (st.accepted.length % 4 === 0) {
       const v1 = await batch(st.best, { mul: {}, set: {} }), v2 = await batch(st.best, { mul: {}, set: {} });
       log(`VALIDATE trained vs original (32 matches): ${v1.score + v2.score} (${fmt(v1.T)}; ${fmt(v2.T)})`);
     }
-  } else { st.rejected++; save(); log(`try ${st.tried} ${JSON.stringify(d)} stage1 ${s1.score} stage2 ${s2.score} (${fmt(s2.T)}) rejected${s3 ? ' at stage3 ' + s3.score : ''}`); }
+  } else { st.rejected++; save(); log(`try ${st.tried} ${JSON.stringify(d)} stage1 ${s1.score} stage2 ${s2.score} (${fmt(s2.T)}) rejected${s3 ? ' at stage3 ' + s3.score : ''}${gate ? ' at the original-settings gate ' + gate.score : ''}`); }
 }
 log('done');
