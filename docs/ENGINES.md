@@ -434,3 +434,21 @@ Confirmation vs `policy_v2` on fresh tracks 700341-700404:
 - Not significant anywhere, so KEEP `policy_v2`.
 - Together with TMNF v3: 300 generations give at most about 0.2 s over `policy_v2` (150 generations). Same-size
   networks look close to a plateau. The next round tests whether network size is the limit.
+
+## Campaign round tm2020_wide: 128x128 network, twice as wide (sim; nothing promoted)
+Selection on the 21 test tracks:
+- **seed 0: 21/21 finished at 24.51 s, picked;**
+- seed 1: 20/21 at 23.87 s.
+
+Confirmation vs `policy_v3` (64x64) on fresh tracks 700405-700468:
+
+| condition | candidate - v3 | 95% CI | DNF only cand/v3 |
+|---|---|---|---|
+| nominal | -0.11 s | [-0.33, +0.14] | 1/0 |
+| latency DR | -0.40 s | [-0.92, +0.06] | 1/1 |
+| harsh walls | +0.35 s | [-0.56, +1.34] | 1/2 |
+
+- Not significant, so KEEP `policy_v3`.
+- With twice the width, the result is no better than the same-size retraining runs: network size is not what limits
+  TM2020 here.
+- What limits it is more likely the simulator and its features (what the car can sense) than training effort.
