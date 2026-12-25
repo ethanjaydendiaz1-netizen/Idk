@@ -80,3 +80,9 @@
 2026-12-25T01:11 try 76 {"set":{"trapAim":0}} stage1 -14 (34/45 vs 37/34) rejected
 2026-12-25T01:11 done
 2026-12-25T01:27 VALIDATE trained {phantomMax 2, wExposureRetreat x0.85} vs original (64 matches): 120/150 vs 146/155 -> -21. Both changes dropped (lucky streaks). Trainer now: 32-match stages and a 64-match gate vs the original settings.
+2026-12-25T01:27 start: 1.9 h, 4x8 matches per stage, best {"mul":{},"set":{}}
+2026-12-25T01:32 try 77 {"mul":{"wPB":0.85}} stage1 -6 (70/79 vs 76/79) rejected
+2026-12-25T01:38 try 78 {"set":{"trapAim":1}} stage1 3 (69/78 vs 67/79) rejected
+2026-12-25T01:44 try 79 {"mul":{"rotPenalty":0.85}} stage1 -15 (63/80 vs 75/77) rejected
+2026-12-25T02:12 try 80 {"mul":{"tooCloseCost":0.7}} stage1 13 stage2 18 (70/67 vs 64/79) rejected at stage3 1 at the original-settings gate -5
+2026-12-25T02:16 stopped after try 80: no change has beaten the original settings under the 64-match gate.

@@ -3,10 +3,10 @@
   "mul": {},
   "set": {}
  },
- "seed": 1585,
- "tried": 76,
+ "seed": 1841,
+ "tried": 80,
  "accepted": [],
- "rejected": 74,
+ "rejected": 78,
  "rejectedByValidation": [
   {
    "d": {
