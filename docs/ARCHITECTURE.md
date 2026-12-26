@@ -526,3 +526,15 @@ handed out by plain rotation, so a bot with a shell inches away coasted as often
 - Tried and dropped: a work cap on the long-escape search (no reliable CPU saving: it changes the game it
   measures) and chaos fire restraint (maxClutter 5 / maxOwnNear 2 won 16 matches, lost the next 24; 85/94 vs 99/101
   overall). Self-play trainer (tools/train.mjs): 80 one-setting changes, none beat the original under validation.
+
+## Round 39: learned danger (off by default)
+
+tools/learn-risk.mjs records, at every third think in self-play, 16 features of the end of the bot's chosen plan
+(shells near at three ranges, nearest shell, closing and fast shells, shells near 15 and 30 ticks later, openness,
+shell/tank speed ratio, shell count, nearest armed foe, foes with a clear line, foes aiming here, foes close) and
+whether the bot died 20 to H+40 ticks later. Six scenarios incl. every chaos mod with maxed custom rules.
+A 16-12-1 network (risk.js, weights in risk-model.js) reaches held-out AUC 0.76 (best single feature 0.61).
+The planner can add wLearn * risk to the escape candidates (P.wLearn, default off).
+A/B, Untouchable, roulette + maxed, half the seats: 1000 -6, 3000 -1, 8000 +12 then 0, 20000 +3 then -3
+(56 matches; deaths 52 vs 52 in the last 16). No reliable gain, so it ships switched off.
+Also tried and dropped: preferring plans with more surviving controls in packed arenas (33/42 vs 42/37).

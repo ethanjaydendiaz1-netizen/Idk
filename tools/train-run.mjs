@@ -2,7 +2,8 @@
 // Usage: node tools/train-run.mjs '<json>'  with { a: patch, b: patch, seeds: [...], mods: [...], secs, tanks }
 // A patch is { mul: { key: factor }, set: { key: value } }. mul scales each bot's own value (personalities keep
 // their character); set replaces it. Prints one JSON line: kills, deaths and own-shell deaths per side.
-import { Match } from '../web/engine.js';
+import { Match, MOD_NAMES } from '../web/engine.js';
+const MAXED = { bulletSpeed: 340, maxBullets: 40, fireCooldown: 0.01, bulletLife: 20, tankSpeed: 170, tankTurnRate: 8 };
 
 const job = JSON.parse(process.argv[2]);
 const ALL = ['balanced', 'attack', 'defense', 'sniper', 'trapper', 'ambusher', 'collector', 'trickster', 'hunter', 'vulture', 'ghost', 'flexer'];
@@ -31,7 +32,8 @@ for (const seed of job.seeds) {
   for (let i = 0; i < tanks / 2; i++) pick.push(ALL[(seed * 5 + i * 3) % ALL.length]);
   const styles = []; for (const s of pick) styles.push(s, s);
   const mods = job.mods[seed % job.mods.length];
-  const m = new Match({ watch: true, tanks, mods: mods === 'roulette' ? [] : mods ? [mods] : [], roulette: mods === 'roulette', seed: 90000 + seed * 13, difficulty: job.difficulty || 'insane', styles });
+  // 'maxed' = every chaos mod on and the custom rules at their limits.
+  const m = new Match({ watch: true, tanks, mods: mods === 'maxed' ? Object.keys(MOD_NAMES) : mods === 'roulette' ? [] : mods ? mods.split('+') : [], roulette: mods === 'roulette', custom: mods === 'maxed' ? MAXED : {}, seed: 90000 + seed * 13, difficulty: job.difficulty || 'insane', styles });
   for (let i = 0; i < 60 * secs; i++) {
     m.step([]); m.fx.length = 0;
     if (m.banner) continue;

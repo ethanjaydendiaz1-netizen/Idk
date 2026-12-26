@@ -371,6 +371,7 @@ export class Agent {
       pb: P.wPB ? world.tanks.filter((t) => t.alive && t.id !== this.id && !(world.teams && world.teams[t.id] === world.teams[this.id]) && Math.abs(t.x - me.x) < 260 && Math.abs(t.y - me.y) < 260 && world.ammo(t) > 0)
         .map((t) => ({ x: t.x, y: t.y, vx: t.vx, vy: t.vy, a: t.a, los: segmentClear(t.x, t.y, me.x, me.y, world.walls, 1), busy: this.dueling(world, t) })) : null,
       rams: world.tanks.filter((t) => t.alive && t.id !== this.id && Math.abs(t.x - me.x) < 200 && Math.abs(t.y - me.y) < 200),
+      foes: P.wLearn > 0 || this.riskLog ? world.tanks.filter((t) => t.alive && t.id !== this.id && !(world.teams && world.teams[t.id] === world.teams[this.id]) && world.ammo(t) > 0 && Math.abs(t.x - me.x) < 420 && Math.abs(t.y - me.y) < 420).map((t) => ({ x: t.x, y: t.y, a: t.a })) : null,
       crowd: P.wSpace && this.tactics.mode !== 'hill' ? world.tanks.filter((t) => t.alive && t.id !== this.id && Math.abs(t.x - me.x) < 300 && Math.abs(t.y - me.y) < 300) : null,
       hazards: world.mines.length ? world.mines.map((m) => ({ x: m.x, y: m.y, r: cfg.tankRadius + cfg.mineRadius + 1.5 })) : null,
     });
