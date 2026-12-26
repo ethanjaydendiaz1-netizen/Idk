@@ -1,8 +1,10 @@
-import type { D1Database } from '@cloudflare/workers-types';
+import type { D1Database, Fetcher } from '@cloudflare/workers-types';
 import type { z } from 'zod';
 
 export interface Env {
   DB: D1Database;
+  /** Cloudflare Pages only: the uploaded files. */
+  ASSETS?: Fetcher;
   ADMIN_SECRET?: string;
   SESSION_KEY?: string;
   RELEASE?: string;

@@ -1,6 +1,6 @@
 # Owner guide: patches, floods and the Play page
 
-This guide is for the person who runs this site. It covers three things: what to do when a fork's change passes the test, what to do when too many changes arrive at once, and what the Play page needs from you.
+This guide is for the person who runs this site. To put it online, start with [CLOUDFLARE_UPLOAD.md](CLOUDFLARE_UPLOAD.md). This guide covers three things: what to do when a fork's change passes the test, what to do when too many changes arrive at once, and what the Play page needs from you.
 
 ## First, three corrections
 

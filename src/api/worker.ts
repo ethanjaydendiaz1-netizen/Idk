@@ -13,6 +13,9 @@ import * as pl from './play.ts';
 import * as pay from './pay.ts';
 // Replaced at build time with the bundled interface, so deployment is a single file.
 import { APP_CSS, APP_HTML, APP_JS } from 'virtual:assets';
+import { UPLOAD } from 'virtual:upload';
+import type { ExecutionContext } from '@cloudflare/workers-types';
+import { connectPage, prepare, siteFile } from './upload.ts';
 
 const SCHEMA_VERSION = 17;
 const ID = '([a-z]+_[a-f0-9]+)';
@@ -124,7 +127,7 @@ async function health(env: Env): Promise<Response> {
   try { schema = (await env.DB.prepare('SELECT version FROM schema_meta').first<{ version: number }>())?.version ?? null; }
   catch (e) { console.error(JSON.stringify({ event: 'storage.error', where: 'health', error: String(e) })); }
   const ok = schema === SCHEMA_VERSION;
-  return json({ status: ok ? 'ok' : 'degraded', db: schema === null ? 'unavailable or not migrated' : 'ok', schemaVersion: schema, release: env.RELEASE ?? 'unknown',
+  return json({ status: ok ? 'ok' : 'degraded', db: schema === null ? 'unavailable or not migrated' : 'ok', schemaVersion: schema, release: env.RELEASE ?? UPLOAD?.release ?? 'unknown',
     source: webAddress(env.SOURCE_URL), contact: webAddress(env.CONTACT) ?? (/^[^\s@:/?#]+@[^\s@:/?#]+\.[a-z]{2,}$/i.test(env.CONTACT ?? '') ? env.CONTACT : null) }, ok ? 200 : 503);
 }
 /** An owner's setting shown to visitors as a link: only a real https address is. */
@@ -134,23 +137,28 @@ function webAddress(text: string | undefined): string | null {
 
 const asset = (body: string, type: string) => new Response(body, { headers: { ...SECURITY_HEADERS, 'content-type': `${type}; charset=utf-8`, 'cache-control': 'no-cache' } });
 
+/** The minute's work: overdue jobs, tests without a decision, and games nobody plays on. */
+async function minute(env: Env): Promise<void> {
+  const failed = (event: string) => (e: unknown) => console.error(JSON.stringify({ event, error: String(e) }));
+  await co.scheduled(env).catch(failed('jobs.sweep_failed'));
+  await pr.sweep(env).catch(failed('proposals.sweep_failed'));
+  await pl.sweep(env).catch(failed('play.sweep_failed'));
+}
+
 export default {
-  async scheduled(_event: unknown, env: Env): Promise<void> {
-    await co.scheduled(env);
-    await pr.sweep(env).catch(e => console.error(JSON.stringify({ event: 'proposals.sweep_failed', error: String(e) })));
-    await pl.sweep(env).catch(e => console.error(JSON.stringify({ event: 'play.sweep_failed', error: String(e) })));
-  },
-  async fetch(req: Request, env: Env): Promise<Response> {
+  scheduled: (_event: unknown, env: Env) => minute(env),
+  async fetch(req: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
     const url = new URL(req.url);
     const requestId = crypto.randomUUID();
     if (!url.pathname.startsWith('/api/')) {
       if (req.method !== 'GET' && req.method !== 'HEAD') return new Response('Method not allowed', { status: 405, headers: SECURITY_HEADERS });
       if (url.pathname === '/app.js') return asset(APP_JS, 'text/javascript');
       if (url.pathname === '/app.css') return asset(APP_CSS, 'text/css');
-      if (url.pathname === '/') return asset(APP_HTML.replaceAll('__ORIGIN__', url.origin), 'text/html');
-      return new Response('Not found', { status: 404, headers: SECURITY_HEADERS });
+      if (url.pathname === '/') return connectPage(env) ?? asset(APP_HTML.replaceAll('__ORIGIN__', url.origin), 'text/html');
+      return await siteFile(req, env, url) ?? new Response('Not found', { status: 404, headers: SECURITY_HEADERS });
     }
     try {
+      await prepare(env, ctx, minute);
       const path = url.pathname.slice(4);
       const matches = routes.filter(r => r[1].test(path));
       if (!matches.length) throw new ApiError(404, 'not_found', 'No such endpoint.');

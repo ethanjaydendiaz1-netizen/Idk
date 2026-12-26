@@ -2,6 +2,7 @@
 import { build } from 'esbuild';
 import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { checkFolder, packFolder } from './scripts/upload-folder.mjs';
 
 const common = { bundle: true, minify: true, format: 'esm', target: 'es2022', write: false, define: { 'process.env.NODE_ENV': '"production"' }, legalComments: 'eof' };
 const [js] = (await build({ ...common, entryPoints: ['src/web/app.tsx'], jsx: 'automatic' })).outputFiles;
@@ -104,15 +105,17 @@ for (const m of JSON.parse(readFileSync('assets/models/manifest.json', 'utf8')))
   writeFileSync(`public/models/${m.file}`, bytes);
 }
 
-await build({
-  entryPoints: ['src/api/worker.ts'], bundle: true, format: 'esm', target: 'es2022', outfile: 'dist/worker.js', legalComments: 'eof',
+const server = (outfile, upload) => build({
+  entryPoints: ['src/api/worker.ts'], bundle: true, format: 'esm', target: 'es2022', outfile, legalComments: 'eof',
   banner: { js: '// UCRN (Universal Chess Research Network) - AGPL-3.0-or-later. Generated from src/ by build.mjs; edit the source, not this file.' },
   plugins: [{ name: 'assets', setup(b) {
-    b.onResolve({ filter: /^virtual:assets$/ }, () => ({ path: 'assets', namespace: 'v' }));
-    b.onLoad({ filter: /.*/, namespace: 'v' }, () => ({ loader: 'js', contents:
+    b.onResolve({ filter: /^virtual:/ }, ({ path }) => ({ path: path.slice(8), namespace: 'v' }));
+    b.onLoad({ filter: /^upload$/, namespace: 'v' }, () => ({ loader: 'js', contents: `export const UPLOAD=${JSON.stringify(upload)};` }));
+    b.onLoad({ filter: /^assets$/, namespace: 'v' }, () => ({ loader: 'js', contents:
       `export const APP_HTML=${JSON.stringify(html)};export const APP_CSS=${JSON.stringify(css.text)};export const APP_JS=${JSON.stringify(js.text)};export const AVAILABLE_PACKAGES=${JSON.stringify(available)};` }));
   } }],
 });
+await server('dist/worker.js', null);
 
 // Command-line reference worker.
 await build({
@@ -140,3 +143,10 @@ writeFileSync('public/robots.txt', 'User-agent: *\nDisallow: /api/\n');
 const headersJs = (await build({ entryPoints: ['src/api/http.ts'], bundle: true, format: 'esm', write: false })).outputFiles[0].text;
 const { SECURITY_HEADERS } = await import(`data:text/javascript,${encodeURIComponent(headersJs)}`);
 writeFileSync('public/_headers', `/*\n${Object.entries(SECURITY_HEADERS).map(([k, v]) => `  ${k}: ${v}`).join('\n')}\n  cache-control: no-cache\n`);
+
+// The folder for Cloudflare's drag-and-drop uploader.
+if (process.argv.includes('--upload')) {
+  const out = 'dist/ucrn-upload';
+  await server(`${out}/_worker.js`, packFolder(out, JSON.parse(readFileSync('package.json', 'utf8')).version));
+  console.log(`${out}: ${checkFolder(out)} files, ready to upload`);
+}

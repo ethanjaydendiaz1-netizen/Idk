@@ -12,7 +12,9 @@ A desktop worker: the command-line worker can run native engine programs (for ex
 
 ## Deploy
 
-Use Wrangler. The Worker is still one file (`dist/worker.js`), but the engine files in `public/` must be uploaded beside it, so pasting the Worker into the dashboard is no longer enough (records would work; analysis would not).
+**By drag and drop, with nothing to install:** `npm run build:upload` makes `dist/ucrn-upload/`, a folder of 16 files for the uploader in Cloudflare's dashboard. The steps are in [docs/CLOUDFLARE_UPLOAD.md](docs/CLOUDFLARE_UPLOAD.md). Do not put this repository in that uploader: it refuses anything with a Wrangler configuration.
+
+**From the command line, with Wrangler:** the Worker is one file (`dist/worker.js`), and the files in `public/` are uploaded beside it.
 
 ```sh
 npm ci

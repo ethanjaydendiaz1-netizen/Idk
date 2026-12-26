@@ -101,3 +101,7 @@ main > .tabs { width:max-content; max-width:100%; }
 @media (max-width:820px) { .give, .give-work { grid-template-columns:minmax(0,1fr); } }
 .played { margin-bottom:26px; }
 @media (max-width:600px) { .kept a, .played button:not(.link) { grid-template-columns:minmax(0,1fr) auto; gap:2px 12px; } .kept b, .played b { grid-column:1 / -1; } }
+
+/* The page an owner sees until the database is connected. */
+main.connect { max-width: 660px; margin: 8vh auto; padding: 0 20px; }
+main.connect li { margin: 12px 0; }

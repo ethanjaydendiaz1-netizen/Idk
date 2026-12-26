@@ -21,7 +21,7 @@ The stack is a Cloudflare Worker with D1 (SQLite), a React 19 single-page app, T
 
 All numbers below come from runs on one 4-core Linux machine, against a local Cloudflare runtime (wrangler with local D1) and headless Chromium.
 
-- **Unit and server tests (vitest):** 49 files. The server tests start the real built Worker (`dist/worker.js`) against a fresh local D1 and call it over HTTP. Tests that need something absent on the test machine (a real Stripe test key, a Leela network, native engines) are marked skipped and are never counted as passed.
+- **Unit and server tests (vitest):** 50 files. The server tests start the real built Worker (`dist/worker.js`) against a fresh local D1 and call it over HTTP. `tests/upload.test.ts` does the same with the folder for Cloudflare's drag-and-drop uploader ([CLOUDFLARE_UPLOAD.md](CLOUDFLARE_UPLOAD.md)). Tests that need something absent on the test machine (a real Stripe test key, a Leela network, native engines) are marked skipped and are never counted as passed.
 - **Browser tests (Playwright):** 19 scripts (`tests/e2e*.mjs`; two need native engines) drive the built site in Chromium: playing, puzzles, reviewing, rewards and payment flows, contributing, matches, datasets and the library.
 - **Type checking:** `npm run typecheck` covers the Worker, the web app and the Node tools.
 - **Engine correctness:** the student engine's move generator is checked by perft and against chessops at every position of 600 random games.
@@ -33,7 +33,7 @@ To reproduce: `npm ci && npm run build && npm test`, then `npm run test:e2e`.
 
 A buyer should treat these as open until checked on their side:
 
-1. **Real Cloudflare.** Everything ran on the local runtime. CPU time per request, D1 quotas, rate-limit bindings and cross-origin isolation headers on Cloudflare's edge are unmeasured (`docs/TECHNICAL_RISKS.md`, R7, R8).
+1. **Real Cloudflare.** Everything ran on the local runtime, including the drag-and-drop folder; no upload to the dashboard has been made. CPU time per request, D1 quotas, rate-limit bindings and cross-origin isolation headers on Cloudflare's edge are unmeasured (`docs/TECHNICAL_RISKS.md`, R7, R8).
 2. **Real Stripe.** The payment code calls the real Stripe API; there is no fake server in the tests. Without a Stripe test key, the tests check that a checkout failure is reported cleanly and that signed webhooks grant, refuse and refund correctly. A full checkout against Stripe test mode runs only when `STRIPE_TEST_SECRET_KEY` is set, and was skipped here.
 3. **Browsers other than Chromium,** and phones. Layout was checked at phone width in Chromium only.
 4. **Load.** No load test has been run. The design limits per-request work (batched SQL, capped pages), but capacity is unknown.
