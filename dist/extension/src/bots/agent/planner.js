@@ -1,6 +1,7 @@
 import { resolveCircleWalls, segPointDist2, segmentClear, angleWrap } from '../../sim/geometry.js';
 import { CONTROLS } from './opponent.js';
 import { nextSpeed } from '../../sim/kinematics.js';
+import { riskFeatures, riskPredict, RISK_FEATURES } from './risk.js';
 
 export const C_COLL = 1e5;
 
@@ -122,6 +123,7 @@ export class Planner {
       const f = this.P.pbFacing ? Math.max(0.02, ((1 + Math.cos(t.a - Math.atan2(me.y - t.y, me.x - t.x))) / 2) ** (this.P.pbExp || 2)) : 1;
       return { x: t.x, y: t.y, vx: t.vx || 0, vy: t.vy || 0, w: this.P.wPB * (t.los ? 1 : 0.4) * f * (t.busy ? this.P.pbBusy ?? 1 : 1) };
     }) : null;
+    this.foes = ctx.foes || null;
     this.rams = this.P.ramDist && ctx.rams ? ctx.rams.map((t) => ({ x: t.x, y: t.y, vx: t.vx || 0, vy: t.vy || 0 })) : null;
     // Inside a mine's zone already: never get closer to it (rather than ignoring it).
     this.hazards = ctx.hazards ? ctx.hazards.map((h) => { const d = Math.hypot(me.x - h.x, me.y - h.y); return d >= h.r ? h : { x: h.x, y: h.y, r: d - 1 }; }).filter((h) => h.r > 2) : null;
@@ -199,8 +201,13 @@ export class Planner {
 
     if (P.longTicks && best.cost < C_COLL && this.cullEnd > H) {
       if (best.cost < P.refineAbove) pool.sort((a, b) => a.cost - b.cost);
-      const cands = [];
-      for (const r of pool) { if (r.coll < 0) cands.push(r); if (cands.length >= P.escapeTop) break; }
+      let cands = [];
+      if (P.wLearn > 0) {
+        // Learned danger re-ranks the best safe-looking moves before the escape check picks among them.
+        const rf = this.rf || (this.rf = new Float64Array(RISK_FEATURES));
+        for (const r of pool) { if (r.coll < 0) { cands.push({ ...r, cost: r.cost + P.wLearn * riskPredict(riskFeatures(this, r.x, r.y, H, ctx.nav, rf)) }); } if (cands.length >= (P.learnPool || 20)) break; }
+        cands.sort((a, b) => a.cost - b.cost); cands = cands.slice(0, P.escapeTop);
+      } else for (const r of pool) { if (r.coll < 0) cands.push(r); if (cands.length >= P.escapeTop) break; }
       if (!cands.includes(best)) cands.push(best);
       cands.sort((a, b) => a.cost - b.cost);
       let nb = null;
@@ -218,7 +225,7 @@ export class Planner {
           if (b.depth > d) { d = b.depth; cont = b.nodes.length ? b.nodes[0].sq : null; }
         }
         const miss = 1 - (d - H) / span;
-        const c = r.cost + (miss > 0 ? P.wEscape * (1 + 30 * miss * miss) : 0);
+        let c = r.cost + (miss > 0 ? P.wEscape * (1 + 30 * miss * miss) : 0);
         if (!nb || c < nb.cost) nb = { ...r, cost: c, longOk: miss <= 0, longDepth: d, cont };
         if (miss <= 0) break;
       }
